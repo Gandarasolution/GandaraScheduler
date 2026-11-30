@@ -33,6 +33,7 @@ const DefaultDisplaySettingsEditor = ({
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+
   useEffect(() => {
     let mounted = true;
     if (!setting.value) {
@@ -132,7 +133,7 @@ const DefaultDisplaySettingsEditor = ({
   }
 
   const image = localValue.ImageParDefaut;
-  const selectedImage: ImageType | undefined = image ? { id: Number(image.id), image: image.url } : undefined;
+  const selectedImage: ImageType | undefined = image ? { id: Number(image.id), image: image.image } : undefined;
 
   const handleOpenImagePicker = () => {
     setting.onSelectImage((selected) => {
@@ -140,7 +141,7 @@ const DefaultDisplaySettingsEditor = ({
         previous
           ? {
               ...previous,
-              ImageParDefaut: { id: selected.id, url: selected.image },
+              ImageParDefaut: { id: selected.id, image: selected.image },
             }
           : previous
       );
@@ -164,7 +165,7 @@ const DefaultDisplaySettingsEditor = ({
             className="w-10 h-10 rounded border border-default overflow-hidden bg-secondary flex items-center justify-center cursor-pointer hover:scale-110 transition-transform shadow-sm flex-shrink-0"
           >
             {image ? (
-              <img src={image.url} alt="Image par défaut" className="w-full h-full object-contain" />
+              <img src={image.image} alt="Image par défaut" className="w-full h-full object-contain" />
             ) : (
               <svg className="w-3.5 h-3.5 text-secondary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path
@@ -243,6 +244,7 @@ const DefaultDisplaySettingsEditor = ({
           CouleurFondPlanningRessource: localValue.CouleurFondParDefaut,
           CouleurBordurePlanningRessource: localValue.CouleurBordureParDefaut,
           CouleurTextePlanningRessource: localValue.CouleurTexteParDefaut,
+          Image: localValue.ImageParDefaut,
         }}
         isFullDay={true}
         source={"demo"}

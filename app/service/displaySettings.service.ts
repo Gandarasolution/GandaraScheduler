@@ -1,13 +1,11 @@
+import { ImageType } from "../calendrier";
 import { getRequest, putRequest } from "./axios.service";
 
 export type DisplaySettings = {
   CouleurBordureParDefaut: string;
   CouleurFondParDefaut: string;
   CouleurTexteParDefaut: string;
-  ImageParDefaut: {
-    id: string | number;
-    url: string;
-  } | null;
+  ImageParDefaut: ImageType | null;
 };
 
 export type DisplaySettingsUpdate = {

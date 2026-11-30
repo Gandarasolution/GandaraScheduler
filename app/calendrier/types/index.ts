@@ -128,7 +128,7 @@ interface BaseItem {
   CouleurBordurePlanningRessource: string;
   CouleurTextePlanningRessource: string;
   CodePlanningRessource: string;
-  Image?: ImageType;
+  Image: ImageType | null;
   defaultDescription?: string;
   Etiquettes?: Tag[];
 }

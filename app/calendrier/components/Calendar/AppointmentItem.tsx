@@ -44,7 +44,7 @@ const LOCK_ICON_SVG = (
 const ANNOTATION_ICON_SVG = (
   <svg height="16" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg">
     <path d="m22 12c0 5.5228-4.4772 10-10 10-5.52285 0-10-4.4772-10-10 0-5.52285 4.47715-10 10-10 5.5228 0 10 4.47715 10 10z" fill="none" stroke="currentColor" strokeWidth="1.5" />
-    <path d="m11 10c-.5523 0-1 .4477-1 1s.4477 1 1 1v3c-.5523 0-1.00001.4477-1.00001 1s.44771 1 1.00001 1h2c.5523 0 1-.4477 1-1s-.4477-1-1-1v-4c0-.2652-.1054-.5196-.2929-.7071s-.4419-.2929-.7071-.2929zm0-2c0-.55228.4477-1 1-1s1 .44772 1 1-.4477 1-1 1-1-.44772-1-1z" fill="currentColor" />
+    <path d="m11 10c-.5523 0-1 .4477-1 1s.4477 1 1 1v3c-.5523 0-1.00001.4477-1.00001 1s.44771 1 1.00001 1h2c.5523 0 1-.4477 1-1s-.4477-1-1-1v-4c0-.2652-.1054-.5196-.2929-.7071s-.4419-.2929-.7071-.2929zm0-2c-.55228.4477-1 1-1s1 .44772 1 1-.4477 1-1 1-1-.44772-1-1z" fill="currentColor" />
   </svg>
 );
 
@@ -90,9 +90,10 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
       return hasPermission(234, 3) || hasPermission(226, 3);
     }
 
-    return false
-  }, [hasPermission]);
-  const canDragPerm = useMemo(() => canEdit , [canEdit]);
+    return false;
+  }, [hasPermission, event.Type]);
+
+  const canDragPerm = useMemo(() => canEdit, [canEdit]);
 
   const dragOffsetRef = useRef(0);
   const clickTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -156,7 +157,7 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
       endDate,
       dragOffset: dragOffsetRef.current,
     }),
-    canDrag: () => !isResizing && !isLocked  && !isInactive && canDragPerm,
+    canDrag: () => !isResizing && !isLocked && !isInactive && canDragPerm,
     collect: (monitor) => ({
       isDragging: monitor.isDragging(),
     }),
@@ -219,7 +220,7 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
       clickTimeoutRef.current = null;
       onClick?.(appointment);
     }, 220);
-  }, [appointment, onClick]);
+  }, [appointment, onClick, source]);
 
   const handleAppointmentDoubleClick = useCallback(async (e: React.MouseEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -231,8 +232,7 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
     }
     if (isLocked) return;
 
-    if ((!isInactive )) {
-       
+    if (!isInactive) {
       try {
         if (canEdit) {
           const response = await evenementService.lockQuickEvenement(appointment.IdPlanningEvenement);
@@ -307,7 +307,6 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
     return iconSpace + 4;
   }, [appointment.AnnotationPlanningEvenement, appointment.Etiquette, isGhost, tagPlacement]);
 
-  // Narrowing discriminé sur Item ("Projet" -> ChantierItem | "Paie" | "Rubrique Perso" -> SocialItem)
   const { titleText, primaryLabel, secondaryLabel } = useMemo(() => {
     if (!event) {
       return { titleText: '', primaryLabel: '', secondaryLabel: '' };
@@ -321,15 +320,14 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
       return {
         titleText: [codeAndId, event.LibellePlanningRessource].filter(Boolean).join(' - '),
         primaryLabel: codeAndId,
-        secondaryLabel: event.LibellePlanningRessource,
+        secondaryLabel: chargeeAffaire,
       };
     }
 
-    // SocialItem (AbsenceItem | AutreItem)
     return {
       titleText: event.LibellePlanningRessource,
       primaryLabel: event.LibellePlanningRessource,
-      secondaryLabel: chargeeAffaire,
+      secondaryLabel: appointment.EtapeValidation,
     };
   }, [event, appointment.EtapeValidation, chargeeAffaire]);
 
@@ -344,7 +342,6 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
     if (isDragging || !hasMountedRef.current) {
       transitionValue = 'none';
     } else if (isResizing) {
-      // Micro-transition rapide pour "aimanter" fluidement d'un créneau à l'autre
       transitionValue =
         'width 0.08s cubic-bezier(0.2, 0, 0, 1), transform 0.08s cubic-bezier(0.2, 0, 0, 1)';
     }
@@ -376,7 +373,7 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
   const hasSpaceForBothHandles = appointmentWidthPx >= 60;
   const isSmallAppointment = appointmentWidthPx < (INTERVAL_WIDTH * 1.5);
   const handleWidth = `${Math.min(appointmentWidthPx * 0.1, 12)}px`;
-  const canInteract = source === 'calendar' && !isInactive && !isLocked ;
+  const canInteract = source === 'calendar' && !isInactive && !isLocked;
 
   const attachDragRef = useCallback((node: HTMLDivElement | null) => {
     if (node && canInteract && canEdit) drag(node);
@@ -388,7 +385,7 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
       onClick={handleAppointmentClick}
       onDoubleClick={handleAppointmentDoubleClick}
       onContextMenu={onContextMenuHandler}
-      onMouseDown={canEdit  ? handleDragStart : undefined}
+      onMouseDown={canEdit ? handleDragStart : undefined}
       className={`
         appointment-item rounded-xl text-sm
         flex flex-shrink-0 items-center gap-2 overflow-visible whitespace-nowrap text-ellipsis
@@ -502,15 +499,16 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
 
             {appointment.Etiquette?.IdPlanningEtiquette && tagPlacement === 'fixed' && (
               <div
-                className="absolute right-6 -bottom-3 z-40 px-1.5 py-0.5 rounded-sm text-xs font-medium shadow-sm transition-all duration-200"
+                className="absolute right-2 bg-page -bottom-3 z-40 px-1.5 py-0.5 rounded-sm text-xs font-medium shadow-sm pointer-events-none"
                 style={{
-                  backgroundColor: 'var(--bg-primary-500)',
                   color: 'var(--contraste-max)',
-                  maxWidth: '120px',
+                  maxWidth: 'calc(100% - 12px)',
                   border: '1px solid var(--color-gray-400)',
                 }}
               >
-                <span className="truncate block">{appointment.Etiquette.LibelleLongPlanningEtiquette}</span>
+                <span className="truncate block">
+                  {appointment.Etiquette.LibelleLongPlanningEtiquette}
+                </span>
               </div>
             )}
           </div>
@@ -562,6 +560,7 @@ const arePropsEqual = (prev: AppointmentItemProps, next: AppointmentItemProps) =
     prev.appointment.FinPlanningEvenement === next.appointment.FinPlanningEvenement &&
     prev.appointment.AnnotationPlanningEvenement === next.appointment.AnnotationPlanningEvenement &&
     prev.appointment.Etiquette?.IdPlanningEtiquette === next.appointment.Etiquette?.IdPlanningEtiquette &&
+    prev.appointment.Etiquette?.LibelleLongPlanningEtiquette === next.appointment.Etiquette?.LibelleLongPlanningEtiquette &&
     prev.appointment.PlanningEvenementPriorite === next.appointment.PlanningEvenementPriorite &&
     prev.absoluteLeft === next.absoluteLeft &&
     prev.absoluteWidth === next.absoluteWidth &&

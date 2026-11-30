@@ -141,8 +141,6 @@ const EmployeeRow: React.FC<EmployeeRowProps> = ({
 
   const timelineStart = dayInTimeline[0] || 0;
 
-  
-
   useEffect(() => {
     const hiddenOverlapCount = overlappingGroups.reduce(
       (total, group) => total + Math.max(0, group.apps.length - 1),
@@ -289,6 +287,13 @@ const EmployeeRow: React.FC<EmployeeRowProps> = ({
     onSelectAppointment(null);
   }, [dayInTimeline, employee.IdPersonnel, isFullDay, onSelectAppointment, onSelectCell]);
 
+  const hasFixedTagInRow = useMemo(() => {
+    if (tagPlacement !== 'fixed') return false;
+    return overlappingGroups.some(group =>
+      group.apps.some(app => Boolean(app.Etiquette?.IdPlanningEtiquette))
+    );
+  }, [overlappingGroups, tagPlacement]);
+
   // Style de fond isolé du positionnement vertical `style.top`
   const backgroundGridStyle = useMemo<React.CSSProperties>(() => {
     const STEP_WIDTH = isFullDay ? CELL_WIDTH : CELL_WIDTH / 2;
@@ -303,9 +308,9 @@ const EmployeeRow: React.FC<EmployeeRowProps> = ({
         var(--border-100) ${STEP_WIDTH}px
       )`,
       boxShadow: 'inset 0 -0.5px 0 0 var(--border-100)',
-      zIndex: 6,
+      zIndex: hasFixedTagInRow ? 8 : 6,
     };
-  }, [dayInTimeline.length, rowBackgroundColor, isFullDay]);
+  }, [dayInTimeline.length, rowBackgroundColor, isFullDay, hasFixedTagInRow]);
 
   const rowStyle = useMemo<React.CSSProperties>(() => ({
     ...style,
@@ -318,7 +323,7 @@ const EmployeeRow: React.FC<EmployeeRowProps> = ({
   return (
     <div
       id={getRowId('employee', employee.IdPersonnel)}
-      className="calendar-row employee-row flex w-fit relative"
+      className="calendar-row employee-row flex w-fit relative hover:!z-20"
       data-employee-id={employee.IdPersonnel}
       role="row"
       onClick={handleRowClick}

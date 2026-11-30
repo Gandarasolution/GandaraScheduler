@@ -759,7 +759,7 @@ const TeamMembersEditor = ({
                         </div>
                         <span className="inline-flex items-center gap-1 text-[10px] font-medium text-secondary bg-black/10 border border-light px-2 py-0.5 rounded-full shrink-0">
                           <Lock className="w-2.5 h-2.5" />
-                          Verrouillé
+                          Verrouillé par {lockedByName || "un administrateur"}
                         </span>
                       </div>
                     ))}
@@ -996,7 +996,7 @@ const TeamMembersEditor = ({
                       {isMemberLocked && (
                         <span className="inline-flex items-center gap-1 text-[10px] font-medium text-secondary bg-black/10 border border-light px-2 py-0.5 rounded-full">
                           <Lock className="w-2.5 h-2.5" />
-                          Verrouillé
+                          Verrouillé par {getEmployeeLockedByName(member) || "un autre utilisateur"}
                         </span>
                       )}
                     </div>
