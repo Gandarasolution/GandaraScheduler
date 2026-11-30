@@ -92,6 +92,8 @@ export interface DataLayerContextType {
   setEmployeeLockStatus: (employeeId: number, isLocked: boolean, timestamp?: number, updatedById?: number, updatedByNom?: string) => void;
   upsertTeamInCache: (team: Partial<Equipe> & { Id: number }) => void;
   removeTeamFromCache: (teamId: number) => void;
+  addDroitsResponsableEquipeToEmployee: (employeeId: number) => Promise<{ success: boolean; message?: string }>;
+  removeDroitsResponsableEquipeFromEmployee: (employeeId: number) => Promise<{ success: boolean; message?: string }>;
 }
 
 interface DataLayerProviderProps {
@@ -635,7 +637,7 @@ export const DataLayerProvider: React.FC<DataLayerProviderProps> = ({
         CouleurBordurePlanningRessource: payload.borderColor,
         CouleurTextePlanningRessource: payload.textColor,
         code: payload.code,
-        image: payload.image,
+        Image: payload.image,
         Type: 'Rubrique Perso',
         Verrou: false,
         Actif: payload.actif,
@@ -789,6 +791,53 @@ export const DataLayerProvider: React.FC<DataLayerProviderProps> = ({
   }, [setGlobalEmployees]);
 
 
+  const addDroitsResponsableEquipeToEmployee = useCallback(
+    async (employeeId: number): Promise<{ success: boolean; message?: string }> => {
+      try {
+        const response = await employeeService.addDroitsResponsableEquipe(employeeId);
+        if (response?.success) {
+          return { success: true };
+        }
+        return {
+          success: false,
+          message: response?.message || "Erreur lors de l'ajout des droits de responsable d'équipe.",
+        };
+      }
+      catch (error: any) {
+        console.error("Erreur lors de l'ajout des droits de responsable d'équipe:", error);
+        return {
+          success: false,
+          message: error?.message || "Erreur lors de l'ajout des droits de responsable d'équipe.",
+        };
+      }
+    },
+    []
+  );
+
+  const removeDroitsResponsableEquipeFromEmployee = useCallback(
+    async (employeeId: number): Promise<{ success: boolean; message?: string }> => {
+      try {
+        const response = await employeeService.removeDroitsResponsableEquipe(employeeId);
+        if (response?.success) {
+          return { success: true };
+        }
+        return {
+          success: false,
+          message: response?.message || "Erreur lors de la suppression des droits de responsable d'équipe.",
+        };
+      }
+      catch (error: any) {
+        console.error("Erreur lors de la suppression des droits de responsable d'équipe:", error);
+        return {
+          success: false,
+          message: error?.message || "Erreur lors de la suppression des droits de responsable d'équipe.",
+        };
+      }
+    },
+    []
+  );
+
+
   // Mémorisation de la valeur du contexte pour éviter les re-renders inutiles
   const value = useMemo<DataLayerContextType>(
     () => ({
@@ -827,7 +876,9 @@ export const DataLayerProvider: React.FC<DataLayerProviderProps> = ({
         setTeamLockStatus,
         setEmployeeLockStatus,
         upsertTeamInCache,
-        removeTeamFromCache
+        removeTeamFromCache,
+        addDroitsResponsableEquipeToEmployee,
+        removeDroitsResponsableEquipeFromEmployee
     }),
     [
         isLoading,

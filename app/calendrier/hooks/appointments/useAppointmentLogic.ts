@@ -1,6 +1,6 @@
 import { useState, useRef, useCallback, useMemo, useEffect } from 'react';
 import { eachDayOfInterval } from "date-fns";
-import { Appointment, User, HistoryAction, Item, Tag, AutreItem } from '../../types';
+import { Appointment, User, HistoryAction, Item, Tag, AutreItem, ImageType } from '../../types';
 import { createAppointmentUtils } from '../../utils/appointmentUtils';
 import { getWorkedDayIntervals, isWeekend } from "../../utils/dates";
 import { DAY_INTERVALS, HALF_DAY_INTERVALS } from "../../utils/constants";
@@ -172,7 +172,7 @@ export const useAppointmentLogic = ({
   );
 
   const uploadImageIfNeeded = useCallback(
-    async (image?: { id: number; image: string }): Promise<{ success: boolean; imageId?: number; message?: string }> => {
+    async (image: ImageType | null): Promise<{ success: boolean; imageId?: number; message?: string }> => {
       if (!image || image.id !== 0) {
         return { success: true, imageId: image?.id };
       }
@@ -1459,6 +1459,7 @@ export const useAppointmentLogic = ({
         Type: 'Rubrique Perso',
         Verrou: false,
         Category: '',
+        Image: null,
       };
       let item = eventsRef.current[Number(appointment.IdPlanningRessource)] || defaultItem;
 

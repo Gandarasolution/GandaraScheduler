@@ -11,6 +11,7 @@ async function setPermissions(data: { IdPersonnel: number, IdDroit: number }[]) 
 }
 
 
+
 export default {
   getPermissions,
   setPermissions

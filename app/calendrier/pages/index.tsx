@@ -1556,6 +1556,7 @@ function HomePageContent({
                     Type: 'Rubrique Perso',
                     Verrou: false,
                     Category: '',
+                    Image: null
                   } as Item);
 
                   return {

@@ -44,6 +44,16 @@ async function unlockEmployee(id: number) {
     return await deleteRequest(`/demo/employees/${id}/unlock`, {}, 'unlockEmployee');
 }
 
+async function removeDroitsResponsableEquipe(id: number) {
+    return await deleteRequest(`/demo/employees/${id}/droits/responsable-equipe`, {}, 'removeDroitsResponsableEquipe');
+}
+
+async function addDroitsResponsableEquipe(id: number) {
+    return await postRequest(`/demo/employees/${id}/droits/responsable-equipe`, {}, 'addDroitsResponsableEquipe');
+}
+
+
+
 
 export default {
     getEmployeesPlanning,
@@ -52,5 +62,7 @@ export default {
     getEmployeesPag,
     getAllUsersActif,
     lockEmployee,
-    unlockEmployee
+    unlockEmployee,
+    removeDroitsResponsableEquipe,
+    addDroitsResponsableEquipe
 }

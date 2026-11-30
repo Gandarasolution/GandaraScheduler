@@ -158,7 +158,9 @@ export const CalendarModals = memo(({
     onCheckDeleteTeam,
     loadTeams,
     lockTeam,
-    unlockTeam
+    unlockTeam,
+    addDroitsResponsableEquipeToEmployee,
+    removeDroitsResponsableEquipeFromEmployee
   } = useDataLayer();
 
   const loadDisplaySettings = async () => {
@@ -382,6 +384,8 @@ export const CalendarModals = memo(({
             onAddPersonnelToTeam: addPersonnelToTeam,
             onRemovePersonnelFromTeam: (_teamId: number, personnelId: number) =>
               removePersonnelFromTeam(personnelId),
+            onAddPersonnelDroit: addDroitsResponsableEquipeToEmployee,
+            onRemovePersonnelDroit: removeDroitsResponsableEquipeFromEmployee,
           },
         ],
       },

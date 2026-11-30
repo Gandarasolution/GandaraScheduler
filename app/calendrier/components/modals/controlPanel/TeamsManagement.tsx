@@ -12,20 +12,45 @@ import { UserX, Lock } from "lucide-react";
 import { ComboboxOption } from "../../ui/Combobox";
 import { useAuth } from "@/app/calendrier/hooks/utils/AuthContext";
 
+// ============================================================================
+// CONFIGURATION INTERNE DU DROIT RESPONSABLE D'ÉQUIPE (X et Y)
+// ============================================================================
+interface DroitItem {
+  idDroit: number;
+  idDroitNiveau: number;
+}
 
+const TEAM_LEADER_RIGHT: DroitItem = {
+  idDroit: 214,       
+  idDroitNiveau: 22,
+};
+
+const isTeamLeader = (person: any): boolean => {
+  const droit = person?.droits;
+  if (!droit || typeof droit !== "object") return false;
+  return (
+    Number(droit.idDroit) === TEAM_LEADER_RIGHT.idDroit &&
+    Number(droit.idDroitNiveau) === TEAM_LEADER_RIGHT.idDroitNiveau
+  );
+};
+
+// ============================================================================
+// HELPERS VERROUILLAGE
+// ============================================================================
 const isEmployeeLocked = (person: any): boolean => {
   if (!person?.isLocked) return false;
   if (typeof person.isLocked === "boolean") return person.isLocked;
   return Boolean(person.isLocked.status);
 };
 
-
 const getEmployeeLockedByName = (person: any): string | null => {
   if (!person?.isLocked || typeof person.isLocked !== "object") return null;
   return person.isLocked.UpdatedByNom ?? person.isLocked.updatedByNom ?? null;
 };
 
-
+// ============================================================================
+// ÉDITEUR DES MEMBRES D'UNE ÉQUIPE
+// ============================================================================
 const TeamMembersEditor = ({
   setting,
   selectedTeamId,
@@ -45,6 +70,8 @@ const TeamMembersEditor = ({
   canAdd: boolean;
   canDelete: boolean;
 }) => {
+
+
   const [isOpen, setIsOpen] = useState(false);
   const [showInactiveMembers, setShowInactiveMembers] = useState(false);
   const [showAssignedPersonnel, setShowAssignedPersonnel] = useState(false);
@@ -55,12 +82,13 @@ const TeamMembersEditor = ({
   const [isLoadingMembers, setIsLoadingMembers] = useState(false);
   const [isAdding, setIsAdding] = useState(false);
   const [removingIds, setRemovingIds] = useState<Record<number, boolean>>({});
+  const [updatingLeaderIds, setUpdatingLeaderIds] = useState<Record<number, boolean>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const [pendingRemoveMember, setPendingRemoveMember] = useState<User | null>(null);
 
-  // Nouveaux états pour la modale dynamique de transfert / verrouillage
+  // États pour la modale dynamique de transfert / verrouillage
   const [pendingTransferIds, setPendingTransferIds] = useState<string[] | null>(null);
   const [transferChoices, setTransferChoices] = useState<Record<string, boolean>>({});
 
@@ -124,6 +152,7 @@ const TeamMembersEditor = ({
           isLocked: (updated as any).isLocked,
           Equipe: (updated as any).Equipe ?? (p as any).Equipe,
           IdEquipe: (updated as any).Equipe ?? (p as any).IdEquipe,
+          droits: (updated as any).droits !== undefined ? (updated as any).droits : (p as any).droits,
         };
       })
     );
@@ -140,6 +169,7 @@ const TeamMembersEditor = ({
               ...m,
               isLocked: (updated as any).isLocked,
               Equipe: (updated as any).Equipe,
+              droits: (updated as any).droits !== undefined ? (updated as any).droits : (m as any).droits,
             };
           })
           .filter((m) => {
@@ -224,6 +254,23 @@ const TeamMembersEditor = ({
         setMembers((prev) => prev.filter((m) => Number(m.IdPersonnel) !== empId));
       }
     }
+
+    // Synchronisation temps réel si le droit (dictionnaire) d'un employé est modifié via Mercure
+    if (action === "EMPLOYEE_DROITS_UPDATED") {
+      const empId = Number(data?.employeeId ?? data?.IdPersonnel);
+      if (empId && data?.droits !== undefined) {
+        setAllPersonnel((prev) =>
+          prev.map((p) =>
+            Number(p.IdPersonnel) === empId ? ({ ...p, droits: data.droits } as User) : p
+          )
+        );
+        setMembers((prev) =>
+          prev.map((m) =>
+            Number(m.IdPersonnel) === empId ? ({ ...m, droits: data.droits } as User) : m
+          )
+        );
+      }
+    }
   }, [lastMercureEvent, selectedTeamId]);
 
   const loadMembers = useCallback(async () => {
@@ -233,7 +280,15 @@ const TeamMembersEditor = ({
     try {
       const res = await settingRef.current.fetchTeamMembers(Number(selectedTeamId));
       if (res?.success && Array.isArray(res.data)) {
-        setMembers(res.data);
+        const personnelById = new Map(
+          allPersonnelRef.current.map((p) => [Number(p.IdPersonnel), p])
+        );
+        const enriched = res.data.map((m: any) => {
+          if (m.droits && typeof m.droits === "object") return m;
+          const full = personnelById.get(Number(m.IdPersonnel)) as any;
+          return full?.droits ? { ...m, droits: full.droits } : m;
+        });
+        setMembers(enriched);
       } else {
         setError(res?.message || "Erreur lors du chargement du personnel de l'équipe.");
         setMembers([]);
@@ -245,10 +300,20 @@ const TeamMembersEditor = ({
     }
   }, [selectedTeamId]);
 
-
+  // Synchronise `droits` sur `members` dès que `allPersonnel` finit de charger
   useEffect(() => {
-    console.log(members);
-  }, [members]);
+    if (allPersonnel.length === 0) return;
+    const personnelById = new Map(
+      allPersonnel.map((p) => [Number(p.IdPersonnel), p])
+    );
+    setMembers((prev) =>
+      prev.map((m: any) => {
+        if (m.droits && typeof m.droits === "object") return m;
+        const full = personnelById.get(Number(m.IdPersonnel)) as any;
+        return full?.droits ? { ...m, droits: full.droits } : m;
+      })
+    );
+  }, [allPersonnel]);
 
   useEffect(() => {
     if (!selectedTeamId) return;
@@ -309,7 +374,64 @@ const TeamMembersEditor = ({
     [teams]
   );
 
-  // Calcul réactif des catégories dans la modale (se met à jour en direct avec Mercure)
+  // Ajout ou retrait du droit responsable d'équipe ({ idDroit: X, idDroitNiveau: Y } | null)
+  const handleToggleTeamLeader = async (member: User) => {
+    if (isEmployeeLocked(member) || !selectedTeamId) return;
+
+    const empId = Number(member.IdPersonnel);
+    const nextIsLeader = !isTeamLeader(member);
+    const updatedDroits: DroitItem | null = nextIsLeader ? { ...TEAM_LEADER_RIGHT } : null;
+
+    setUpdatingLeaderIds((prev) => ({ ...prev, [empId]: true }));
+    setError(null);
+
+    try {
+      let res: any;
+
+      if (nextIsLeader) {
+        // 1. Appel API pour DONNER le droit responsable d'équipe
+        if (typeof settingRef.current.onAddPersonnelDroit === "function") {
+          res = await settingRef.current.onAddPersonnelDroit(
+            empId,
+          );
+        }
+      } else {
+        // 2. Appel API pour RETIRER le droit responsable d'équipe
+        if (typeof settingRef.current.onRemovePersonnelDroit === "function") {
+          res = await settingRef.current.onRemovePersonnelDroit(
+            empId,
+          );
+        }
+      }
+
+      if (res && res.success === false) {
+        setError(res.message || "Erreur lors de la mise à jour du droit de responsable.");
+        return;
+      }
+
+      // Mise à jour locale de la variable `droits` (dictionnaire)
+      setMembers((prev) =>
+        prev.map((m) =>
+          Number(m.IdPersonnel) === empId ? ({ ...m, droits: updatedDroits } as User) : m
+        )
+      );
+      setAllPersonnel((prev) =>
+        prev.map((p) =>
+          Number(p.IdPersonnel) === empId ? ({ ...p, droits: updatedDroits } as User) : p
+        )
+      );
+    } catch (err: any) {
+      setError(err?.message || "Erreur réseau lors de la modification du droit.");
+    } finally {
+      setUpdatingLeaderIds((prev) => {
+        const next = { ...prev };
+        delete next[empId];
+        return next;
+      });
+    }
+  };
+
+  // Calcul réactif des catégories dans la modale
   const transferModalData = useMemo(() => {
     if (!pendingTransferIds || !selectedTeamId) return null;
 
@@ -351,7 +473,6 @@ const TeamMembersEditor = ({
     };
   }, [pendingTransferIds, allPersonnel, selectedTeamId, getPersonCurrentTeam]);
 
-  // Initialise automatiquement le choix à `true` (Oui) lorsqu'un employé est déverrouillé en direct
   useEffect(() => {
     if (!transferModalData) return;
     setTransferChoices((prev) => {
@@ -373,10 +494,23 @@ const TeamMembersEditor = ({
     [members]
   );
 
+  // Tri : les responsables d'équipe apparaissent en premier
   const displayedMembers = useMemo(() => {
-    if (showInactiveMembers) return members;
-    return members.filter((m) => m.Actif !== false && (m as any).isActif !== false);
+    const filtered = showInactiveMembers
+      ? members
+      : members.filter((m) => m.Actif !== false && (m as any).isActif !== false);
+
+    return [...filtered].sort((a, b) => {
+      const aLeader = isTeamLeader(a) ? 0 : 1;
+      const bLeader = isTeamLeader(b) ? 0 : 1;
+      return aLeader - bLeader;
+    });
   }, [members, showInactiveMembers]);
+
+  const leadersCount = useMemo(
+    () => displayedMembers.filter((m) => isTeamLeader(m)).length,
+    [displayedMembers]
+  );
 
   const availablePersonnel = useMemo(() => {
     const existingIds = new Set(members.map((m) => Number(m.IdPersonnel)));
@@ -492,7 +626,6 @@ const TeamMembersEditor = ({
       return;
     }
 
-    // Ouvrir la fenêtre récapitulative si au moins un employé est verrouillé OU déjà dans une autre équipe
     const requiresReview = selectedPersonnelIds.some((idStr) => {
       const person = allPersonnel.find((p) => String(p.IdPersonnel) === String(idStr));
       if (!person) return false;
@@ -518,7 +651,6 @@ const TeamMembersEditor = ({
   const handleConfirmTransferModal = async () => {
     if (!transferModalData) return;
 
-    // On récupère les employés libres + ceux déjà dans une équipe pour lesquels l'utilisateur a choisi "Oui"
     const idsToAdd = [
       ...transferModalData.freeEmployees.map((p) => String(p.IdPersonnel)),
       ...transferModalData.alreadyAssignedUnlocked
@@ -600,7 +732,6 @@ const TeamMembersEditor = ({
     );
   }
 
-  // Nombre total d'employés effectivement validables dans la modale
   const confirmedCountInModal = transferModalData
     ? transferModalData.freeEmployees.length +
       transferModalData.alreadyAssignedUnlocked.filter(
@@ -615,7 +746,13 @@ const TeamMembersEditor = ({
           Personnel de l&apos;équipe {selectedTeam ? `« ${selectedTeam.Nom} »` : ""}
         </h4>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          {leadersCount > 0 && (
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-inverse bg-primary-500 border border-primary/30 px-2.5 py-0.5 rounded-full">
+              {leadersCount} responsable{leadersCount > 1 ? "s" : ""}
+            </span>
+          )}
+
           {inactiveMembersCount > 0 && (
             <button
               type="button"
@@ -645,7 +782,7 @@ const TeamMembersEditor = ({
         </div>
       </div>
 
-      {/* Modale récapitulative dynamique (Déjà dans une équipe vs Verrouillés) */}
+      {/* Modale récapitulative dynamique */}
       {transferModalData && (
         <div className="absolute inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 rounded-xl">
           <div className="bg-primary p-5 rounded-2xl shadow-xl max-w-md w-full space-y-4 border border-light animate-in fade-in zoom-in-95 duration-150 text-left">
@@ -669,7 +806,6 @@ const TeamMembersEditor = ({
             </div>
 
             <div className="space-y-3 max-h-64 overflow-y-auto pr-1">
-              {/* Section 1 : Personnel non verrouillé mais déjà dans une équipe */}
               {transferModalData.alreadyAssignedUnlocked.length > 0 && (
                 <div className="space-y-1.5">
                   <p className="text-[11px] font-semibold uppercase tracking-wide text-amber-700">
@@ -729,7 +865,6 @@ const TeamMembersEditor = ({
                 </div>
               )}
 
-              {/* Section 2 : Personnel verrouillé (aucun bouton Oui/Non) */}
               {transferModalData.lockedEmployees.length > 0 && (
                 <div className="space-y-1.5">
                   <p className="text-[11px] font-semibold uppercase tracking-wide text-secondary flex items-center gap-1">
@@ -767,7 +902,6 @@ const TeamMembersEditor = ({
                 </div>
               )}
 
-              {/* Information sur les employés libres inclus dans la sélection */}
               {transferModalData.freeEmployees.length > 0 && (
                 <p className="text-[11px] text-secondary pt-1">
                   + <strong className="text-primary">{transferModalData.freeEmployees.length}</strong>{" "}
@@ -955,19 +1089,21 @@ const TeamMembersEditor = ({
             {displayedMembers.length > 0 ? (
               displayedMembers.map((member) => {
                 const isRemoving = Boolean(removingIds[member.IdPersonnel]);
+                const isUpdatingLeader = Boolean(updatingLeaderIds[member.IdPersonnel]);
                 const fullName = formatPersonnelName(member);
                 const isMemberActive = member.Actif !== false && (member as any).isActif !== false;
                 const isMemberLocked = isEmployeeLocked(member);
+                const memberIsLeader = isTeamLeader(member);
 
                 return (
                   <div
                     key={member.IdPersonnel}
-                    className={`flex items-center justify-between bg-primary rounded-lg p-2.5 shadow-sm border border-light transition-all group ${
+                    className={`flex items-center justify-between gap-2 bg-primary rounded-lg p-2.5 shadow-sm border transition-all group border-light ${
                       isMemberLocked ? "opacity-55 grayscale select-none" : "hover:shadow-md"
                     }`}
                   >
-                    <div className="flex items-center gap-2.5">
-                      <div className="relative inline-block" style={{ opacity: !isMemberActive ? 0.5 : 1 }}>
+                    <div className="flex items-center gap-2.5 min-w-0 flex-wrap">
+                      <div className="relative inline-block shrink-0" style={{ opacity: !isMemberActive ? 0.5 : 1 }}>
                         <img
                           src={
                             member.Image ??
@@ -987,30 +1123,64 @@ const TeamMembersEditor = ({
                           ></span>
                         )}
                       </div>
-                      <span className="text-xs font-medium text-primary">{fullName}</span>
+
+                      <span className="text-xs font-medium text-primary truncate">{fullName}</span>
+
+                      {memberIsLeader && (
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-inverse bg-primary-500 border border-primary px-2 py-0.5 rounded-full">
+                          Responsable
+                        </span>
+                      )}
+
                       {!isMemberActive && (
-                        <span className="text-[10px] font-medium text-amber-700 bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 rounded-full">
+                        <span className="text-xs font-medium text-amber-700 bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 rounded-full">
                           Inactif
                         </span>
                       )}
+
                       {isMemberLocked && (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-medium text-secondary bg-black/10 border border-light px-2 py-0.5 rounded-full">
+                        <span className="inline-flex items-center gap-1 text-xs font-medium text-secondary bg-black/10 border border-light px-2 py-0.5 rounded-full">
                           <Lock className="w-2.5 h-2.5" />
                           Verrouillé par {getEmployeeLockedByName(member) || "un autre utilisateur"}
                         </span>
                       )}
                     </div>
 
-                    {canDelete && !isMemberLocked && (
-                      <button
-                        type="button"
-                        className="text-red-400 hover:text-red-600 p-1 rounded transition-all cursor-pointer disabled:opacity-50"
-                        disabled={isRemoving}
-                        title="Retirer de l'équipe"
-                        onClick={() => setPendingRemoveMember(member)}
-                      >
-                        <TrashIcon className="w-4 h-4" />
-                      </button>
+                    {!isMemberLocked && (
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          disabled={isUpdatingLeader}
+                          onClick={() => handleToggleTeamLeader(member)}
+                          title={
+                            memberIsLeader
+                              ? "Retirer le rôle de responsable d'équipe"
+                              : "Définir comme responsable d'équipe"
+                          }
+                          className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold border transition-all cursor-pointer disabled:opacity-50 ${
+                            memberIsLeader
+                              ? "bg-primary-500 text-inverse border-primary hover:bg-primary-600"
+                              : "bg-primary text-secondary border-light hover:text-amber-700 hover:border-amber-500/30"
+                          }`}
+                        >
+                          <span className="hidden sm:inline">
+                            {memberIsLeader ? "Retirer responsable" : "Nommer responsable"}
+                          </span>
+                        </button>
+                        
+
+                        {canDelete && (
+                          <button
+                            type="button"
+                            className="text-red-400 hover:text-red-600 p-1 rounded transition-all cursor-pointer disabled:opacity-50"
+                            disabled={isRemoving}
+                            title="Retirer de l'équipe"
+                            onClick={() => setPendingRemoveMember(member)}
+                          >
+                            <TrashIcon className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
                     )}
                   </div>
                 );
@@ -1028,7 +1198,6 @@ const TeamMembersEditor = ({
     </div>
   );
 };
-
 
 const isTeamLockedByOther = (team: Equipe): boolean => {
   if (!team?.isLocked) return false;

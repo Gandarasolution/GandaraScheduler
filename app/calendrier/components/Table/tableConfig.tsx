@@ -31,44 +31,31 @@ export interface TableConfigDeps {
   user?: User | null;
 }
 
-// 1. Renderer pour les images de Chantiers / Paie (Affiche un mini AppointmentItem)
-const imageRendererChantierAndPaie = (value: any, item: any, deps: TableConfigDeps) => {
-    ////console.log('Rendering image for item:', item);
-    const Item = { ...item, IdPlanningRessource: Number(item.IdPlanningRessource)}
-    return (
-        <AppointmentItem
-          appointment={{
-            IdPlanningEvenement: 0,
-            AnnotationPlanningEvenement: '',
-            IdPlanningRessource: Item.IdPlanningRessource,
-            DebutPlanningEvenement: 0,
-            FinPlanningEvenement: 1000,
-            IdEmploye: 0,
-            isLocked: false,
-          }}
-          isFullDay={false}
-          isMobile={false}
-          event={Item}
-          chargeeAffaire=''
-          source='demo'
-          className='cursor-pointer'
-          onClick={() => {
-            if (deps.ressources) deps.ressources[Number(Item.IdPlanningRessource)] = Item; // Assurer que la ressource est à jour
-            const newAppointment: Appointment = {
-                IdPlanningEvenement: 0,
-                AnnotationPlanningEvenement: '',
-                IdPlanningRessource: Item.IdPlanningRessource,
-                DebutPlanningEvenement: 0,
-                FinPlanningEvenement: 1000,
-                IdEmploye: 0,
-                isLocked: false,
-            }
-            if (deps.handleOpenEditModal) deps.handleOpenEditModal(newAppointment);
-          }} 
-          mainScrollRef={null}
-        />
-    );
-  };
+    // 1. Renderer pour les images de Chantiers / Paie (Affiche un mini AppointmentItem)
+    const imageRendererChantierAndPaie = (value: any, item: any, deps: TableConfigDeps) => {
+        ////console.log('Rendering image for item:', item);
+        const Item = { ...item, IdPlanningRessource: Number(item.IdPlanningRessource)}
+        return (
+            <AppointmentItem
+                appointment={{
+                    IdPlanningEvenement: 0,
+                    AnnotationPlanningEvenement: '',
+                    IdPlanningRessource: Item.IdPlanningRessource,
+                    DebutPlanningEvenement: 0,
+                    FinPlanningEvenement: 1000,
+                    IdEmploye: 0,
+                    isLocked: false,
+                }}
+                isFullDay={false}
+                isMobile={false}
+                event={Item}
+                chargeeAffaire=''
+                source='demo'
+                className='pointer-events-none!'
+                mainScrollRef={null}
+            />
+        );
+    };
 
   // 2. Renderer pour les valeurs importantes (Alertes rouges)
 const analyseChantierRender = (value: any, item: any, attributeKey: string) => {

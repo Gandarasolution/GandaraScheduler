@@ -1,12 +1,10 @@
 import { useAuth } from "@/app/calendrier/hooks/utils/AuthContext";
 import { CalendarConfig, ImageType, GroupingLevel } from "@/app/calendrier/types";
 import { employeeService, calendarConfigService } from "@/app/service";
-import { Lock } from "lucide-react";
+import { Lock, Copy } from "lucide-react";
 import { useState, useMemo, useEffect, useCallback } from "react";
 import { Combobox, GroupIcon } from "../../ui";
 import { SaveAction } from "./ControlPanelModal";
-
-
 
 const Spinner = ({ size = "md", className = "" }: { size?: "sm" | "md" | "lg"; className?: string }) => {
   const sizes = { sm: "w-4 h-4", md: "w-6 h-6", lg: "w-10 h-10" };
@@ -22,8 +20,15 @@ const Spinner = ({ size = "md", className = "" }: { size?: "sm" | "md" | "lg"; c
   );
 };
 
-
-export const CalendarConfigurationsEditor = ({ setting, onFormStateChange, registerSaveAction }: { setting: any; onFormStateChange?: (isOpen: boolean) => void; registerSaveAction: (id: string, action: SaveAction | null) => void; }) => {
+export const CalendarConfigurationsEditor = ({
+  setting,
+  onFormStateChange,
+  registerSaveAction,
+}: {
+  setting: any;
+  onFormStateChange?: (isOpen: boolean) => void;
+  registerSaveAction: (id: string, action: SaveAction | null) => void;
+}) => {
   const {
     user,
     availableConfigs = [],
@@ -39,6 +44,7 @@ export const CalendarConfigurationsEditor = ({ setting, onFormStateChange, regis
 
   const [initialSnapshot, setInitialSnapshot] = useState<string | null>(null);
   const [editingConfig, setEditingConfig] = useState<CalendarConfig | null>(null);
+  const [duplicatingConfig, setDuplicatingConfig] = useState<CalendarConfig | null>(null);
   const [isCreatingConfig, setIsCreatingConfig] = useState(false);
 
   const [configName, setConfigName] = useState("");
@@ -100,6 +106,24 @@ export const CalendarConfigurationsEditor = ({ setting, onFormStateChange, regis
     return Array.from(new Set([myUserId, ...selectedUsers])).map(String);
   }, [selectedUsers, myUserId]);
 
+  // Génère un nom unique pour la copie (ex: "Vue Technique (Copie)", "Vue Technique (Copie 2)")
+  const generateCopyName = useCallback(
+    (baseName: string) => {
+      const cleanBase = baseName.replace(/\s*\(Copie(?:\s+\d+)?\)$/i, "").trim();
+      const existingNames = new Set(
+        availableConfigs.map((c: CalendarConfig) => c.LibellePlanningVue.trim().toLowerCase())
+      );
+
+      let candidate = `${cleanBase} (Copie)`;
+      let counter = 2;
+      while (existingNames.has(candidate.toLowerCase())) {
+        candidate = `${cleanBase} (Copie ${counter})`;
+        counter++;
+      }
+      return candidate;
+    },
+    [availableConfigs]
+  );
 
   const resetForm = () => {
     setConfigName("");
@@ -114,6 +138,13 @@ export const CalendarConfigurationsEditor = ({ setting, onFormStateChange, regis
     setSaveError(null);
     setIsPrivate(false);
     setSelectedUsers([]);
+  };
+
+  const closeForm = () => {
+    setIsCreatingConfig(false);
+    setEditingConfig(null);
+    setDuplicatingConfig(null);
+    resetForm();
   };
 
   const buildSnapshot = (data: {
@@ -135,7 +166,7 @@ export const CalendarConfigurationsEditor = ({ setting, onFormStateChange, regis
       configDescription: data.configDescription.trim(),
       configImageId: data.configImage?.id ?? null,
       configImageUrl: data.configImage?.image ?? null,
-      groupingLevel1: data.groupingLevel1 || null, // <-- || null normalise "" et undefined en null !
+      groupingLevel1: data.groupingLevel1 || null,
       groupingLevel2: data.groupingLevel2 || null,
       isPrivate: data.isPrivate,
       selectedUsers: [...data.selectedUsers].map(Number).sort((a, b) => a - b),
@@ -149,7 +180,7 @@ export const CalendarConfigurationsEditor = ({ setting, onFormStateChange, regis
             .sort(),
         }))
         .sort((a, b) => a.IdFiltre - b.IdFiltre),
-  });
+    });
 
   const handleRemoveFilter = (e: React.MouseEvent, idFiltre: number) => {
     e.stopPropagation();
@@ -184,9 +215,8 @@ export const CalendarConfigurationsEditor = ({ setting, onFormStateChange, regis
         setDeleteError(response.message || "Impossible de supprimer cette configuration.");
         setDeletingConfigId(null);
       } else {
-        if (editingConfig?.IdPlanningVue === configId) {
-          setEditingConfig(null);
-          resetForm();
+        if (editingConfig?.IdPlanningVue === configId || duplicatingConfig?.IdPlanningVue === configId) {
+          closeForm();
         }
         setDeletingConfigId(null);
       }
@@ -197,7 +227,9 @@ export const CalendarConfigurationsEditor = ({ setting, onFormStateChange, regis
   };
 
   useEffect(() => {
-    if (editingConfig || isCreatingConfig) {
+    const sourceConfig = editingConfig || duplicatingConfig;
+
+    if (sourceConfig || isCreatingConfig) {
       setIsLoadingForm(true);
       setInitialSnapshot(null);
       setSaveError(null);
@@ -213,8 +245,9 @@ export const CalendarConfigurationsEditor = ({ setting, onFormStateChange, regis
         setIsLoadingUsers(false);
       }
 
-      const fetchId = editingConfig ? editingConfig.IdPlanningVue : 0;
+      const fetchId = sourceConfig ? sourceConfig.IdPlanningVue : 0;
 
+      // On verrouille uniquement en mode édition (pas en duplication ni création)
       if (editingConfig) {
         calendarConfigService
           .lockCalendarConfig(fetchId)
@@ -226,12 +259,14 @@ export const CalendarConfigurationsEditor = ({ setting, onFormStateChange, regis
           .catch(console.error);
       }
 
-      calendarConfigService.getVueDetails(fetchId)
+      calendarConfigService
+        .getVueDetails(fetchId)
         .then((response: any) => {
           const apiData = response.data || response;
           const { planningVue, filtrePerso, utilisateursAutorises } = apiData;
 
-          const nextName = planningVue?.LibellePlanningVue || "";
+          const rawName = planningVue?.LibellePlanningVue || "";
+          const nextName = duplicatingConfig ? generateCopyName(rawName) : rawName;
           const nextDesc = planningVue?.DescriptionPlanningVue || "";
           const nextImage = planningVue?.PlanningVueImage;
           const nextGroup1 = planningVue?.Group?.ChampsPremierGroupePlanningVue || undefined;
@@ -249,6 +284,7 @@ export const CalendarConfigurationsEditor = ({ setting, onFormStateChange, regis
             ? utilisateursAutorises.map((u: any) => Number(u.Id) || Number(u))
             : [];
 
+          // En duplication comme en édition, on garde les valeurs de filtres sélectionnées
           const normalizedFiltres = (filtrePerso || []).map((fp: any) => {
             const rawVals = fp.Valeurs || fp.Valeur || [];
             return {
@@ -260,7 +296,6 @@ export const CalendarConfigurationsEditor = ({ setting, onFormStateChange, regis
             };
           });
 
-          // Mise à jour atomique de tous les états + du snapshot initial dans le même batch React
           setConfigName(nextName);
           setConfigDescription(nextDesc);
           setConfigImage(nextImage);
@@ -271,18 +306,21 @@ export const CalendarConfigurationsEditor = ({ setting, onFormStateChange, regis
           setSelectedUsers(nextUsers);
           setFiltresPerso(normalizedFiltres);
 
+          // En duplication, on met un snapshot vide pour que isDirty soit immédiatement true
           setInitialSnapshot(
-            buildSnapshot({
-              configName: nextName,
-              configDescription: nextDesc,
-              configImage: nextImage,
-              groupingLevel1: nextGroup1,
-              groupingLevel2: nextGroup2,
-              isPrivate: nextIsPrivate,
-              selectedUsers: nextUsers,
-              selectedRdvTypes: nextTypes,
-              filtresPerso: normalizedFiltres,
-            })
+            duplicatingConfig
+              ? ""
+              : buildSnapshot({
+                  configName: nextName,
+                  configDescription: nextDesc,
+                  configImage: nextImage,
+                  groupingLevel1: nextGroup1,
+                  groupingLevel2: nextGroup2,
+                  isPrivate: nextIsPrivate,
+                  selectedUsers: nextUsers,
+                  selectedRdvTypes: nextTypes,
+                  filtresPerso: normalizedFiltres,
+                })
           );
 
           setIsLoadingForm(false);
@@ -295,9 +333,9 @@ export const CalendarConfigurationsEditor = ({ setting, onFormStateChange, regis
       setInitialSnapshot(null);
       resetForm();
     }
-  }, [editingConfig, isCreatingConfig]);
+  }, [editingConfig, duplicatingConfig, isCreatingConfig, generateCopyName]);
 
-  const handleSave =useCallback( async () => {
+  const handleSave = useCallback(async () => {
     if (!configName.trim()) return;
 
     setIsSaving(true);
@@ -306,26 +344,37 @@ export const CalendarConfigurationsEditor = ({ setting, onFormStateChange, regis
     if (groupingLevel1 && groupingLevel2 && groupingLevel1 === groupingLevel2) {
       setSaveError("Les niveaux de regroupement doivent être différents.");
       setIsSaving(false);
-      console.error("Les niveaux de regroupement doivent être différents.");
       throw new Error("Les niveaux de regroupement doivent être différents.");
     }
 
     if (selectedRdvTypes.length === 0) {
       setSaveError("Au moins un type de rendez-vous doit être sélectionné.");
       setIsSaving(false);
-      console.error("Au moins un type de rendez-vous doit être sélectionné.");
       throw new Error("Au moins un type de rendez-vous doit être sélectionné.");
     }
 
     if (groupingLevel1 === undefined) {
       setSaveError("Le premier niveau de regroupement doit être sélectionné.");
       setIsSaving(false);
-      console.error("Le premier niveau de regroupement doit être sélectionné.");
       throw new Error("Le premier niveau de regroupement doit être sélectionné.");
     }
 
+    const isCreateMode = isCreatingConfig || Boolean(duplicatingConfig);
+
+    // Vérification d'unicité du nom lors d'une création ou duplication
+    if (isCreateMode) {
+      const duplicateExists = availableConfigs.some(
+        (c: CalendarConfig) => c.LibellePlanningVue.trim().toLowerCase() === configName.trim().toLowerCase()
+      );
+      if (duplicateExists) {
+        setSaveError("Une vue porte déjà ce nom. Veuillez choisir un nom différent.");
+        setIsSaving(false);
+        throw new Error("Une vue porte déjà ce nom.");
+      }
+    }
+
     const planningVue = {
-      IdPlanningVue: editingConfig?.IdPlanningVue || 0,
+      IdPlanningVue: editingConfig ? editingConfig.IdPlanningVue : 0,
       LibellePlanningVue: configName.trim(),
       DescriptionPlanningVue: configDescription?.trim(),
       IdPlanningImage: configImage?.id,
@@ -346,7 +395,9 @@ export const CalendarConfigurationsEditor = ({ setting, onFormStateChange, regis
 
     const filtre = filtresPerso
       .filter(
-        (f) => Array.isArray(f.Valeurs) && (f.Valeurs.some((v) => v.Selection === 1) || f.isDeleted)
+        (f) =>
+          Array.isArray(f.Valeurs) &&
+          (f.Valeurs.some((v) => v.Selection === 1) || (!isCreateMode && f.isDeleted))
       )
       .map((f) => {
         const valeursSelectionnees = f.Valeurs.filter((v) => v.Selection === 1).map((v) => v.Id);
@@ -358,7 +409,6 @@ export const CalendarConfigurationsEditor = ({ setting, onFormStateChange, regis
       });
 
     try {
-      console.log("Enregistrement de la configuration :")
       if (configImage?.image && planningVue.IdPlanningImage === 0) {
         const result = await addImage(configImage.image);
         if (!result.success || !result.id) {
@@ -376,22 +426,19 @@ export const CalendarConfigurationsEditor = ({ setting, onFormStateChange, regis
           utilisateursAutorises: isPrivate
             ? Array.from(new Set([user.IdPersonnel, ...selectedUsers]))
             : [],
-        }, 
-        isCreatingConfig ? "create" : "update"
+        },
+        isCreateMode ? "create" : "update"
       );
-      console.log("Réponse de l'enregistrement :", response);
 
-      if (response && response.success === false || !response) {
+      if ((response && response.success === false) || !response) {
         setSaveError(
-          (response as any).message || "Une erreur s'est produite lors de l'enregistrement de la vue."
+          (response as any)?.message || "Une erreur s'est produite lors de l'enregistrement de la vue."
         );
         setIsSaving(false);
         return;
       }
 
-      resetForm();
-      setIsCreatingConfig(false);
-      setEditingConfig(null);
+      closeForm();
     } catch (error) {
       setSaveError("Erreur réseau ou erreur inattendue lors de la sauvegarde.");
     } finally {
@@ -408,13 +455,15 @@ export const CalendarConfigurationsEditor = ({ setting, onFormStateChange, regis
     selectedUsers,
     filtresPerso,
     editingConfig,
+    duplicatingConfig,
+    isCreatingConfig,
+    availableConfigs,
     user,
     addImage,
     onSaveConfig,
-  ]);;
+  ]);
 
-
-  const isFormActive = isCreatingConfig || Boolean(editingConfig);
+  const isFormActive = isCreatingConfig || Boolean(editingConfig) || Boolean(duplicatingConfig);
 
   useEffect(() => {
     onFormStateChange?.(isFormActive);
@@ -447,7 +496,6 @@ export const CalendarConfigurationsEditor = ({ setting, onFormStateChange, regis
     filtresPerso,
   ]);
 
-
   const isDirty =
     isFormActive &&
     !isLoadingForm &&
@@ -455,20 +503,11 @@ export const CalendarConfigurationsEditor = ({ setting, onFormStateChange, regis
     initialSnapshot !== null &&
     currentSnapshot !== initialSnapshot;
 
-  console.log(isFormActive)
-  console.log(!isLoadingForm)
-  console.log(Boolean(configName.trim()))
-  console.log(initialSnapshot !== null, initialSnapshot)
-  console.log(currentSnapshot !== initialSnapshot, currentSnapshot)
-  console.log("isDirty:", isDirty);
-  console.log("\n\n\n\n\n\n\n\n\n\n\n");
-
-
   useEffect(() => {
     registerSaveAction("calendar-configurations", { isDirty, save: handleSave });
     return () => registerSaveAction("calendar-configurations", null);
   }, [isDirty, handleSave, registerSaveAction]);
-  
+
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 flex-1 min-h-0 overflow-hidden poppins">
       {/* PANNEAU GAUCHE : Liste des configurations */}
@@ -538,6 +577,7 @@ export const CalendarConfigurationsEditor = ({ setting, onFormStateChange, regis
               type="button"
               onClick={() => {
                 setEditingConfig(null);
+                setDuplicatingConfig(null);
                 setIsCreatingConfig(true);
               }}
               className="px-3.5 py-2 bg-primary-500 text-white rounded-xl text-xs font-medium hover:bg-primary-600 transition-all flex items-center gap-1.5 shadow-sm cursor-pointer active:scale-95"
@@ -606,12 +646,31 @@ export const CalendarConfigurationsEditor = ({ setting, onFormStateChange, regis
                 </button>
 
                 <div className="flex items-center gap-1 shrink-0">
+                  {/* Bouton Copier / Dupliquer */}
+                  {hasPermission(221, 3) && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setIsCreatingConfig(false);
+                        setEditingConfig(null);
+                        setDuplicatingConfig(config);
+                      }}
+                      className="p-1.5 rounded-lg transition-colors cursor-pointer text-secondary hover:text-primary hover:bg-primary-500/10"
+                      title="Dupliquer la vue"
+                    >
+                      <Copy className="w-4 h-4" />
+                    </button>
+                  )}
+
+                  {/* Bouton Modifier */}
                   <button
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
                       if (!config.isLocked) {
                         setIsCreatingConfig(false);
+                        setDuplicatingConfig(null);
                         setEditingConfig(config);
                       }
                     }}
@@ -633,6 +692,7 @@ export const CalendarConfigurationsEditor = ({ setting, onFormStateChange, regis
                     </svg>
                   </button>
 
+                  {/* Bouton Supprimer */}
                   <button
                     type="button"
                     onClick={(e) => handleDeleteConfig(e, config.IdPlanningVue)}
@@ -664,20 +724,20 @@ export const CalendarConfigurationsEditor = ({ setting, onFormStateChange, regis
         </div>
       </div>
 
-      {/* PANNEAU DROIT : Formulaire de création / édition */}
+      {/* PANNEAU DROIT : Formulaire de création / édition / duplication */}
       {isFormActive && (
         <div className="lg:col-span-7 border-t lg:border-t-0 lg:border-l border-ultra-light pt-4 lg:pt-0 lg:pl-6 flex flex-col min-h-0 overflow-y-auto">
           <div className="flex items-center justify-between pb-3 border-b border-ultra-light mb-4 shrink-0">
             <h4 className="font-bold text-primary text-base flex items-center gap-2">
-              {editingConfig ? "Modifier la vue" : "Nouvelle vue"}
+              {editingConfig
+                ? "Modifier la vue"
+                : duplicatingConfig
+                ? `Copier "${duplicatingConfig.LibellePlanningVue}"`
+                : "Nouvelle vue"}
             </h4>
             <button
               type="button"
-              onClick={() => {
-                setIsCreatingConfig(false);
-                setEditingConfig(null);
-                resetForm();
-              }}
+              onClick={closeForm}
               className="text-secondary hover:text-primary p-1 cursor-pointer"
               title="Fermer le formulaire"
             >
@@ -764,7 +824,7 @@ export const CalendarConfigurationsEditor = ({ setting, onFormStateChange, regis
                     />
                     <div>
                       <Lock className="h-3.5 w-3.5 shrink-0" />
-                      <div className="text-xs font-bold text-primary">Privée</div>            
+                      <div className="text-xs font-bold text-primary">Privée</div>
                     </div>
                   </label>
                 </div>
@@ -967,7 +1027,6 @@ export const CalendarConfigurationsEditor = ({ setting, onFormStateChange, regis
                                         return f;
                                       })
                                     );
-                                    // Si sélection unique, on ferme automatiquement pour enchaîner plus vite
                                     if (isSingleSelect) {
                                       setEditingFilterId(null);
                                     }
@@ -1108,34 +1167,86 @@ export const CalendarConfigurationsEditor = ({ setting, onFormStateChange, regis
 
               {/* Événements affichés */}
               <div className="grid grid-cols-1 gap-2">
-                  {[
-                    { id: 'Chantier', label: 'Chantiers', color: 'bg-red-500', bg: 'bg-red-50', border: 'border-red-200' },
-                    { id: 'Absence', label: 'Absences & Social', color: 'bg-amber-400', bg: 'bg-amber-50', border: 'border-amber-200' },
-                    { id: 'Perso', label: 'Autres (Perso)', color: 'bg-indigo-500', bg: 'bg-indigo-50', border: 'border-indigo-200' }
-                  ].map(type => (
-                    <label key={type.id} className={`flex items-center gap-3 p-3 border rounded-xl cursor-pointer transition-all ${selectedRdvTypes.includes(type.id) ? `${type.bg} ${type.border} shadow-sm` : 'border-gray-200 hover:bg-gray-50'}`}>
-                      <div className={`w-8 h-8 rounded-lg flex items-center justify-center shadow-sm text-white ${selectedRdvTypes.includes(type.id) ? type.color : 'bg-gray-300'}`}>
-                        {type.id === 'Chantier' && <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" /></svg>}
-                        {type.id === 'Absence' && <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>}
-                        {type.id === 'Perso' && <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>}
-                      </div>
-                      <span className={`text-sm flex-1 font-semibold ${selectedRdvTypes.includes(type.id) ? 'text-gray-900' : 'text-gray-500'}`}>{type.label}</span>
-                      <div className="relative flex items-center">
-                        <input
-                          type="checkbox"
-                          className="sr-only"
-                          checked={selectedRdvTypes.includes(type.id)}
-                          onChange={(e) => {
-                            if (e.target.checked) setSelectedRdvTypes([...selectedRdvTypes, type.id]);
-                            else setSelectedRdvTypes(selectedRdvTypes.filter(t => t !== type.id));
-                          }}
-                        />
-                        <div className={`w-10 h-5 bg-gray-200 rounded-full transition-colors ${selectedRdvTypes.includes(type.id) ? 'bg-green-500' : ''}`}></div>
-                        <div className={`absolute left-1 top-1 bg-white w-3 h-3 rounded-full transition-transform ${selectedRdvTypes.includes(type.id) ? 'translate-x-5' : ''}`}></div>
-                      </div>
-                    </label>
-                  ))}
-                </div>
+                {[
+                  { id: "Chantier", label: "Chantiers", color: "bg-red-500", bg: "bg-red-50", border: "border-red-200" },
+                  { id: "Absence", label: "Absences & Social", color: "bg-amber-400", bg: "bg-amber-50", border: "border-amber-200" },
+                  { id: "Perso", label: "Autres (Perso)", color: "bg-indigo-500", bg: "bg-indigo-50", border: "border-indigo-200" },
+                ].map((type) => (
+                  <label
+                    key={type.id}
+                    className={`flex items-center gap-3 p-3 border rounded-xl cursor-pointer transition-all ${
+                      selectedRdvTypes.includes(type.id)
+                        ? `${type.bg} ${type.border} shadow-sm`
+                        : "border-gray-200 hover:bg-gray-50"
+                    }`}
+                  >
+                    <div
+                      className={`w-8 h-8 rounded-lg flex items-center justify-center shadow-sm text-white ${
+                        selectedRdvTypes.includes(type.id) ? type.color : "bg-gray-300"
+                      }`}
+                    >
+                      {type.id === "Chantier" && (
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            strokeWidth={2.5}
+                            d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"
+                          />
+                        </svg>
+                      )}
+                      {type.id === "Absence" && (
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            strokeWidth={2.5}
+                            d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"
+                          />
+                        </svg>
+                      )}
+                      {type.id === "Perso" && (
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            strokeWidth={2.5}
+                            d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+                          />
+                        </svg>
+                      )}
+                    </div>
+                    <span
+                      className={`text-sm flex-1 font-semibold ${
+                        selectedRdvTypes.includes(type.id) ? "text-gray-900" : "text-gray-500"
+                      }`}
+                    >
+                      {type.label}
+                    </span>
+                    <div className="relative flex items-center">
+                      <input
+                        type="checkbox"
+                        className="sr-only"
+                        checked={selectedRdvTypes.includes(type.id)}
+                        onChange={(e) => {
+                          if (e.target.checked) setSelectedRdvTypes([...selectedRdvTypes, type.id]);
+                          else setSelectedRdvTypes(selectedRdvTypes.filter((t) => t !== type.id));
+                        }}
+                      />
+                      <div
+                        className={`w-10 h-5 bg-gray-200 rounded-full transition-colors ${
+                          selectedRdvTypes.includes(type.id) ? "bg-green-500" : ""
+                        }`}
+                      ></div>
+                      <div
+                        className={`absolute left-1 top-1 bg-white w-3 h-3 rounded-full transition-transform ${
+                          selectedRdvTypes.includes(type.id) ? "translate-x-5" : ""
+                        }`}
+                      ></div>
+                    </div>
+                  </label>
+                ))}
+              </div>
             </div>
           )}
         </div>
