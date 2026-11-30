@@ -8,35 +8,17 @@ import {
   EmptySelectionPlaceholder,
 } from "./ui";
 import { Combobox, Loader, TrashIcon } from "../..";
-import { UserX, Lock } from "lucide-react";
+import { UserX, Lock, Crown, X } from "lucide-react";
 import { ComboboxOption } from "../../ui/Combobox";
 import { useAuth } from "@/app/calendrier/hooks/utils/AuthContext";
 
 // ============================================================================
-// CONFIGURATION INTERNE DU DROIT RESPONSABLE D'ÉQUIPE (X et Y)
+// HELPERS RESPONSABLE & VERROUILLAGE
 // ============================================================================
-interface DroitItem {
-  idDroit: number;
-  idDroitNiveau: number;
-}
-
-const TEAM_LEADER_RIGHT: DroitItem = {
-  idDroit: 214,       
-  idDroitNiveau: 22,
-};
-
 const isTeamLeader = (person: any): boolean => {
-  const droit = person?.droits;
-  if (!droit || typeof droit !== "object") return false;
-  return (
-    Number(droit.idDroit) === TEAM_LEADER_RIGHT.idDroit &&
-    Number(droit.idDroitNiveau) === TEAM_LEADER_RIGHT.idDroitNiveau
-  );
+  return Boolean(person?.isResponsable);
 };
 
-// ============================================================================
-// HELPERS VERROUILLAGE
-// ============================================================================
 const isEmployeeLocked = (person: any): boolean => {
   if (!person?.isLocked) return false;
   if (typeof person.isLocked === "boolean") return person.isLocked;
@@ -46,6 +28,14 @@ const isEmployeeLocked = (person: any): boolean => {
 const getEmployeeLockedByName = (person: any): string | null => {
   if (!person?.isLocked || typeof person.isLocked !== "object") return null;
   return person.isLocked.UpdatedByNom ?? person.isLocked.updatedByNom ?? null;
+};
+
+const extractTeamMembersArray = (payload: any): User[] | null => {
+  if (Array.isArray(payload)) return payload;
+  if (Array.isArray(payload?.data)) return payload.data;
+  if (Array.isArray(payload?.members)) return payload.members;
+  if (Array.isArray(payload?.personnel)) return payload.personnel;
+  return null;
 };
 
 // ============================================================================
@@ -70,9 +60,13 @@ const TeamMembersEditor = ({
   canAdd: boolean;
   canDelete: boolean;
 }) => {
-
-
   const [isOpen, setIsOpen] = useState(false);
+  const [isLeadersEditorOpen, setIsLeadersEditorOpen] = useState(false);
+  const [selectedLeaderIds, setSelectedLeaderIds] = useState<string[]>([]);
+  const [isSavingLeaders, setIsSavingLeaders] = useState(false);
+  const [removingLeaderIds, setRemovingLeaderIds] = useState<Record<number, boolean>>({});
+  const [pendingRemoveLeader, setPendingRemoveLeader] = useState<User | null>(null);
+
   const [showInactiveMembers, setShowInactiveMembers] = useState(false);
   const [showAssignedPersonnel, setShowAssignedPersonnel] = useState(false);
   const [selectedPersonnelIds, setSelectedPersonnelIds] = useState<string[]>([]);
@@ -82,7 +76,6 @@ const TeamMembersEditor = ({
   const [isLoadingMembers, setIsLoadingMembers] = useState(false);
   const [isAdding, setIsAdding] = useState(false);
   const [removingIds, setRemovingIds] = useState<Record<number, boolean>>({});
-  const [updatingLeaderIds, setUpdatingLeaderIds] = useState<Record<number, boolean>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -102,6 +95,47 @@ const TeamMembersEditor = ({
   useEffect(() => {
     allPersonnelRef.current = allPersonnel;
   }, [allPersonnel]);
+
+  // Applique la liste exacte renvoyée par l'API ou Mercure (même format que fetchTeamMembers)
+  const applyTeamMembersList = useCallback(
+    (teamId: number, nextMembersList: User[]) => {
+      if (selectedTeamId && Number(selectedTeamId) === teamId) {
+        setMembers(nextMembersList);
+      }
+
+      const nextMembersMap = new Map(
+        nextMembersList.map((m) => [Number(m.IdPersonnel), m])
+      );
+
+      setAllPersonnel((prev) =>
+        prev.map((p) => {
+          const empId = Number(p.IdPersonnel);
+          const inList = nextMembersMap.get(empId);
+
+          if (inList) {
+            return {
+              ...p,
+              Equipe: inList.Equipe ?? (p as any).Equipe,
+              IdEquipe: inList.Equipe ?? (p as any).IdEquipe,
+              isResponsable: Boolean((inList as any).isResponsable),
+            } as User;
+          }
+
+          if (Number((p as any).Equipe ?? (p as any).IdEquipe) === teamId) {
+            return {
+              ...p,
+              Equipe: null,
+              IdEquipe: null,
+              isResponsable: false,
+            } as User;
+          }
+
+          return p;
+        })
+      );
+    },
+    [selectedTeamId]
+  );
 
   // Chargement de tout le personnel via fetAllPersonnel
   useEffect(() => {
@@ -152,7 +186,10 @@ const TeamMembersEditor = ({
           isLocked: (updated as any).isLocked,
           Equipe: (updated as any).Equipe ?? (p as any).Equipe,
           IdEquipe: (updated as any).Equipe ?? (p as any).IdEquipe,
-          droits: (updated as any).droits !== undefined ? (updated as any).droits : (p as any).droits,
+          isResponsable:
+            (updated as any).isResponsable !== undefined
+              ? Boolean((updated as any).isResponsable)
+              : (p as any).isResponsable,
         };
       })
     );
@@ -169,12 +206,21 @@ const TeamMembersEditor = ({
               ...m,
               isLocked: (updated as any).isLocked,
               Equipe: (updated as any).Equipe,
-              droits: (updated as any).droits !== undefined ? (updated as any).droits : (m as any).droits,
+              isResponsable:
+                (updated as any).isResponsable !== undefined
+                  ? Boolean((updated as any).isResponsable)
+                  : (m as any).isResponsable,
             };
           })
           .filter((m) => {
             const empTeam = (m as any).Equipe;
-            return empTeam === undefined || empTeam === null || Number(empTeam) === currentTeamIdNum;
+            const keepAsExternalLeader = isTeamLeader(m);
+            return (
+              keepAsExternalLeader ||
+              empTeam === undefined ||
+              empTeam === null ||
+              Number(empTeam) === currentTeamIdNum
+            );
           });
 
         const existingIds = new Set(updatedExisting.map((m) => Number(m.IdPersonnel)));
@@ -194,7 +240,7 @@ const TeamMembersEditor = ({
     }
   }, [globalEmployees, selectedTeamId]);
 
-  // 2. Fallback direct sur l'événement Mercure
+  // 2. Écoute directe des événements Mercure
   useEffect(() => {
     if (!lastMercureEvent) return;
     const { action, data } = lastMercureEvent;
@@ -237,7 +283,12 @@ const TeamMembersEditor = ({
       setAllPersonnel((prev) =>
         prev.map((p) =>
           Number(p.IdPersonnel) === empId
-            ? ({ ...p, Equipe: newTeamId, IdEquipe: newTeamId } as User)
+            ? ({
+                ...p,
+                Equipe: newTeamId,
+                IdEquipe: newTeamId,
+                isResponsable: newTeamId === null ? false : (p as any).isResponsable,
+              } as User)
             : p
         )
       );
@@ -251,27 +302,22 @@ const TeamMembersEditor = ({
           return found ? [...prev, { ...found, Equipe: newTeamId } as User] : prev;
         });
       } else {
-        setMembers((prev) => prev.filter((m) => Number(m.IdPersonnel) !== empId));
+        setMembers((prev) =>
+          prev.filter((m) => Number(m.IdPersonnel) !== empId || isTeamLeader(m))
+        );
       }
     }
 
-    // Synchronisation temps réel si le droit (dictionnaire) d'un employé est modifié via Mercure
-    if (action === "EMPLOYEE_DROITS_UPDATED") {
-      const empId = Number(data?.employeeId ?? data?.IdPersonnel);
-      if (empId && data?.droits !== undefined) {
-        setAllPersonnel((prev) =>
-          prev.map((p) =>
-            Number(p.IdPersonnel) === empId ? ({ ...p, droits: data.droits } as User) : p
-          )
-        );
-        setMembers((prev) =>
-          prev.map((m) =>
-            Number(m.IdPersonnel) === empId ? ({ ...m, droits: data.droits } as User) : m
-          )
-        );
+    // Événement Mercure TEAM_PERSONNEL_UPDATED : renvoie la même liste que fetchTeamMembers
+    if (action === "TEAM_PERSONNEL_UPDATED") {
+      const eventTeamId = Number(data?.teamId ?? data?.idEquipe ?? data?.IdEquipe);
+      const updatedList = extractTeamMembersArray(data);
+
+      if (eventTeamId && updatedList) {
+        applyTeamMembersList(eventTeamId, updatedList);
       }
     }
-  }, [lastMercureEvent, selectedTeamId]);
+  }, [lastMercureEvent, selectedTeamId, applyTeamMembersList]);
 
   const loadMembers = useCallback(async () => {
     if (!selectedTeamId || typeof settingRef.current.fetchTeamMembers !== "function") return;
@@ -279,16 +325,9 @@ const TeamMembersEditor = ({
     setError(null);
     try {
       const res = await settingRef.current.fetchTeamMembers(Number(selectedTeamId));
-      if (res?.success && Array.isArray(res.data)) {
-        const personnelById = new Map(
-          allPersonnelRef.current.map((p) => [Number(p.IdPersonnel), p])
-        );
-        const enriched = res.data.map((m: any) => {
-          if (m.droits && typeof m.droits === "object") return m;
-          const full = personnelById.get(Number(m.IdPersonnel)) as any;
-          return full?.droits ? { ...m, droits: full.droits } : m;
-        });
-        setMembers(enriched);
+      const fetchedList = extractTeamMembersArray(res);
+      if ((res?.success || Array.isArray(res)) && fetchedList) {
+        applyTeamMembersList(Number(selectedTeamId), fetchedList);
       } else {
         setError(res?.message || "Erreur lors du chargement du personnel de l'équipe.");
         setMembers([]);
@@ -298,26 +337,14 @@ const TeamMembersEditor = ({
     } finally {
       setIsLoadingMembers(false);
     }
-  }, [selectedTeamId]);
-
-  // Synchronise `droits` sur `members` dès que `allPersonnel` finit de charger
-  useEffect(() => {
-    if (allPersonnel.length === 0) return;
-    const personnelById = new Map(
-      allPersonnel.map((p) => [Number(p.IdPersonnel), p])
-    );
-    setMembers((prev) =>
-      prev.map((m: any) => {
-        if (m.droits && typeof m.droits === "object") return m;
-        const full = personnelById.get(Number(m.IdPersonnel)) as any;
-        return full?.droits ? { ...m, droits: full.droits } : m;
-      })
-    );
-  }, [allPersonnel]);
+  }, [selectedTeamId, applyTeamMembersList]);
 
   useEffect(() => {
     if (!selectedTeamId) return;
     setIsOpen(false);
+    setIsLeadersEditorOpen(false);
+    setSelectedLeaderIds([]);
+    setPendingRemoveLeader(null);
     setShowInactiveMembers(false);
     setShowAssignedPersonnel(false);
     setSelectedPersonnelIds([]);
@@ -374,56 +401,144 @@ const TeamMembersEditor = ({
     [teams]
   );
 
-  // Ajout ou retrait du droit responsable d'équipe ({ idDroit: X, idDroitNiveau: Y } | null)
-  const handleToggleTeamLeader = async (member: User) => {
-    if (isEmployeeLocked(member) || !selectedTeamId) return;
+  // Pool complet des employés éligibles comme responsables (tous les employés, SAUF ceux déjà responsables)
+  const availableLeaderCandidates = useMemo(() => {
+    const existingLeaderIds = new Set(
+      members.filter((m) => isTeamLeader(m)).map((m) => Number(m.IdPersonnel))
+    );
 
-    const empId = Number(member.IdPersonnel);
-    const nextIsLeader = !isTeamLeader(member);
-    const updatedDroits: DroitItem | null = nextIsLeader ? { ...TEAM_LEADER_RIGHT } : null;
+    const map = new Map<number, User>();
+    for (const p of allPersonnel) {
+      const id = Number(p.IdPersonnel);
+      if (!existingLeaderIds.has(id)) {
+        map.set(id, p);
+      }
+    }
+    for (const m of members) {
+      const id = Number(m.IdPersonnel);
+      if (!existingLeaderIds.has(id)) {
+        const existing = map.get(id);
+        map.set(id, existing ? { ...existing, ...m } : m);
+      }
+    }
+    return Array.from(map.values());
+  }, [allPersonnel, members]);
 
-    setUpdatingLeaderIds((prev) => ({ ...prev, [empId]: true }));
+  // Options du Combobox pour ajouter de nouveaux responsables (les responsables déjà présents sont exclus)
+  const leaderComboboxOptions = useMemo<ComboboxOption[]>(
+    () =>
+      availableLeaderCandidates
+        .map((person) => {
+          const isLocked = isEmployeeLocked(person);
+          const lockedByName = getEmployeeLockedByName(person);
+          const isInactive = person.Actif === false || (person as any).isActif === false;
+          const currentTeam = getPersonCurrentTeam(person);
+          const isInCurrentTeam =
+            currentTeam !== null && currentTeam.id === String(selectedTeamId).trim();
+
+          let label = `${formatPersonnelName(person)} ( ${person.IdPersonnel} )`;
+          if (currentTeam && !isInCurrentTeam) {
+            label += ` — [${currentTeam.name}]`;
+          }
+          if (isInactive) {
+            label += " — Inactif";
+          }
+          if (isLocked) {
+            label += lockedByName
+              ? ` (Verrouillé par ${lockedByName})`
+              : " (Verrouillé)";
+          }
+
+          const phaseOrder = isInCurrentTeam ? 0 : 1;
+
+          return {
+            value: String(person.IdPersonnel),
+            label,
+            disabled: isLocked,
+            isActif: !isInactive,
+            phaseOrder,
+            icon: isLocked ? <Lock className="w-3.5 h-3.5 text-secondary" /> : undefined,
+          };
+        })
+        .sort((a, b) => a.phaseOrder - b.phaseOrder),
+    [availableLeaderCandidates, formatPersonnelName, getPersonCurrentTeam, selectedTeamId]
+  );
+
+  // Ajout de nouveaux responsables via (teamId, employeeIds[])
+  const handleAddTeamLeaders = async () => {
+    if (!selectedTeamId || selectedLeaderIds.length === 0) return;
+
+    const teamIdNum = Number(selectedTeamId);
+    const addedLeaderIds = selectedLeaderIds
+      .map((id) => Number(id))
+      .filter((id) => {
+        const person = availableLeaderCandidates.find((p) => Number(p.IdPersonnel) === id);
+        return person && !isEmployeeLocked(person);
+      });
+
+    if (addedLeaderIds.length === 0) {
+      setSelectedLeaderIds([]);
+      setIsLeadersEditorOpen(false);
+      return;
+    }
+
+    setIsSavingLeaders(true);
     setError(null);
 
     try {
-      let res: any;
-
-      if (nextIsLeader) {
-        // 1. Appel API pour DONNER le droit responsable d'équipe
-        if (typeof settingRef.current.onAddPersonnelDroit === "function") {
-          res = await settingRef.current.onAddPersonnelDroit(
-            empId,
-          );
+      if (typeof settingRef.current.onAddPersonnelDroit === "function") {
+        const resAdd = await settingRef.current.onAddPersonnelDroit(teamIdNum, addedLeaderIds);
+        if (resAdd && resAdd.success === false) {
+          setError(resAdd.message || "Erreur lors de l'ajout des responsables.");
+          return;
         }
-      } else {
-        // 2. Appel API pour RETIRER le droit responsable d'équipe
-        if (typeof settingRef.current.onRemovePersonnelDroit === "function") {
-          res = await settingRef.current.onRemovePersonnelDroit(
-            empId,
-          );
+
+        const returnedList = extractTeamMembersArray(resAdd);
+        if (returnedList) {
+          applyTeamMembersList(teamIdNum, returnedList);
+        } else {
+          await loadMembers();
         }
       }
 
-      if (res && res.success === false) {
-        setError(res.message || "Erreur lors de la mise à jour du droit de responsable.");
-        return;
-      }
-
-      // Mise à jour locale de la variable `droits` (dictionnaire)
-      setMembers((prev) =>
-        prev.map((m) =>
-          Number(m.IdPersonnel) === empId ? ({ ...m, droits: updatedDroits } as User) : m
-        )
-      );
-      setAllPersonnel((prev) =>
-        prev.map((p) =>
-          Number(p.IdPersonnel) === empId ? ({ ...p, droits: updatedDroits } as User) : p
-        )
-      );
+      setSelectedLeaderIds([]);
+      setIsLeadersEditorOpen(false);
     } catch (err: any) {
-      setError(err?.message || "Erreur réseau lors de la modification du droit.");
+      setError(err?.message || "Erreur réseau lors de l'ajout des responsables.");
     } finally {
-      setUpdatingLeaderIds((prev) => {
+      setIsSavingLeaders(false);
+    }
+  };
+
+  // Retrait uniquement du rôle de responsable (sans le retirer comme membre de l'équipe)
+  const executeRemoveLeaderRole = async (leader: User) => {
+    if (!selectedTeamId) return;
+
+    const teamIdNum = Number(selectedTeamId);
+    const empId = Number(leader.IdPersonnel);
+
+    setRemovingLeaderIds((prev) => ({ ...prev, [empId]: true }));
+    setError(null);
+
+    try {
+      if (typeof settingRef.current.onRemovePersonnelDroit === "function") {
+        const resRemove = await settingRef.current.onRemovePersonnelDroit(teamIdNum, [empId]);
+        if (resRemove && resRemove.success === false) {
+          setError(resRemove.message || "Erreur lors du retrait du rôle de responsable.");
+          return;
+        }
+
+        const returnedList = extractTeamMembersArray(resRemove);
+        if (returnedList) {
+          applyTeamMembersList(teamIdNum, returnedList);
+        } else {
+          await loadMembers();
+        }
+      }
+    } catch (err: any) {
+      setError(err?.message || "Erreur réseau lors du retrait du rôle de responsable.");
+    } finally {
+      setRemovingLeaderIds((prev) => {
         const next = { ...prev };
         delete next[empId];
         return next;
@@ -565,28 +680,37 @@ const TeamMembersEditor = ({
 
     try {
       if (setting.onAddPersonnelToTeam) {
+        const teamIdNum = Number(selectedTeamId);
         const addedUsers: User[] = [];
         const errors: string[] = [];
+        let latestList: User[] | null = null;
 
         for (const idStr of personnelIdsToAdd) {
           const personnelId = Number(idStr);
-          const res = await setting.onAddPersonnelToTeam(Number(selectedTeamId), personnelId);
+          const res = await setting.onAddPersonnelToTeam(teamIdNum, personnelId);
           if (res && res.success) {
-            const addedPerson = allPersonnel.find(
-              (p: User) => Number(p.IdPersonnel) === personnelId
-            );
-            if (addedPerson) {
-              addedUsers.push({
-                ...addedPerson,
-                Equipe: Number(selectedTeamId),
-              } as User);
+            const returnedList = extractTeamMembersArray(res);
+            if (returnedList) {
+              latestList = returnedList;
+            } else {
+              const addedPerson = allPersonnel.find(
+                (p: User) => Number(p.IdPersonnel) === personnelId
+              );
+              if (addedPerson) {
+                addedUsers.push({
+                  ...addedPerson,
+                  Equipe: teamIdNum,
+                } as User);
+              }
             }
           } else {
             errors.push(res?.message || `Erreur pour l'employé #${personnelId}`);
           }
         }
 
-        if (addedUsers.length > 0) {
+        if (latestList) {
+          applyTeamMembersList(teamIdNum, latestList);
+        } else if (addedUsers.length > 0) {
           const addedIdsSet = new Set(addedUsers.map((u) => Number(u.IdPersonnel)));
           setMembers((prev) => {
             const existingIds = new Set(prev.map((m) => Number(m.IdPersonnel)));
@@ -598,7 +722,7 @@ const TeamMembersEditor = ({
           setAllPersonnel((prev) =>
             prev.map((p) =>
               addedIdsSet.has(Number(p.IdPersonnel))
-                ? ({ ...p, Equipe: Number(selectedTeamId), IdEquipe: Number(selectedTeamId) } as User)
+                ? ({ ...p, Equipe: teamIdNum, IdEquipe: teamIdNum } as User)
                 : p
             )
           );
@@ -668,29 +792,36 @@ const TeamMembersEditor = ({
     await executeAddMembers(idsToAdd);
   };
 
+  // Retrait d'un membre (uniquement autorisé s'il n'est PAS responsable)
+  // Attend l'ID de l'équipe plus un tableau des IDs d'employés à retirer
   const executeRemoveMember = async (member: User) => {
-    if (!canDelete || !selectedTeamId) return;
+    if (!canDelete || !selectedTeamId || isTeamLeader(member)) return;
 
-    setRemovingIds((prev) => ({ ...prev, [member.IdPersonnel]: true }));
+    const teamIdNum = Number(selectedTeamId);
+    const empId = Number(member.IdPersonnel);
+
+    setRemovingIds((prev) => ({ ...prev, [empId]: true }));
     setError(null);
 
     try {
       if (setting.onRemovePersonnelFromTeam) {
-        const res = await setting.onRemovePersonnelFromTeam(
-          Number(selectedTeamId),
-          Number(member.IdPersonnel)
-        );
+        const res = await setting.onRemovePersonnelFromTeam(teamIdNum, [empId]);
         if (res && res.success) {
-          setMembers((prev) =>
-            prev.filter((m) => Number(m.IdPersonnel) !== Number(member.IdPersonnel))
-          );
-          setAllPersonnel((prev) =>
-            prev.map((p) =>
-              Number(p.IdPersonnel) === Number(member.IdPersonnel)
-                ? ({ ...p, Equipe: null, IdEquipe: null } as User)
-                : p
-            )
-          );
+          const returnedList = extractTeamMembersArray(res);
+          if (returnedList) {
+            applyTeamMembersList(teamIdNum, returnedList);
+          } else {
+            setMembers((prev) =>
+              prev.filter((m) => Number(m.IdPersonnel) !== empId)
+            );
+            setAllPersonnel((prev) =>
+              prev.map((p) =>
+                Number(p.IdPersonnel) === empId
+                  ? ({ ...p, Equipe: null, IdEquipe: null, isResponsable: false } as User)
+                  : p
+              )
+            );
+          }
         } else {
           setError(res?.message || "Erreur lors du retrait du personnel.");
         }
@@ -700,7 +831,7 @@ const TeamMembersEditor = ({
     } finally {
       setRemovingIds((prev) => {
         const next = { ...prev };
-        delete next[member.IdPersonnel];
+        delete next[empId];
         return next;
       });
     }
@@ -936,7 +1067,45 @@ const TeamMembersEditor = ({
         </div>
       )}
 
-      {/* Modale de confirmation de retrait */}
+      {/* Modale de confirmation de retrait du rôle de responsable */}
+      {pendingRemoveLeader && (
+        <div className="absolute inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 rounded-xl">
+          <div className="bg-primary p-5 rounded-2xl shadow-xl max-w-sm w-full space-y-4 border border-light animate-in fade-in zoom-in-95 duration-150 text-left">
+            <div className="flex items-center gap-3 text-amber-600">
+              <Crown className="w-6 h-6 shrink-0" />
+              <h5 className="font-semibold text-sm text-primary poppins">
+                Retirer le rôle de responsable ?
+              </h5>
+            </div>
+            <p className="text-xs text-secondary leading-relaxed poppins">
+              Êtes-vous sûr de vouloir retirer le statut de responsable à{" "}
+              <strong className="text-primary">{formatPersonnelName(pendingRemoveLeader)}</strong> ? Il restera membre de l&apos;équipe.
+            </p>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                className="px-3.5 py-1.5 rounded-xl border border-light text-xs font-semibold text-secondary hover:bg-secondary/10 transition-colors cursor-pointer poppins"
+                onClick={() => setPendingRemoveLeader(null)}
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                className="px-3.5 py-1.5 rounded-xl bg-primary-500 hover:bg-primary-600 text-white text-xs font-semibold shadow-sm transition-colors cursor-pointer poppins"
+                onClick={async () => {
+                  const target = pendingRemoveLeader;
+                  setPendingRemoveLeader(null);
+                  await executeRemoveLeaderRole(target);
+                }}
+              >
+                Confirmer
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modale de confirmation de retrait de l'équipe */}
       {pendingRemoveMember && (
         <div className="absolute inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 rounded-xl">
           <div className="bg-primary p-5 rounded-2xl shadow-xl max-w-sm w-full space-y-4 border border-light animate-in fade-in zoom-in-95 duration-150 text-left">
@@ -979,105 +1148,203 @@ const TeamMembersEditor = ({
         </div>
       )}
 
-      {canAdd &&
-        (!isOpen ? (
-          <button
-            type="button"
-            onClick={() => {
-              setError(null);
-              setFormError(null);
-              setShowAssignedPersonnel(false);
-              setIsOpen(true);
-            }}
-            className="w-full py-2.5 px-3 rounded-xl border-2 border-dashed border-primary/40 bg-primary/5 hover:bg-primary/10 text-primary font-medium text-xs flex items-center justify-center gap-2 transition-all cursor-pointer shadow-sm shrink-0"
-          >
-            <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
-            </svg>
-            Ajouter un personnel
-          </button>
-        ) : (
-          <div className="p-3 rounded-xl border-2 border-dashed border-primary/40 bg-primary/5 flex flex-col gap-2.5 shadow-sm shrink-0">
-            <div className="flex items-center justify-between pb-1 border-b border-primary/20">
-              <h5 className="text-xs font-semibold text-primary">Ajouter un membre</h5>
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedPersonnelIds([]);
-                  setShowAssignedPersonnel(false);
-                  setFormError(null);
-                  setIsOpen(false);
-                }}
-                className="text-secondary hover:text-primary transition-colors p-0.5 cursor-pointer"
-              >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </button>
-            </div>
-
-            {isLoadingAllPersonnel ? (
-              <div className="py-2">
-                <Loader size="sm" message="Chargement du personnel..." />
-              </div>
-            ) : availablePersonnel.length > 0 ? (
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-                <div className="flex-1 min-w-0">
-                  <Combobox
-                    multiple={true}
-                    options={comboboxOptions}
-                    value={selectedPersonnelIds}
-                    onValueChange={(vals: string[]) => {
-                      setSelectedPersonnelIds(vals);
-                      if (formError) setFormError(null);
-                    }}
-                    placeholder="Rechercher du personnel..."
-                    showInactiveToggle={true}
-                    showInactive={showAssignedPersonnel}
-                    onToggleInactive={setShowAssignedPersonnel}
-                    isOptionHidden={isOptionAlreadyInTeam}
-                    showInactiveLabel="Afficher le personnel déjà dans une équipe"
-                    hideInactiveLabel="Masquer le personnel déjà dans une équipe"
-                  />
-                </div>
-
+      {/* Actions : Ajouter un personnel / Ajouter un responsable d'équipe */}
+      <div className="flex flex-col gap-2.5 shrink-0">
+        {canAdd &&
+          (!isOpen ? (
+            <button
+              type="button"
+              onClick={() => {
+                setError(null);
+                setFormError(null);
+                setShowAssignedPersonnel(false);
+                setIsLeadersEditorOpen(false);
+                setIsOpen(true);
+              }}
+              className="w-full py-2.5 px-3 rounded-xl border-2 border-dashed border-primary/40 bg-primary/5 hover:bg-primary/10 text-primary font-medium text-xs flex items-center justify-center gap-2 transition-all cursor-pointer shadow-sm shrink-0"
+            >
+              <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
+              </svg>
+              Ajouter un personnel
+            </button>
+          ) : (
+            <div className="p-3 rounded-xl border-2 border-dashed border-primary/40 bg-primary/5 flex flex-col gap-2.5 shadow-sm shrink-0">
+              <div className="flex items-center justify-between pb-1 border-b border-primary/20">
+                <h5 className="text-xs font-semibold text-primary">Ajouter un membre</h5>
                 <button
                   type="button"
-                  onClick={handleAddMembers}
-                  disabled={isAdding || selectedPersonnelIds.length === 0}
-                  className="px-3 py-1.5 cursor-pointer bg-primary-500 text-white rounded-lg font-medium text-xs shadow-md hover:shadow-lg flex items-center justify-center gap-1 shrink-0 disabled:opacity-50 min-w-[70px]"
+                  onClick={() => {
+                    setSelectedPersonnelIds([]);
+                    setShowAssignedPersonnel(false);
+                    setFormError(null);
+                    setIsOpen(false);
+                  }}
+                  className="text-secondary hover:text-primary transition-colors p-0.5 cursor-pointer"
                 >
-                  {isAdding ? (
-                    <svg className="animate-spin w-3.5 h-3.5 text-white" fill="none" viewBox="0 0 24 24">
-                      <circle
-                        className="opacity-25"
-                        cx="12"
-                        cy="12"
-                        r="10"
-                        stroke="currentColor"
-                        strokeWidth="4"
-                      ></circle>
-                      <path
-                        className="opacity-75"
-                        fill="currentColor"
-                        d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                      ></path>
-                    </svg>
-                  ) : (
-                    `Valider${selectedPersonnelIds.length > 0 ? ` (${selectedPersonnelIds.length})` : ""}`
-                  )}
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                  </svg>
                 </button>
               </div>
-            ) : (
-              <p className="text-xs text-secondary italic">
-                Tous les personnels disponibles font déjà partie de cette équipe.
-              </p>
-            )}
 
-            {formError && <p className="text-[11px] text-red-500 font-medium">{formError}</p>}
-            {error && <p className="text-[11px] text-red-500 font-medium">{error}</p>}
-          </div>
-        ))}
+              {isLoadingAllPersonnel ? (
+                <div className="py-2">
+                  <Loader size="sm" message="Chargement du personnel..." />
+                </div>
+              ) : availablePersonnel.length > 0 ? (
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                  <div className="flex-1 min-w-0">
+                    <Combobox
+                      multiple={true}
+                      options={comboboxOptions}
+                      value={selectedPersonnelIds}
+                      onValueChange={(vals: string[]) => {
+                        setSelectedPersonnelIds(vals);
+                        if (formError) setFormError(null);
+                      }}
+                      placeholder="Rechercher du personnel..."
+                      showInactiveToggle={true}
+                      showInactive={showAssignedPersonnel}
+                      onToggleInactive={setShowAssignedPersonnel}
+                      isOptionHidden={isOptionAlreadyInTeam}
+                      showInactiveLabel="Afficher le personnel déjà dans une équipe"
+                      hideInactiveLabel="Masquer le personnel déjà dans une équipe"
+                    />
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleAddMembers}
+                    disabled={isAdding || selectedPersonnelIds.length === 0}
+                    className="px-3 py-1.5 cursor-pointer bg-primary-500 text-white rounded-lg font-medium text-xs shadow-md hover:shadow-lg flex items-center justify-center gap-1 shrink-0 disabled:opacity-50 min-w-[70px]"
+                  >
+                    {isAdding ? (
+                      <svg className="animate-spin w-3.5 h-3.5 text-white" fill="none" viewBox="0 0 24 24">
+                        <circle
+                          className="opacity-25"
+                          cx="12"
+                          cy="12"
+                          r="10"
+                          stroke="currentColor"
+                          strokeWidth="4"
+                        ></circle>
+                        <path
+                          className="opacity-75"
+                          fill="currentColor"
+                          d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                        ></path>
+                      </svg>
+                    ) : (
+                      `Valider${selectedPersonnelIds.length > 0 ? ` (${selectedPersonnelIds.length})` : ""}`
+                    )}
+                  </button>
+                </div>
+              ) : (
+                <p className="text-xs text-secondary italic">
+                  Tous les personnels disponibles font déjà partie de cette équipe.
+                </p>
+              )}
+
+              {formError && <p className="text-[11px] text-red-500 font-medium">{formError}</p>}
+            </div>
+          ))}
+
+        {/* Ajout de nouveaux responsables d'équipe via Combobox (sans les responsables déjà présents) */}
+        {(availableLeaderCandidates.length > 0 || isLoadingAllPersonnel) &&
+          (!isLeadersEditorOpen ? (
+            <button
+              type="button"
+              onClick={() => {
+                setError(null);
+                setFormError(null);
+                setIsOpen(false);
+                setSelectedLeaderIds([]);
+                setIsLeadersEditorOpen(true);
+              }}
+              className="w-full py-2 px-3 rounded-xl border border-light bg-primary hover:bg-secondary/5 text-primary font-medium text-xs flex items-center justify-center gap-2 transition-all cursor-pointer shadow-xs shrink-0"
+            >
+              <Crown className="w-3.5 h-3.5 text-primary-500 shrink-0" />
+              Ajouter un responsable d&apos;équipe
+            </button>
+          ) : (
+            <div className="p-3 rounded-xl border border-primary/30 bg-primary/5 flex flex-col gap-2.5 shadow-sm shrink-0">
+              <div className="flex items-center justify-between pb-1 border-b border-primary/20">
+                <h5 className="text-xs font-semibold text-primary flex items-center gap-1.5">
+                  <Crown className="w-3.5 h-3.5 text-primary-500" />
+                  Ajouter des responsables d&apos;équipe
+                </h5>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedLeaderIds([]);
+                    setIsLeadersEditorOpen(false);
+                    setError(null);
+                  }}
+                  className="text-secondary hover:text-primary transition-colors p-0.5 cursor-pointer"
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
+
+              {isLoadingAllPersonnel ? (
+                <div className="py-2">
+                  <Loader size="sm" message="Chargement du personnel..." />
+                </div>
+              ) : availableLeaderCandidates.length > 0 ? (
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-start gap-2">
+                  <div className="flex-1 min-w-0">
+                    <Combobox
+                      multiple={true}
+                      options={leaderComboboxOptions}
+                      value={selectedLeaderIds}
+                      onValueChange={(vals: string[]) => setSelectedLeaderIds(vals)}
+                      placeholder="Rechercher un ou plusieurs responsables..."
+                      showInactiveToggle={true}
+                      showInactiveLabel="Afficher le personnel inactif"
+                      hideInactiveLabel="Masquer le personnel inactif"
+                    />
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleAddTeamLeaders}
+                    disabled={isSavingLeaders || selectedLeaderIds.length === 0}
+                    className="px-3 py-2 cursor-pointer bg-primary-500 text-white rounded-lg font-medium text-xs shadow-md hover:shadow-lg flex items-center justify-center gap-1 shrink-0 disabled:opacity-50 min-w-[85px]"
+                  >
+                    {isSavingLeaders ? (
+                      <svg className="animate-spin w-3.5 h-3.5 text-white" fill="none" viewBox="0 0 24 24">
+                        <circle
+                          className="opacity-25"
+                          cx="12"
+                          cy="12"
+                          r="10"
+                          stroke="currentColor"
+                          strokeWidth="4"
+                        ></circle>
+                        <path
+                          className="opacity-75"
+                          fill="currentColor"
+                          d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                        ></path>
+                      </svg>
+                    ) : (
+                      `Ajouter${selectedLeaderIds.length > 0 ? ` (${selectedLeaderIds.length})` : ""}`
+                    )}
+                  </button>
+                </div>
+              ) : (
+                <p className="text-xs text-secondary italic">
+                  Tous les employés sont déjà responsables de cette équipe.
+                </p>
+              )}
+            </div>
+          ))}
+
+        {error && <p className="text-[11px] text-red-500 font-medium">{error}</p>}
+      </div>
 
       <div className="bg-primary/60 rounded-xl p-3 min-h-[160px] relative flex-1 border border-light overflow-y-auto">
         {isLoadingMembers ? (
@@ -1089,7 +1356,7 @@ const TeamMembersEditor = ({
             {displayedMembers.length > 0 ? (
               displayedMembers.map((member) => {
                 const isRemoving = Boolean(removingIds[member.IdPersonnel]);
-                const isUpdatingLeader = Boolean(updatingLeaderIds[member.IdPersonnel]);
+                const isRemovingLeader = Boolean(removingLeaderIds[member.IdPersonnel]);
                 const fullName = formatPersonnelName(member);
                 const isMemberActive = member.Actif !== false && (member as any).isActif !== false;
                 const isMemberLocked = isEmployeeLocked(member);
@@ -1127,8 +1394,19 @@ const TeamMembersEditor = ({
                       <span className="text-xs font-medium text-primary truncate">{fullName}</span>
 
                       {memberIsLeader && (
-                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-inverse bg-primary-500 border border-primary px-2 py-0.5 rounded-full">
-                          Responsable
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-inverse bg-primary-500 border border-primary pl-2 pr-1.5 py-0.5 rounded-full">
+                          <span>Responsable</span>
+                          {!isMemberLocked && (
+                            <button
+                              type="button"
+                              disabled={isRemovingLeader}
+                              onClick={() => setPendingRemoveLeader(member)}
+                              title="Retirer le rôle de responsable (reste membre de l'équipe)"
+                              className="ml-0.5 p-0.5 rounded-full hover:bg-black/20 transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          )}
                         </span>
                       )}
 
@@ -1146,40 +1424,18 @@ const TeamMembersEditor = ({
                       )}
                     </div>
 
-                    {!isMemberLocked && (
+                    {/* Un responsable ne peut pas être retiré de l'équipe en tant que membre */}
+                    {!isMemberLocked && canDelete && !memberIsLeader && (
                       <div className="flex items-center gap-1 shrink-0">
                         <button
                           type="button"
-                          disabled={isUpdatingLeader}
-                          onClick={() => handleToggleTeamLeader(member)}
-                          title={
-                            memberIsLeader
-                              ? "Retirer le rôle de responsable d'équipe"
-                              : "Définir comme responsable d'équipe"
-                          }
-                          className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold border transition-all cursor-pointer disabled:opacity-50 ${
-                            memberIsLeader
-                              ? "bg-primary-500 text-inverse border-primary hover:bg-primary-600"
-                              : "bg-primary text-secondary border-light hover:text-amber-700 hover:border-amber-500/30"
-                          }`}
+                          className="text-red-400 hover:text-red-600 p-1 rounded transition-all cursor-pointer disabled:opacity-50"
+                          disabled={isRemoving}
+                          title="Retirer de l'équipe"
+                          onClick={() => setPendingRemoveMember(member)}
                         >
-                          <span className="hidden sm:inline">
-                            {memberIsLeader ? "Retirer responsable" : "Nommer responsable"}
-                          </span>
+                          <TrashIcon className="w-4 h-4" />
                         </button>
-                        
-
-                        {canDelete && (
-                          <button
-                            type="button"
-                            className="text-red-400 hover:text-red-600 p-1 rounded transition-all cursor-pointer disabled:opacity-50"
-                            disabled={isRemoving}
-                            title="Retirer de l'équipe"
-                            onClick={() => setPendingRemoveMember(member)}
-                          >
-                            <TrashIcon className="w-4 h-4" />
-                          </button>
-                        )}
                       </div>
                     )}
                   </div>
@@ -1389,7 +1645,6 @@ export const TeamsManagementCategoryContent: React.FC<{
   // Normalise le timestamp renvoyé par l'API (en millisecondes)
   const normalizeTimestampMs = (rawExpiresIn?: number): number => {
     if (!rawExpiresIn) return Date.now() + 300_000;
-    // Si le timestamp est en secondes (ex: 1732440000), on le convertit en ms
     if (rawExpiresIn < 1e12) return rawExpiresIn * 1000;
     return rawExpiresIn;
   };
@@ -1400,7 +1655,6 @@ export const TeamsManagementCategoryContent: React.FC<{
       setApiError(null);
 
       setSelectedTeamId(String(team.Id));
-
 
       if (typeof teamsSetting?.lockEquipe !== "function") {
         return;
@@ -1426,7 +1680,7 @@ export const TeamsManagementCategoryContent: React.FC<{
         );
       }
     },
-    [setApiError, teamsSetting]
+    [setApiError, teamsSetting, user?.Nom, user?.Prenom]
   );
 
   // Renouvellement automatique du verrou 10 secondes avant le timestamp d'expiration
@@ -1436,12 +1690,14 @@ export const TeamsManagementCategoryContent: React.FC<{
     const refreshDelay = Math.max(1000, lockExpiresAt - Date.now() - 10_000);
     const timer = window.setTimeout(async () => {
       try {
-        const res = await teamsSettingRef.current?.lockEquipe?.(Number(selectedTeamId), user?.Nom + " " + user?.Prenom);
+        const res = await teamsSettingRef.current?.lockEquipe?.(
+          Number(selectedTeamId),
+          user?.Nom + " " + user?.Prenom
+        );
         const data = res?.data ?? res;
         if (res?.success || data?.isLocked) {
           setLockExpiresAt(normalizeTimestampMs(data?.expiresIn ?? res?.expiresIn));
         } else {
-          // Le verrou a été perdu entre-temps
           setSelectedTeamId(null);
           setLockExpiresAt(null);
         }
@@ -1452,7 +1708,7 @@ export const TeamsManagementCategoryContent: React.FC<{
     }, refreshDelay);
 
     return () => window.clearTimeout(timer);
-  }, [selectedTeamId, lockExpiresAt]);
+  }, [selectedTeamId, lockExpiresAt, user?.Nom, user?.Prenom]);
 
   // Libération automatique du verrou quand on change d'équipe ou ferme la modale
   useEffect(() => {

@@ -37,6 +37,14 @@ async function unlockEquipe(id: number) {
     return await deleteRequest(`/demo/equipes/${id}/unlock`, {}, 'unlockEquipe');
 }
 
+async function removeDroitsResponsableEquipe(id: number, idsEmployes: number[]) {
+    return await deleteRequest(`/demo/equipes/${id}/droits/responsable-equipe`, { idsEmployes }, 'removeDroitsResponsableEquipe');
+}
+
+async function addDroitsResponsableEquipe(id: number, idsEmployes: number[]) {
+    return await postRequest(`/demo/equipes/${id}/droits/responsable-equipe`, { idsEmployes }, 'addDroitsResponsableEquipe');
+}
+
 export default {
     getEquipes,
     createEquipe,
@@ -46,5 +54,7 @@ export default {
     getEquipePersonnel,
     checkDeleteEquipe,
     lockEquipe,
-    unlockEquipe 
+    unlockEquipe,
+    removeDroitsResponsableEquipe,
+    addDroitsResponsableEquipe
 }

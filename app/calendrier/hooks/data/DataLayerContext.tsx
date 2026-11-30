@@ -92,8 +92,8 @@ export interface DataLayerContextType {
   setEmployeeLockStatus: (employeeId: number, isLocked: boolean, timestamp?: number, updatedById?: number, updatedByNom?: string) => void;
   upsertTeamInCache: (team: Partial<Equipe> & { Id: number }) => void;
   removeTeamFromCache: (teamId: number) => void;
-  addDroitsResponsableEquipeToEmployee: (employeeId: number) => Promise<{ success: boolean; message?: string }>;
-  removeDroitsResponsableEquipeFromEmployee: (employeeId: number) => Promise<{ success: boolean; message?: string }>;
+  addDroitsResponsableEquipeToEmployee: (equipeId: number, idsEmployes: number[]) => Promise<{ success: boolean; data?: any; message?: string }>;
+  removeDroitsResponsableEquipeFromEmployee: (equipeId: number, idsEmployes: number[]) => Promise<{ success: boolean; data?: any; message?: string }>;
 }
 
 interface DataLayerProviderProps {
@@ -792,11 +792,11 @@ export const DataLayerProvider: React.FC<DataLayerProviderProps> = ({
 
 
   const addDroitsResponsableEquipeToEmployee = useCallback(
-    async (employeeId: number): Promise<{ success: boolean; message?: string }> => {
+    async (equipeId: number, idsEmployes: number[]): Promise<{ success: boolean; data?: any; message?: string }> => {
       try {
-        const response = await employeeService.addDroitsResponsableEquipe(employeeId);
+        const response = await equipeService.addDroitsResponsableEquipe(equipeId, idsEmployes);
         if (response?.success) {
-          return { success: true };
+          return { success: true, data: response.data };
         }
         return {
           success: false,
@@ -815,11 +815,12 @@ export const DataLayerProvider: React.FC<DataLayerProviderProps> = ({
   );
 
   const removeDroitsResponsableEquipeFromEmployee = useCallback(
-    async (employeeId: number): Promise<{ success: boolean; message?: string }> => {
+    async (equipeId: number, idsEmployes: number[]): Promise<{ success: boolean; data?: any; message?: string }> => {
       try {
-        const response = await employeeService.removeDroitsResponsableEquipe(employeeId);
+        console.log("Suppression des droits de responsable d'équipe pour l'équipe:", equipeId, "et les employés:", idsEmployes);
+        const response = await equipeService.removeDroitsResponsableEquipe(equipeId, idsEmployes);
         if (response?.success) {
-          return { success: true };
+          return { success: true, data: response.data };
         }
         return {
           success: false,

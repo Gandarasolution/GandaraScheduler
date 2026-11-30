@@ -187,7 +187,7 @@ async function putRequest(uri, data, name, config = {}){
     return response.data;
 }
 
-async function deleteRequest(uri, name, data ,config = {}){
+async function deleteRequest(uri, data, name ,config = {}){
     let response = null
     try {
         response = await axiosAgent.delete(uri, { ...config, data });
