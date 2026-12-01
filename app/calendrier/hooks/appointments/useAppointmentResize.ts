@@ -4,12 +4,19 @@ import { CELL_WIDTH, DAY_MS, DAY_INTERVALS, HALF_DAY_INTERVALS } from '../../uti
 import { HalfDayInterval } from '../../types';
 import evenementService from '@/app/service/evenement.service';
 
+export const isHalfDayTimestamp = (timestamp: number): boolean => {
+  return new Date(timestamp).getHours() === 12;
+};
+
+export const isEventHalfDay = (start: number, end: number): boolean => {
+  return isHalfDayTimestamp(start) || isHalfDayTimestamp(end);
+};
+
 interface UseAppointmentResizeParams {
   appointmentId: number;
   startDate: number;
   endDate: number;
   priority: number;
-  isFullDay: boolean;
   isDisplayWeekend: boolean;
   onAppointmentResize?: (
     id: number,
@@ -34,7 +41,6 @@ export const useAppointmentResize = ({
   startDate,
   endDate,
   priority,
-  isFullDay,
   isDisplayWeekend,
   onAppointmentResize,
   onLockedError,
@@ -51,13 +57,11 @@ export const useAppointmentResize = ({
   const rafIdRef = useRef<number | null>(null);
   const resizeLockPromiseRef = useRef<Promise<boolean> | null>(null);
 
-  // Refs pour les props afin d'éviter de détacher/réattacher les listeners document
   const latestPropsRef = useRef({
     appointmentId,
     startDate,
     endDate,
     priority,
-    isFullDay,
     isDisplayWeekend,
     onAppointmentResize,
     onLockedError,
@@ -67,7 +71,6 @@ export const useAppointmentResize = ({
     startDate,
     endDate,
     priority,
-    isFullDay,
     isDisplayWeekend,
     onAppointmentResize,
     onLockedError,
@@ -87,7 +90,13 @@ export const useAppointmentResize = ({
     }
   }, [endDate]);
 
-  const addInterval = useCallback((date: number, n: number, intervals: HalfDayInterval[], fullDay: boolean, displayWeekend: boolean): number => {
+  const addInterval = useCallback((
+    date: number,
+    n: number,
+    intervals: HalfDayInterval[],
+    fullDay: boolean,
+    displayWeekend: boolean
+  ): number => {
     let currentTs = date;
     const currentHour = new Date(currentTs).getHours();
     let idx = intervals.findIndex(
@@ -164,11 +173,13 @@ export const useAppointmentResize = ({
       const side = resizingSideRef.current;
       if (!side) return;
 
-      const { isFullDay: fullDay, isDisplayWeekend: displayWeekend, startDate: sDate, endDate: eDate } = latestPropsRef.current;
-      const intervalWidth = fullDay ? CELL_WIDTH : CELL_WIDTH / 2;
+      const { isDisplayWeekend: displayWeekend, startDate: sDate, endDate: eDate } = latestPropsRef.current;
+
+      // Mode basé uniquement sur l'événement lui-même (demi-journée si une borne est à 12h, sinon journée complète)
+      const isEventFullDay = !isEventHalfDay(sDate, eDate);
+      const intervalWidth = isEventFullDay ? CELL_WIDTH : CELL_WIDTH / 2;
       const intervalsMoved = Math.round((e.clientX - initialXRef.current) / intervalWidth);
 
-      // Ne rien faire si on reste dans le même cran d'intervalle
       if (intervalsMoved === lastIntervalsMovedRef.current) return;
       lastIntervalsMovedRef.current = intervalsMoved;
 
@@ -178,21 +189,21 @@ export const useAppointmentResize = ({
 
       rafIdRef.current = requestAnimationFrame(() => {
         rafIdRef.current = null;
-        const intervals = fullDay ? DAY_INTERVALS : HALF_DAY_INTERVALS;
+        const intervals = isEventFullDay ? DAY_INTERVALS : HALF_DAY_INTERVALS;
 
         if (side === 'left') {
-          let newStartDate = addInterval(sDate, intervalsMoved, intervals, fullDay, displayWeekend);
+          let newStartDate = addInterval(sDate, intervalsMoved, intervals, isEventFullDay, displayWeekend);
           if (newStartDate > dragEndRef.current) {
-            newStartDate = addInterval(dragEndRef.current, 0, intervals, fullDay, displayWeekend);
+            newStartDate = addInterval(dragEndRef.current, 0, intervals, isEventFullDay, displayWeekend);
           }
           if (newStartDate !== dragStartRef.current) {
             dragStartRef.current = newStartDate;
             setDragStart(newStartDate);
           }
         } else if (side === 'right') {
-          let newEndDate = addInterval(eDate, intervalsMoved, intervals, fullDay, displayWeekend);
+          let newEndDate = addInterval(eDate, intervalsMoved, intervals, isEventFullDay, displayWeekend);
           if (newEndDate < dragStartRef.current) {
-            newEndDate = addInterval(dragStartRef.current, 1, intervals, fullDay, displayWeekend);
+            newEndDate = addInterval(dragStartRef.current, 1, intervals, isEventFullDay, displayWeekend);
           }
           if (newEndDate !== dragEndRef.current) {
             dragEndRef.current = newEndDate;
@@ -225,7 +236,6 @@ export const useAppointmentResize = ({
 
       try {
         if (onResize) {
-          // On attend la mise à jour optimiste du state parent AVANT de repasser isResizing à false
           await Promise.resolve(
             onResize(id, dragStartRef.current, dragEndRef.current, side, prio)
           );

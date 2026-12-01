@@ -74,22 +74,7 @@ export const DAY_INTERVALS: HalfDayInterval[] = [
 
 // ===== PALETTE DE COULEURS TAILWIND =====
 
-/**
- * Classes CSS Tailwind pour les couleurs de fond des rendez-vous
- * Utilisées pour la variation visuelle dans l'interface
- */
-export const colors: string[] = [
-  "bg-blue-400",
-  "bg-emerald-400 ",
-  "bg-amber-400 ",
-  "bg-rose-400 ",
-  "bg-purple-400",
-  "bg-pink-400 ",
-  "bg-gray-400",
-  "bg-sky-400 ",
-  "bg-orange-400 ",
-  "bg-teal-400",
-];
+
 
 
 export const WINDOW_DAYS_BEFORE = 60;

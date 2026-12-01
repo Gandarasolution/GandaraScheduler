@@ -5,13 +5,20 @@ import { isWeekend } from 'date-fns';
 import { Appointment, Item } from '../../types';
 import { CELL_WIDTH, HALF_DAY_INTERVALS, CELL_HEIGHT, DAY_INTERVALS, DAY_MS } from '../../utils/constants';
 import AppointmentMetadata from './AppointmentIcon';
-import { useAppointmentResize, useGhostSegments, calculateWidthPx, calculateLeftPx, getIntervalCount } from '../../hooks';
+import {
+  useAppointmentResize,
+  isEventHalfDay,
+  useGhostSegments,
+  calculateWidthPx,
+  calculateLeftPx,
+  getIntervalCount
+} from '../../hooks';
 import { useAuth } from '../../hooks/utils/AuthContext';
 import { evenementService } from '@/app/service';
 
 interface AppointmentItemProps {
   appointment: Appointment;
-  isFullDay: boolean;
+  isFullDay?: boolean;
   isMobile: boolean;
   isDisplayWeekend?: boolean;
   timelineStart?: number;
@@ -56,7 +63,6 @@ const TAG_ICON_SVG = (
 
 const AppointmentItem: React.FC<AppointmentItemProps> = ({
   appointment,
-  isFullDay,
   event,
   mainScrollRef,
   chargeeAffaire,
@@ -116,37 +122,42 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
     startDate,
     endDate,
     priority: appointment.PlanningEvenementPriorite ?? 0,
-    isFullDay,
     isDisplayWeekend,
     onAppointmentResize,
     onLockedError,
   });
+
+  const isResizing = isResizingLeft || isResizingRight;
+
+  // Granularité définie uniquement par les dates de l'événement (demi-journée si borne à 12h, sinon journée complète)
+  const isEventFullDay = useMemo(() => {
+    return !isEventHalfDay(startDate, endDate);
+  }, [startDate, endDate]);
 
   const ghostSegments = useGhostSegments({
     isGhost,
     ghostInterval,
     dragStart,
     dragEnd,
-    isFullDay,
+    isFullDay: isEventFullDay,
     isDisplayWeekend,
   });
 
-  const INTERVAL_WIDTH = isFullDay ? CELL_WIDTH : CELL_WIDTH / 2;
-  const isResizing = isResizingLeft || isResizingRight;
+  const INTERVAL_WIDTH = isEventFullDay ? CELL_WIDTH : CELL_WIDTH / 2;
 
   const appointmentWidthPx = useMemo(() => {
     if (isResizing) {
-      return calculateWidthPx(dragStart, dragEnd, isFullDay, isDisplayWeekend);
+      return calculateWidthPx(dragStart, dragEnd, isEventFullDay, isDisplayWeekend);
     }
-    return absoluteWidth ?? INTERVAL_WIDTH;
-  }, [isResizing, dragStart, dragEnd, isFullDay, isDisplayWeekend, absoluteWidth, INTERVAL_WIDTH]);
+    return absoluteWidth ?? calculateWidthPx(startDate, endDate, isEventFullDay, isDisplayWeekend);
+  }, [isResizing, dragStart, dragEnd, isEventFullDay, isDisplayWeekend, absoluteWidth, startDate, endDate]);
 
   const computedLeft = useMemo(() => {
     if (isResizingLeft) {
-      return calculateLeftPx(dragStart, timelineStart, isFullDay, isDisplayWeekend);
+      return calculateLeftPx(dragStart, timelineStart, isEventFullDay, isDisplayWeekend);
     }
     return absoluteLeft ?? 0;
-  }, [isResizingLeft, dragStart, timelineStart, isFullDay, isDisplayWeekend, absoluteLeft]);
+  }, [isResizingLeft, dragStart, timelineStart, isEventFullDay, isDisplayWeekend, absoluteLeft]);
 
   const [{ isDragging }, drag] = useDrag({
     type: 'appointment',
@@ -254,10 +265,10 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
     const rect = e.currentTarget.getBoundingClientRect();
     const mouseX = e.clientX - rect.left;
     const intervalIndex = Math.floor(mouseX / INTERVAL_WIDTH);
-    const totalIntervals = getIntervalCount(startDate, endDate, isFullDay, isDisplayWeekend);
+    const totalIntervals = getIntervalCount(startDate, endDate, isEventFullDay, isDisplayWeekend);
     const clampedIntervalIndex = Math.max(0, Math.min(intervalIndex, totalIntervals - 1));
 
-    const intervals = isFullDay ? DAY_INTERVALS : HALF_DAY_INTERVALS;
+    const intervals = isEventFullDay ? DAY_INTERVALS : HALF_DAY_INTERVALS;
     let targetDate = startDate;
     let currentIntervalCount = 0;
 
@@ -282,7 +293,7 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
       employeeId: Number(appointment.IdEmploye),
       date: targetDate
     });
-  }, [INTERVAL_WIDTH, appointment, endDate, handleContextMenu, isDisplayWeekend, isFullDay, startDate]);
+  }, [INTERVAL_WIDTH, appointment, endDate, handleContextMenu, isDisplayWeekend, isEventFullDay, startDate]);
 
   useEffect(() => {
     return () => {
@@ -567,7 +578,6 @@ const arePropsEqual = (prev: AppointmentItemProps, next: AppointmentItemProps) =
     prev.absoluteTop === next.absoluteTop &&
     prev.isGhost === next.isGhost &&
     prev.isSelected === next.isSelected &&
-    prev.isFullDay === next.isFullDay &&
     prev.isDisplayWeekend === next.isDisplayWeekend &&
     prev.isInactive === next.isInactive &&
     prev.tagPlacement === next.tagPlacement &&

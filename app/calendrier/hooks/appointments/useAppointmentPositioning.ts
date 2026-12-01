@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { CELL_WIDTH, CELL_HEIGHT, DAY_MS } from '../../utils/constants';
 import { countWeekends } from '../../utils/dates';
+import { isEventHalfDay } from '../..';
 
 interface UseAppointmentPositioningParams {
   startDate: number;
@@ -56,14 +57,16 @@ export const useAppointmentPositioning = ({
 export const calculateWidthPx = (
   startDate: number,
   endDate: number,
-  isFullDay: boolean,
-  isDisplayWeekend: boolean
+  _isFullDay?: boolean, // Conservé en optionnel pour rétrocompatibilité, ignoré
+  isDisplayWeekend: boolean = false
 ): number => {
-  const intervalMs = isFullDay ? DAY_MS : DAY_MS / 2;
-  const intervalWidth = isFullDay ? CELL_WIDTH : CELL_WIDTH / 2;
+  const isEventFullDay = !isEventHalfDay(startDate, endDate);
+
+  const intervalMs = isEventFullDay ? DAY_MS : DAY_MS / 2;
+  const intervalWidth = isEventFullDay ? CELL_WIDTH : CELL_WIDTH / 2;
   const durationInterval = Math.round((endDate - startDate) / intervalMs);
   const weekends = isDisplayWeekend ? 0 : countWeekends(startDate, endDate);
-  const visualDurationDays = Math.max(0.1, durationInterval - weekends * (isFullDay ? 1 : 2));
+  const visualDurationDays = Math.max(0.1, durationInterval - weekends * (isEventFullDay ? 1 : 2));
 
   return visualDurationDays * intervalWidth;
 };
