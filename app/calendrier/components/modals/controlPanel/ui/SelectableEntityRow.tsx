@@ -8,6 +8,7 @@ export interface SelectableEntityRowProps {
   isDirty: boolean;
   canEdit: boolean;
   canDelete: boolean;
+  canView?: boolean;
   isLocked?: boolean;
   selectButtonLabel: string;
   deleteModalTitle: string;
@@ -28,6 +29,7 @@ export const SelectableEntityRow: React.FC<SelectableEntityRowProps> = ({
   isDirty,
   canEdit,
   canDelete,
+  canView = true,
   isLocked = false,
   selectButtonLabel,
   deleteModalTitle,
@@ -256,20 +258,22 @@ export const SelectableEntityRow: React.FC<SelectableEntityRowProps> = ({
             </button>
           ) : null}
 
-          <button
-            type="button"
-            onClick={onSelect}
-            className={`px-3 py-2 rounded-xl text-xs font-semibold poppins transition-all cursor-pointer flex items-center gap-1.5 shadow-sm active:scale-95 ${
-              isSelected
-                ? "bg-primary-500 text-white ring-2 ring-primary/20"
-                : "bg-primary border border-light hover:bg-primary-500/5 text-primary"
-            }`}
-          >
-            <span>{selectButtonLabel}</span>
-            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-            </svg>
-          </button>
+          {canView && (
+            <button
+              type="button"
+              onClick={onSelect}
+              className={`px-3 py-2 rounded-xl text-xs font-semibold poppins transition-all cursor-pointer flex items-center gap-1.5 shadow-sm active:scale-95 ${
+                isSelected
+                  ? "bg-primary-500 text-white ring-2 ring-primary/20"
+                  : "bg-primary border border-light hover:bg-primary-500/5 text-primary"
+              }`}
+            >
+              <span>{selectButtonLabel}</span>
+              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+              </svg>
+            </button>
+          )}
         </div>
       </div>
     </div>

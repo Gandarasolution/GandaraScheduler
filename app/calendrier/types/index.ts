@@ -360,4 +360,5 @@ export interface DayType {
   isBold: boolean;
   isItalic: boolean;
   isLocked: boolean;
+  viewDay: boolean;
 }

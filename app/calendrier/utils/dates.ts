@@ -126,6 +126,7 @@ export const getWorkedDayIntervals = (
   includeNonWorkingDays: boolean,
   includeWeekends: boolean,
   nonWorkingDates: Record<string, {Id: number; TypeJourCode: string }>,
+  includeHolydays: boolean = true
 ): { start: number; end: number }[] => {
   if (!Number.isFinite(start) || !Number.isFinite(end) || start >= end) return [];
   const intervals: { start: number; end: number }[] = [];
@@ -141,8 +142,11 @@ export const getWorkedDayIntervals = (
     const isCustomNonWorking = nonWorkingDates[dateKey] !== undefined;
     const isPublicHoliday = isHoliday(date);
 
-    // Si on ne doit PAS inclure les jours chômés ET que c'en est un -> EXCLURE
-    if (!includeNonWorkingDays && (isCustomNonWorking || isPublicHoliday)) {
+    if (!includeNonWorkingDays && isCustomNonWorking) {
+        return false;
+    }
+
+    if (!includeHolydays && isPublicHoliday) {
         return false;
     }
 

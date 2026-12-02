@@ -53,7 +53,6 @@ const TimelineFrame: React.FC<TimelineFrameProps> = ({
   } | null>(null);
   const tooltipTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Indexation O(1) des DayTypes
   const dayTypesMap = useMemo(() => {
     const map = new Map<string, NonNullable<typeof DayTypes>[number]>();
     DayTypes?.forEach((dt) => map.set(dt.Id, dt));
@@ -214,31 +213,29 @@ const TimelineFrame: React.FC<TimelineFrameProps> = ({
           const holiday = isHoliday(day);
           const weekNumber = getWeekNumber(day);
           const dayKey = format(day, 'yyyy-MM-dd');
-
           const nonWorkingEntry = nonworkingDates?.[dayKey];
-          const dayType = nonWorkingEntry ? dayTypesMap.get(nonWorkingEntry.TypeJourCode) : undefined;
-          const hasTooltipInfo = Boolean(nonWorkingEntry?.TypeJourCode || holiday || todayDay);
 
-          let backgroundColor = 'var(--bg-secondary)';
-          let textColor = 'var(--text-primary)';
-          let isItalic = false;
-          let isBold = false;
+          const dayTypeCode = nonWorkingEntry?.TypeJourCode
+            ? String(nonWorkingEntry.TypeJourCode)
+            : holiday
+              ? 'ferie'
+              : isWeekend(day)
+                ? 'weekEnd'
+                : undefined;
 
-          if (todayDay) {
-            backgroundColor = 'var(--calendar-bg-today)';
-          } else if (holiday) {
-            backgroundColor = ferieType?.CouleurFond || '#ffe0e0';
-            textColor = ferieType?.CouleurTexte || 'var(--text-primary)';
-            isItalic = ferieType?.isItalic || false;
-            isBold = ferieType?.isBold || false;
-          } else if (isWeekend(day)) {
-            backgroundColor = 'var(--calendar-bg-weekend)';
-          } else if (nonWorkingEntry) {
-            backgroundColor = dayType?.CouleurFond || '#f9f9f9';
-            textColor = dayType?.CouleurTexte || 'var(--text-primary)';
-            isItalic = dayType?.isItalic || false;
-            isBold = dayType?.isBold || false;
-          }
+          const dayType = dayTypeCode ? dayTypesMap.get(dayTypeCode) : undefined;
+          const hasTooltipInfo = Boolean(dayTypeCode || todayDay);
+
+          const backgroundColor = todayDay
+            ? 'var(--calendar-bg-today)'
+            : dayType?.CouleurFond || 'var(--bg-secondary)';
+
+          const textColor = todayDay
+            ? 'var(--text-primary)'
+            : dayType?.CouleurTexte || 'var(--text-primary)';
+
+          const isItalic = !todayDay && (dayType?.isItalic ?? false);
+          const isBold = !todayDay && (dayType?.isBold ?? false);
 
           const customLabelParts = customDayLabels?.[index]?.split(' ');
           const dayNumberLabel = customLabelParts ? customLabelParts[0] : format(day, 'd', { locale: fr });

@@ -7,8 +7,6 @@
  * @version 1.0.0
  */
 
-// Utilitaires pour les rendez-vous
-export * from './appointmentUtils';
 
 // Constantes de l'application
 export * from './constants';

@@ -31,44 +31,39 @@ export const useCalendarColumns = ({
 
   const specialColumns = useMemo(() => {
     const columns: ColumnOverlay[] = [];
-    const ferieInfo = dayTypesMap.get('ferie');
 
     for (let index = 0; index < dayInTimeline.length; index++) {
       const day = dayInTimeline[index]!;
-      const left = index * CELL_WIDTH;
-
-      if (isHoliday(day)) {
-        columns.push({
-          left,
-          key: day,
-          CouleurFond: ferieInfo?.CouleurFond,
-          CouleurTexte: ferieInfo?.CouleurTexte,
-        });
-        continue;
-      }
-
       const formattedDate = format(day, 'yyyy-MM-dd');
       const nonWorkingData = nonWorkingDates[formattedDate];
+      
 
-      if (nonWorkingData) {
-        const dayTypeInfo = dayTypesMap.get(String(nonWorkingData.TypeJourCode));
-        columns.push({
-          left,
-          key: day,
-          className: 'NON-WORKING',
-          CouleurFond: dayTypeInfo?.CouleurFond,
-          CouleurTexte: dayTypeInfo?.CouleurTexte,
-        });
-        continue;
-      }
+      // 1. Déterminer uniquement le code selon la priorité
+      const dayTypeCode = nonWorkingData?.TypeJourCode
+        ? String(nonWorkingData.TypeJourCode)
+        : isHoliday(day)
+          ? 'ferie'
+          : isWeekend(day)
+            ? 'weekEnd'
+            : undefined;
 
-      if (isWeekend(day)) {
-        columns.push({
-          left,
-          key: day,
-          className: 'WEEKEND',
-        });
-      }
+      if (!dayTypeCode) continue;
+
+      const dayTypeInfo = dayTypesMap.get(dayTypeCode);
+      const className =
+        dayTypeCode === 'weekEnd'
+          ? 'WEEKEND'
+          : nonWorkingData
+            ? 'NON-WORKING'
+            : undefined;
+
+      columns.push({
+        left: index * CELL_WIDTH,
+        key: day,
+        className,
+        CouleurFond: dayTypeInfo?.CouleurFond,
+        CouleurTexte: dayTypeInfo?.CouleurTexte,
+      });
     }
 
     return columns;

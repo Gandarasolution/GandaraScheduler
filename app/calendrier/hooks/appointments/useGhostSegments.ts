@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { CELL_WIDTH, DAY_MS } from '../../utils/constants';
 import { countWeekends } from '../../utils/dates';
+import { isEventHalfDay } from '.';
 
 export interface GhostSegment {
   widthGhost: number;
@@ -13,8 +14,9 @@ interface UseGhostSegmentsParams {
   ghostInterval?: { start: number; end: number } | { start: number; end: number }[];
   dragStart: number;
   dragEnd: number;
-  isFullDay: boolean;
   isDisplayWeekend: boolean;
+  timelineStart: number;
+  timelineEnd: number;
 }
 
 const EMPTY_SEGMENTS: GhostSegment[] = [];
@@ -22,25 +24,37 @@ const EMPTY_SEGMENTS: GhostSegment[] = [];
 const calculateSegmentWidth = (
   start: number,
   end: number,
-  isFullDay: boolean,
-  isDisplayWeekend: boolean
+  isDisplayWeekend: boolean,
+  timelineStart: number,
+  timelineEnd: number
 ): number => {
-  const intervalMs = isFullDay ? DAY_MS : DAY_MS / 2;
-  const intervalWidth = isFullDay ? CELL_WIDTH : CELL_WIDTH / 2;
-  const intervals = Math.round((end - start) / intervalMs);
-  const weekends = isDisplayWeekend ? 0 : countWeekends(start, end);
-  const visualDays = Math.max(0, intervals - weekends * (isFullDay ? 1 : 2));
+  const isEventFullDay = !isEventHalfDay(start, end);
+
+  const effectiveStart = timelineStart !== undefined ? Math.max(start, timelineStart) : start;
+  const effectiveEnd = timelineEnd !== undefined ? Math.min(end, timelineEnd) : end;
+
+  if (effectiveEnd <= effectiveStart) {
+    return 0;
+  }
+
+  const intervalMs = isEventFullDay ? DAY_MS : DAY_MS / 2;
+  const intervalWidth = isEventFullDay ? CELL_WIDTH : CELL_WIDTH / 2;
+  const intervals = Math.round((effectiveEnd - effectiveStart) / intervalMs);
+  const weekends = isDisplayWeekend ? 0 : countWeekends(effectiveStart, effectiveEnd);
+  const visualDays = Math.max(0, intervals - weekends * (isEventFullDay ? 1 : 2));
 
   return visualDays * intervalWidth;
 };
+
 
 export const useGhostSegments = ({
   isGhost,
   ghostInterval,
   dragStart,
   dragEnd,
-  isFullDay,
   isDisplayWeekend,
+  timelineStart,
+  timelineEnd
 }: UseGhostSegmentsParams): GhostSegment[] => {
   return useMemo((): GhostSegment[] => {
     if (!isGhost || !ghostInterval) {
@@ -66,14 +80,14 @@ export const useGhostSegments = ({
       const overlapEnd = Math.min(gi.end, dragEnd);
 
       if (overlapStart > currentPos) {
-        const visibleSegment = calculateSegmentWidth(currentPos, overlapStart, isFullDay, isDisplayWeekend);
+        const visibleSegment = calculateSegmentWidth(currentPos, overlapStart, isDisplayWeekend, timelineStart, timelineEnd);
         if (visibleSegment > 0) {
           ghostWidths.push({ widthGhost: 0, widthNoGhost: visibleSegment, leftOffset: runningLeftOffset });
           runningLeftOffset += visibleSegment;
         }
       }
 
-      const ghostSegment = calculateSegmentWidth(overlapStart, overlapEnd, isFullDay, isDisplayWeekend);
+      const ghostSegment = calculateSegmentWidth(overlapStart, overlapEnd, isDisplayWeekend, timelineStart, timelineEnd);
       if (ghostSegment > 0) {
         ghostWidths.push({ widthGhost: ghostSegment, widthNoGhost: 0, leftOffset: runningLeftOffset });
         runningLeftOffset += ghostSegment;
@@ -83,12 +97,12 @@ export const useGhostSegments = ({
     }
 
     if (currentPos < dragEnd) {
-      const visibleSegment = calculateSegmentWidth(currentPos, dragEnd, isFullDay, isDisplayWeekend);
+      const visibleSegment = calculateSegmentWidth(currentPos, dragEnd, isDisplayWeekend, timelineStart, timelineEnd);
       if (visibleSegment > 0) {
         ghostWidths.push({ widthGhost: 0, widthNoGhost: visibleSegment, leftOffset: runningLeftOffset });
       }
     }
 
     return ghostWidths.length > 0 ? ghostWidths : EMPTY_SEGMENTS;
-  }, [isGhost, ghostInterval, dragStart, dragEnd, isFullDay, isDisplayWeekend]);
+  }, [isGhost, ghostInterval, dragStart, dragEnd, isDisplayWeekend, timelineStart, timelineEnd]);
 };

@@ -1,11 +1,11 @@
 /**
- * @fileoverview Composant principal de la grille calendrier mobile & tablette
- * 
- * Point d'entrée de la vue mobile/tablette avec gestion des rendez-vous,
- * navigation par swipe, notifications et formulaire d'ajout.
- * 
- * @author Gandara Solutions
- * @version 2.1.0
+- @fileoverview Composant principal de la grille calendrier mobile & tablette
+- 
+- Point d'entrée de la vue mobile/tablette avec gestion des rendez-vous,
+- navigation par swipe, notifications et formulaire d'ajout.
+- 
+- @author Gandara Solutions
+- @version 2.1.0
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -20,7 +20,7 @@ import { AppointmentForm } from '@/app/calendrier/components';
 // Composants
 import { NotificationsPanel, EmployeeSelector, MobileCalendarGrid, AppointmentList } from '@/app/calendrier/index';
 import SearchOverlay from '../../modals/SearchOverlay';
-import { endOfDay, endOfMonth, startOfDay, startOfMonth } from 'date-fns';
+import { endOfDay, endOfMonth, endOfWeek, startOfDay, startOfMonth, startOfWeek } from 'date-fns';
 import { useAuth } from '@/app/calendrier/hooks/utils/AuthContext';
 
 // ===== TYPES =====
@@ -83,6 +83,8 @@ export const MobileCalendar: React.FC<MobileCalendarGridProps> = ({
   const [showSearchModal, setShowSearchModal] = useState(false);
   const [selectedEmployee, setSelectedEmployee] = useState<User | null>(user || null);
   const [selectedDayAppointments, setSelectedDayAppointments] = useState<Appointment[]>([]);
+  const [isLoadingAppointments, setIsLoadingAppointments] = useState(false);
+
 
   const monthDisplay = useRef(selectedDate.getMonth());
   const yearDisplay = useRef(selectedDate.getFullYear());
@@ -112,12 +114,17 @@ export const MobileCalendar: React.FC<MobileCalendarGridProps> = ({
     ) {
       return; 
     }
+    setIsLoadingAppointments(true);
     selectedEmployeeRef.current = selectedEmployee;
     monthDisplay.current = selectedDate.getMonth();
     yearDisplay.current = selectedDate.getFullYear();
-    const monthStart = startOfMonth(selectedDate).getTime();
-    const monthEnd = endOfMonth(selectedDate).getTime();
-    void onLoadAppointmentsInRange(monthStart, monthEnd, [selectedEmployee.IdPersonnel]);
+
+    const rangeStart = startOfWeek(startOfMonth(selectedDate), { weekStartsOn: 1 }).getTime();
+    const rangeEnd = endOfWeek(endOfMonth(selectedDate), { weekStartsOn: 1 }).getTime();
+
+    void onLoadAppointmentsInRange(rangeStart, rangeEnd, [selectedEmployee.IdPersonnel]).finally(() => {
+      setIsLoadingAppointments(false);
+    });
   }, [onLoadAppointmentsInRange, selectedDate, selectedEmployee]);
   
   const visibleEmployees = useMemo(() => {
@@ -269,6 +276,7 @@ export const MobileCalendar: React.FC<MobileCalendarGridProps> = ({
               selectedDate={selectedDate}
               appointments={appointments}
               onDateSelect={setSelectedDate}
+              isLoading={isLoadingAppointments}
             />
 
             {/* Appointments Detail */}

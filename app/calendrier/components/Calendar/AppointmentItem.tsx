@@ -22,6 +22,7 @@ interface AppointmentItemProps {
   isMobile: boolean;
   isDisplayWeekend?: boolean;
   timelineStart?: number;
+  timelineEnd?: number;
   isInactive?: boolean;
   className?: string;
   absoluteLeft?: number;
@@ -68,6 +69,7 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
   chargeeAffaire,
   isDisplayWeekend = false,
   timelineStart = 0,
+  timelineEnd = 0,
   isInactive = false,
   source = 'calendar',
   isSelected,
@@ -84,6 +86,7 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
   handleContextMenu,
   onLockedError
 }) => {
+
   const { hasPermission } = useAuth();
   const canEdit = useMemo(() => {
     if (event.Type === 'Projet') {
@@ -106,6 +109,7 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
   const dragLockSentRef = useRef(false);
   const dragLockPromiseRef = useRef<Promise<boolean> | null>(null);
   const hasMountedRef = useRef(false);
+  const contentRef = useRef<HTMLDivElement>(null);
 
   const startDate = appointment.DebutPlanningEvenement;
   const endDate = appointment.FinPlanningEvenement;
@@ -139,7 +143,8 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
     ghostInterval,
     dragStart,
     dragEnd,
-    isFullDay: isEventFullDay,
+    timelineStart,
+    timelineEnd,
     isDisplayWeekend,
   });
 
@@ -147,10 +152,10 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
 
   const appointmentWidthPx = useMemo(() => {
     if (isResizing) {
-      return calculateWidthPx(dragStart, dragEnd, isEventFullDay, isDisplayWeekend);
+      return calculateWidthPx(dragStart, dragEnd, timelineStart, timelineEnd, isEventFullDay, isDisplayWeekend, );
     }
-    return absoluteWidth ?? calculateWidthPx(startDate, endDate, isEventFullDay, isDisplayWeekend);
-  }, [isResizing, dragStart, dragEnd, isEventFullDay, isDisplayWeekend, absoluteWidth, startDate, endDate]);
+    return absoluteWidth ?? calculateWidthPx(startDate, endDate, timelineStart, timelineEnd, isEventFullDay, isDisplayWeekend);
+  }, [isResizing, dragStart, dragEnd, isEventFullDay, isDisplayWeekend, absoluteWidth, startDate, endDate, timelineStart, timelineEnd]);
 
   const computedLeft = useMemo(() => {
     if (isResizingLeft) {
@@ -360,7 +365,7 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
     return {
       width: source === 'demo' ? '100%' : `${appointmentWidthPx}px`,
       height: `${CELL_HEIGHT}px`,
-      minWidth: `${INTERVAL_WIDTH}px`,
+      minWidth: source === 'demo' ? '100%' : `${INTERVAL_WIDTH}px`,
       pointerEvents: isDragging ? 'none' : 'auto',
       transform: `translate3d(${computedLeft}px, ${absoluteTop}px, 0)`,
       left: 0,
@@ -389,6 +394,39 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
   const attachDragRef = useCallback((node: HTMLDivElement | null) => {
     if (node && canInteract && canEdit) drag(node);
   }, [canInteract, canEdit, drag]);
+
+  useEffect(() => {
+    const scrollContainer = mainScrollRef?.current;
+    const contentEl = contentRef.current;
+    const appointmentEl = contentEl?.offsetParent;
+    if (!scrollContainer || !contentEl || !appointmentEl || isGhost || source === 'demo') return;
+
+    const updateStickyPosition = () => {
+      const scrollportLeft = scrollContainer.getBoundingClientRect().left + scrollContainer.clientLeft;
+      const appointmentRect = appointmentEl.getBoundingClientRect();
+      const contentLeft = appointmentRect.left + contentEl.offsetLeft;
+
+      contentEl.style.maxWidth = `${Math.min(appointmentEl.clientWidth, scrollContainer.clientWidth)}px`;
+      const contentWidth = contentEl.offsetWidth;
+      const maxOffset = Math.max(0, appointmentRect.right - contentLeft - contentWidth);
+      const offset = Math.min(Math.max(0, scrollportLeft - contentLeft), maxOffset);
+
+      contentEl.style.transform = `translate3d(${offset}px, 0, 0)`;
+    };
+
+    updateStickyPosition();
+    scrollContainer.addEventListener('scroll', updateStickyPosition, { passive: true });
+
+    const resizeObserver = typeof ResizeObserver === 'undefined'
+      ? null
+      : new ResizeObserver(updateStickyPosition);
+    resizeObserver?.observe(scrollContainer);
+
+    return () => {
+      scrollContainer.removeEventListener('scroll', updateStickyPosition);
+      resizeObserver?.disconnect();
+    };
+  }, [mainScrollRef, isGhost, source, appointmentWidthPx, computedLeft]);
 
   return (
     <div
@@ -472,7 +510,14 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
 
       {/* CONTENU */}
       {!isGhost && (
-        <div className="relative z-10 flex items-center gap-2 w-full h-full" style={{ opacity: isInactive ? 0.5 : 1 }}>
+        <div
+          ref={contentRef}
+          className={`relative z-10 flex items-center gap-2 h-full ${source === 'calendar' ? 'w-fit max-w-full' : 'w-full'}`}
+          style={{
+            opacity: isInactive ? 0.5 : 1,
+            paddingRight: chargeAffairePaddingRight > 0 ? `${chargeAffairePaddingRight}px` : undefined,
+          }}
+        >
           {event?.Image?.image ? (
             <img src={event.Image.image} draggable={false} className="w-6 h-6 object-cover flex-shrink-0 rounded-full" loading="lazy" alt="" />
           ) : (
@@ -487,42 +532,45 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
               </span>
             </div>
 
-            <div
-              className="flex items-center gap-2 text-xs truncate"
-              style={{ paddingRight: chargeAffairePaddingRight > 0 ? `${chargeAffairePaddingRight}px` : undefined }}
-            >
+            <div className="flex items-center gap-2 text-xs truncate">
               <span className="truncate">
                 {secondaryLabel}
               </span>
-
-              {(appointment.Etiquette || appointment.AnnotationPlanningEvenement) && (
-                <div className="absolute right-1 bottom-0.5 z-40">
-                  <AppointmentMetadata
-                    annotation={appointment.AnnotationPlanningEvenement}
-                    tagText={tagPlacement === 'hover' ? appointment.Etiquette?.LibelleLongPlanningEtiquette : undefined}
-                    mainScrollRef={mainScrollRef as React.RefObject<HTMLDivElement>}
-                    annotationImgSvg={ANNOTATION_ICON_SVG}
-                    tagImgSvg={TAG_ICON_SVG}
-                  />
-                </div>
-              )}
             </div>
-
-            {appointment.Etiquette?.IdPlanningEtiquette && tagPlacement === 'fixed' && (
-              <div
-                className="absolute right-2 bg-page -bottom-3 z-40 px-1.5 py-0.5 rounded-sm text-xs font-medium shadow-sm pointer-events-none"
-                style={{
-                  color: 'var(--contraste-max)',
-                  maxWidth: 'calc(100% - 12px)',
-                  border: '1px solid var(--color-gray-400)',
-                }}
-              >
-                <span className="truncate block">
-                  {appointment.Etiquette.LibelleLongPlanningEtiquette}
-                </span>
-              </div>
-            )}
           </div>
+        </div>
+      )}
+
+      {/* ICÔNES (Annotation / Étiquette hover) ANCRÉES TOUT À DROITE DE L'ÉVÉNEMENT */}
+      {!isGhost && (appointment.AnnotationPlanningEvenement || (appointment.Etiquette && tagPlacement === 'hover')) && (
+        <div
+          className="absolute right-1.5 bottom-0.5 z-40"
+          style={{ opacity: isInactive ? 0.5 : 1 }}
+        >
+          <AppointmentMetadata
+            annotation={appointment.AnnotationPlanningEvenement}
+            tagText={tagPlacement === 'hover' ? appointment.Etiquette?.LibelleLongPlanningEtiquette : undefined}
+            mainScrollRef={mainScrollRef as React.RefObject<HTMLDivElement>}
+            annotationImgSvg={ANNOTATION_ICON_SVG}
+            tagImgSvg={TAG_ICON_SVG}
+          />
+        </div>
+      )}
+
+      {/* ÉTIQUETTE FIXE ANCRÉE TOUT À DROITE DE L'ÉVÉNEMENT */}
+      {!isGhost && appointment.Etiquette?.IdPlanningEtiquette && tagPlacement === 'fixed' && (
+        <div
+          className="absolute right-2 bg-page -bottom-3 z-40 px-1.5 py-0.5 rounded-sm text-xs font-medium shadow-sm pointer-events-none"
+          style={{
+            color: 'var(--contraste-max)',
+            maxWidth: 'calc(100% - 12px)',
+            border: '1px solid var(--color-gray-400)',
+            opacity: isInactive ? 0.5 : 1,
+          }}
+        >
+          <span className="truncate block">
+            {appointment.Etiquette.LibelleLongPlanningEtiquette}
+          </span>
         </div>
       )}
 

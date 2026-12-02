@@ -290,6 +290,7 @@ const DayTypeSingleEditor = ({
       canEdit={canEdit}
       canDelete={canDelete}
       isLocked={Boolean(dayType.isLocked)}
+      canView={dayType.viewDay}
       selectButtonLabel="Voir les jours"
       deleteModalTitle="Supprimer le type de jour ?"
       deleteModalDescription={
@@ -1258,82 +1259,88 @@ export const DaysManagementCategoryContent: React.FC<{
     <MasterDetailSplitLayout
       leftTitle="Types de jours"
       leftContent={
-        <>
+        <div className="flex flex-col h-full min-h-0 gap-3">
+          {/* Zone fixe en haut (hors scroll) */}
           {dayTypeSetting?.canAdd && (
-            <NewDayTypeForm onAdd={dayTypeSetting.onAddDayType} setError={setApiError} />
+            <div className="shrink-0">
+              <NewDayTypeForm onAdd={dayTypeSetting.onAddDayType} setError={setApiError} />
+            </div>
           )}
 
-          {isLoadingDayTypes ? (
-            <div className="py-8">
-              <Loader size="md" message="Chargement des types de jours..." />
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {/* Carte fixe "Tous les types" */}
-              <div
-                className={`p-3.5 rounded-2xl border transition-all duration-200 flex items-center justify-between gap-3 shadow-sm cursor-pointer ${
-                  selectedDayTypeId === "all"
-                    ? "border-primary bg-primary-500/10"
-                    : "border-light bg-secondary/10 hover:border-primary/30"
-                }`}
-                onClick={() => setSelectedDayTypeId("all")}
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-xl bg-primary-500/10 flex items-center justify-center text-primary">
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M4 6h16M4 10h16M4 14h16M4 18h16"
-                      />
-                    </svg>
-                  </div>
-                  <span className="text-xs font-semibold text-primary poppins">Tous les types</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setSelectedDayTypeId("all");
-                  }}
-                  className={`px-3 py-2 rounded-xl text-xs font-semibold poppins transition-all cursor-pointer flex items-center gap-1.5 shadow-sm active:scale-95 ${
-                    selectedDayTypeId === "all"
-                      ? "bg-primary-500 text-white ring-2 ring-primary/20"
-                      : "bg-primary border border-light hover:bg-primary-500/5 text-primary"
-                  }`}
-                >
-                  <span>Voir les jours</span>
-                  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                  </svg>
-                </button>
+          {/* Zone scrollable contenant uniquement la liste */}
+          <div className="flex-1 min-h-0 overflow-y-auto pr-1">
+            {isLoadingDayTypes ? (
+              <div className="py-8">
+                <Loader size="md" message="Chargement des types de jours..." />
               </div>
-
-              {dayTypeSetting?.dayTypes?.map((dayType: DayType) => (
-                <DayTypeSingleEditor
-                  key={dayType.Id}
-                  dayType={dayType}
-                  isSelected={String(dayType.Id) === String(selectedDayTypeId)}
-                  onSelect={() => setSelectedDayTypeId(String(dayType.Id))}
-                  onUpdate={dayTypeSetting.onUpdateDayType}
-                  onCheckDelete={dayTypeSetting.onCheckDeleteDayType}
-                  onDelete={async (id: string | number, count: number) => {
-                    const result = await dayTypeSetting.onDeleteDayType?.(id, count);
-                    if (result?.success) {
+            ) : (
+              <div className="space-y-3">
+                {/* Carte fixe "Tous les types" */}
+                <div
+                  className={`p-3.5 rounded-2xl border transition-all duration-200 flex items-center justify-between gap-3 shadow-sm cursor-pointer ${
+                    selectedDayTypeId === "all"
+                      ? "border-primary bg-primary-500/10"
+                      : "border-light bg-secondary/10 hover:border-primary/30"
+                  }`}
+                  onClick={() => setSelectedDayTypeId("all")}
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="w-8 h-8 rounded-xl bg-primary-500/10 flex items-center justify-center text-primary">
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth={2}
+                          d="M4 6h16M4 10h16M4 14h16M4 18h16"
+                        />
+                      </svg>
+                    </div>
+                    <span className="text-xs font-semibold text-primary poppins">Tous les types</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
                       setSelectedDayTypeId("all");
-                    }
-                    return result;
-                  }}
-                  setError={setApiError}
-                  canEdit={dayTypeSetting.canEdit}
-                  canDelete={dayTypeSetting.canDelete}
-                  registerSaveAction={registerSaveAction}
-                />
-              ))}
-            </div>
-          )}
-        </>
+                    }}
+                    className={`px-3 py-2 rounded-xl text-xs font-semibold poppins transition-all cursor-pointer flex items-center gap-1.5 shadow-sm active:scale-95 ${
+                      selectedDayTypeId === "all"
+                        ? "bg-primary-500 text-white ring-2 ring-primary/20"
+                        : "bg-primary border border-light hover:bg-primary-500/5 text-primary"
+                    }`}
+                  >
+                    <span>Voir les jours</span>
+                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                    </svg>
+                  </button>
+                </div>
+
+                {dayTypeSetting?.dayTypes?.map((dayType: DayType) => (
+                  <DayTypeSingleEditor
+                    key={dayType.Id}
+                    dayType={dayType}
+                    isSelected={String(dayType.Id) === String(selectedDayTypeId)}
+                    onSelect={() => setSelectedDayTypeId(String(dayType.Id))}
+                    onUpdate={dayTypeSetting.onUpdateDayType}
+                    onCheckDelete={dayTypeSetting.onCheckDeleteDayType}
+                    onDelete={async (id: string | number, count: number) => {
+                      const result = await dayTypeSetting.onDeleteDayType?.(id, count);
+                      if (result?.success) {
+                        setSelectedDayTypeId("all");
+                      }
+                      return result;
+                    }}
+                    setError={setApiError}
+                    canEdit={dayTypeSetting.canEdit}
+                    canDelete={dayTypeSetting.canDelete}
+                    registerSaveAction={registerSaveAction}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
       }
       rightContent={
         nonWorkingSetting && (

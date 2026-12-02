@@ -1,13 +1,14 @@
 /**
- * @fileoverview Composant de grille de calendrier pour mobile
- * 
- * Affiche un mois complet avec indicateurs de rendez-vous
- * 
- * @author Gandara Solutions
- * @version 1.0.0
+- @fileoverview Composant de grille de calendrier pour mobile
+- 
+- Affiche un mois complet avec indicateurs de rendez-vous
+- 
+- @author Gandara Solutions
+- @version 1.0.0
  */
 
-import {useState} from 'react';
+import { useState } from 'react';
+import { Loader2 } from 'lucide-react';
 import { 
   format, 
   isSameDay, 
@@ -30,6 +31,7 @@ interface CalendarGridProps {
   selectedDate: Date;
   appointments: Appointment[];
   onDateSelect: (date: Date) => void;
+  isLoading?: boolean;
 }
 
 export const MobileCalendarGrid: React.FC<CalendarGridProps> = ({ 
@@ -37,6 +39,7 @@ export const MobileCalendarGrid: React.FC<CalendarGridProps> = ({
   selectedDate, 
   appointments, 
   onDateSelect,
+  isLoading = false,
 }) => {
   const [isExpanded, setIsExpanded] = useState(false);
 
@@ -59,7 +62,7 @@ export const MobileCalendarGrid: React.FC<CalendarGridProps> = ({
   const hasAppointment = (day: number) => {
     const start = startOfDay(day).getTime();
     const end = endOfDay(day).getTime();
-    return appointments.some((app) =>app.DebutPlanningEvenement <= end && app.FinPlanningEvenement > start);
+    return appointments.some((app) => app.DebutPlanningEvenement <= end && app.FinPlanningEvenement > start);
   };
 
   // Compter le nombre de rendez-vous pour un jour
@@ -79,21 +82,30 @@ export const MobileCalendarGrid: React.FC<CalendarGridProps> = ({
         }}
       >
         <div className="mb-2 flex items-center justify-between">
-          <span 
-            className="text-sm font-medium capitalize transition-all duration-300 ease-in-out"
-            style={{ color: 'var(--text-secondary)' }}
-          >
-            {format(currentDate, 'MMMM yyyy', { locale: fr })}
-          </span>
+          <div className="flex items-center gap-2">
+            <span 
+              className="text-sm font-medium capitalize transition-all duration-300 ease-in-out"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              {format(currentDate, 'MMMM yyyy', { locale: fr })}
+            </span>
+            {isLoading && (
+              <Loader2 
+                size={15} 
+                className="animate-spin" 
+                style={{ color: 'var(--color-primary-500)' }} 
+              />
+            )}
+          </div>
           <DatePicker
             value={selectedDate.getTime()}
             onChange={(date) => onDateSelect(new Date(date))}
             format="dd/MM/yyyy"
             className="w-[35px] transition-all duration-200 ease-in-out rounded-lg px-2 py-1"
             datePickerClassName="-right-5"
-            
           />
         </div>
+
         {/* En-têtes des jours */}
         <div className="grid grid-cols-7 mb-2">
           {weekDays.map((day, index) => (
@@ -108,7 +120,11 @@ export const MobileCalendarGrid: React.FC<CalendarGridProps> = ({
         </div>
 
         {/* Grille des jours */}
-        <div className="grid grid-cols-7 gap-y-1 gap-x-1 transition-all duration-300 ease-in-out">
+        <div 
+          className={`grid grid-cols-7 gap-y-1 gap-x-1 transition-all duration-300 ease-in-out ${
+            isLoading ? 'opacity-50 pointer-events-none' : ''
+          }`}
+        >
           {days.map((day, index) => {
             const isSelected = isSameDay(day, selectedDate);
             const isCurrentMonth = isSameMonth(day, monthStart);
@@ -158,9 +174,9 @@ export const MobileCalendarGrid: React.FC<CalendarGridProps> = ({
                 
                 {/* Indicateur visuel de rendez-vous */}
                 <div className="h-1.5 mt-1 flex space-x-0.5 transition-all duration-200 ease-in-out">
-                  {hasApps && isCurrentMonth && (
+                  {hasApps && (
                     <span 
-                      className="w-1.5 h-1.5 rounded-full transition-all duration-300 ease-in-out"
+                      className={`w-1.5 h-1.5 rounded-full transition-all duration-300 ease-in-out ${!isCurrentMonth ? 'opacity-40' : ''}`}
                       style={{
                         backgroundColor: isSelected 
                           ? 'rgba(255, 255, 255, 0.5)' 

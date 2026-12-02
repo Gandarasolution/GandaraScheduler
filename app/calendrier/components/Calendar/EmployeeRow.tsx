@@ -140,6 +140,8 @@ const EmployeeRow: React.FC<EmployeeRowProps> = ({
   }, [onAppointmentMoved, employee.IdPersonnel, appointments]);
 
   const timelineStart = dayInTimeline[0] || 0;
+  const timelineEnd = dayInTimeline[dayInTimeline.length - 1] || 0;
+
 
   useEffect(() => {
     const hiddenOverlapCount = overlappingGroups.reduce(
@@ -161,7 +163,7 @@ const EmployeeRow: React.FC<EmployeeRowProps> = ({
         const previousApp = index > 0 ? group.apps[index - 1] : undefined;
 
         const left = calculateLeftPx(start, timelineStart, isFullDay, isDisplayWeekend);
-        const width = calculateWidthPx(start, end, isFullDay, isDisplayWeekend);
+        const width = calculateWidthPx(start, end, timelineStart, timelineEnd, isFullDay, isDisplayWeekend);
 
         const priority = Number(app.PlanningEvenementPriorite ?? 0);
         const beforeHasTag = previousApp && priority > 0 && tagPlacement === 'fixed' && !!previousApp.Etiquette?.IdPlanningEtiquette;
@@ -176,8 +178,8 @@ const EmployeeRow: React.FC<EmployeeRowProps> = ({
         if (priority !== 0 && priority0Apps.length > 0) {
           const intervals: { start: number; end: number }[] = [];
           for (const baseApp of priority0Apps) {
-            const gStart = Math.max(start, baseApp.DebutPlanningEvenement);
-            const gEnd = Math.min(end, baseApp.FinPlanningEvenement);
+            const gStart = Math.max(start, baseApp.DebutPlanningEvenement, timelineStart);
+            const gEnd = Math.min(end, baseApp.FinPlanningEvenement, timelineEnd);
             if (gStart < gEnd) intervals.push({ start: gStart, end: gEnd });
           }
           if (intervals.length > 0) ghostIntervals = intervals;
@@ -364,6 +366,7 @@ const EmployeeRow: React.FC<EmployeeRowProps> = ({
                   tagPlacement={tagPlacement}
                   event={ressource}
                   timelineStart={timelineStart}
+                  timelineEnd={timelineEnd}
                   chargeeAffaire={ressource.Type === 'Projet' ? ressource.ChargeAffaire : ''}
                   absoluteLeft={app.left}
                   absoluteWidth={app.width}

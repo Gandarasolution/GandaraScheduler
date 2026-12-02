@@ -1,8 +1,7 @@
 import { useState, useRef, useCallback, useMemo, useEffect } from 'react';
-import { eachDayOfInterval } from "date-fns";
+import { addDays, addMonths, addWeeks, eachDayOfInterval } from "date-fns";
 import { Appointment, User, HistoryAction, Item, Tag, AutreItem, ImageType } from '../../types';
-import { createAppointmentUtils } from '../../utils/appointmentUtils';
-import { getWorkedDayIntervals, isWeekend } from "../../utils/dates";
+import { getNextWorkedDay, getWorkedDayIntervals, isWeekend } from "../../utils/dates";
 import { DAY_INTERVALS, HALF_DAY_INTERVALS } from "../../utils/constants";
 import ressourceService from '@/app/service/ressource.service';
 import displaySettingsService, { DisplaySettings } from '@/app/service/displaySettings.service';
@@ -13,6 +12,18 @@ export type RepeatData = {
   repeatInterval: "day" | "week" | "month";
   endDate: number | null;
 };
+
+export interface RepeatAppointmentParams {
+  appointment: Appointment;
+  repeatInterval: 'day' | 'week' | 'month';
+  repeatCount?: number;
+  endDate?: number;
+  numberCount?: number;
+  isFullDay: boolean;
+  nonWorkingDates: Record<string, {Id: number; TypeJourCode: string }>;
+  includeWeekend: boolean;
+  includeNonWorkingDays: boolean;
+}
 
 type ActionResult = { success: boolean; message?: string };
 
@@ -88,7 +99,6 @@ export const useAppointmentLogic = ({
     return map;
   }, [employees]);
 
-  const appointmentUtils = useMemo(() => createAppointmentUtils(employees), [employees]);
 
   // --- Refs pour la persistance hors rendu ---
   const history = useRef<HistoryAction[]>([]);
@@ -127,7 +137,6 @@ export const useAppointmentLogic = ({
     repeatData,
     extendData,
     employeesMap,
-    appointmentUtils,
     api,
     onUpdate,
     onLockedError,
@@ -141,7 +150,6 @@ export const useAppointmentLogic = ({
     repeatData,
     extendData,
     employeesMap,
-    appointmentUtils,
     api,
     onUpdate,
     onLockedError,
@@ -1216,11 +1224,142 @@ export const useAppointmentLogic = ({
     [handleDivideAppointment]
   );
 
+  const createRepeatedAppointments = useCallback(
+    (params: RepeatAppointmentParams): Appointment[] => {
+      const {
+        appointment,
+        repeatInterval,
+        repeatCount,
+        endDate,
+        numberCount,
+        isFullDay,
+        nonWorkingDates,
+        includeWeekend,
+        includeNonWorkingDays,
+      } = params;
+
+      const startDateOriginal = appointment.DebutPlanningEvenement;
+      const endDateOriginal = appointment.FinPlanningEvenement;
+      const diff = endDateOriginal - startDateOriginal;
+      const newAppointments: Appointment[] = [];
+
+      const computePriorityForSlot = (start: number, end: number) => {
+        const basePriority = getPriorityForNewAppointment(
+          Number(appointment.IdEmploye),
+          start,
+          end,
+          -1
+        );
+        // Vérifie aussi les chevauchements avec les occurrences déjà générées dans cette boucle
+        let maxGeneratedPriority = -1;
+        for (const generated of newAppointments) {
+          if (
+            generated.DebutPlanningEvenement < end &&
+            generated.FinPlanningEvenement > start
+          ) {
+            const prio = generated.PlanningEvenementPriorite ?? 0;
+            if (prio > maxGeneratedPriority) maxGeneratedPriority = prio;
+          }
+        }
+        return Math.max(basePriority, maxGeneratedPriority + 1);
+      };
+
+      const pushIntervals = (days: { start: number; end: number }[]) => {
+        days.forEach((day) => {
+          newAppointments.push({
+            IdPlanningEvenement: -1,
+            AnnotationPlanningEvenement:
+              appointment.AnnotationPlanningEvenement || 'Description du rendez-vous répété',
+            DebutPlanningEvenement: day.start,
+            FinPlanningEvenement: day.end,
+            IdEmploye: appointment.IdEmploye,
+            IdPlanningRessource: appointment.IdPlanningRessource,
+            PlanningEvenementPriorite: computePriorityForSlot(day.start, day.end),
+            isLocked: false,
+          });
+        });
+      };
+
+      let currentStartDate =
+        repeatInterval === 'day'
+          ? addDays(startDateOriginal, numberCount || 0).getTime()
+          : repeatInterval === 'week'
+            ? addWeeks(startDateOriginal, numberCount || 0).getTime()
+            : addMonths(startDateOriginal, numberCount || 0).getTime();
+
+      currentStartDate = getNextWorkedDay(
+        currentStartDate,
+        isFullDay ? DAY_INTERVALS : HALF_DAY_INTERVALS,
+        nonWorkingDates
+      );
+
+      if (repeatCount) {
+        for (let i = 0; i < repeatCount; i++) {
+          const newStartDate = getNextWorkedDay(
+            currentStartDate,
+            isFullDay ? DAY_INTERVALS : HALF_DAY_INTERVALS,
+            nonWorkingDates
+          );
+          const newEndDate = newStartDate + diff;
+
+          const days = getWorkedDayIntervals(
+            newStartDate,
+            newEndDate,
+            isFullDay ? DAY_INTERVALS : HALF_DAY_INTERVALS,
+            includeNonWorkingDays,
+            includeWeekend,
+            nonWorkingDates,
+            false
+          );
+
+          pushIntervals(days);
+
+          currentStartDate =
+            repeatInterval === 'day'
+              ? addDays(newStartDate, numberCount || 1).getTime()
+              : repeatInterval === 'week'
+                ? addWeeks(newStartDate, numberCount || 1).getTime()
+                : addMonths(newStartDate, numberCount || 1).getTime();
+        }
+      } else if (endDate) {
+        while (currentStartDate <= endDate) {
+          const newStartDate = getNextWorkedDay(
+            currentStartDate,
+            isFullDay ? DAY_INTERVALS : HALF_DAY_INTERVALS,
+            nonWorkingDates
+          );
+          const newEndDate = newStartDate + diff;
+
+          const days = getWorkedDayIntervals(
+            newStartDate,
+            newEndDate,
+            isFullDay ? DAY_INTERVALS : HALF_DAY_INTERVALS,
+            includeNonWorkingDays,
+            includeWeekend,
+            nonWorkingDates,
+            false
+          );
+
+          pushIntervals(days);
+
+          currentStartDate =
+            repeatInterval === 'day'
+              ? addDays(newStartDate, numberCount || 1).getTime()
+              : repeatInterval === 'week'
+                ? addWeeks(newStartDate, numberCount || 1).getTime()
+                : addMonths(newStartDate, numberCount || 1).getTime();
+        }
+      }
+
+      return newAppointments;
+    },
+    [getPriorityForNewAppointment]
+  );
+
   const handleRepeat = useCallback(async (): Promise<ActionResult> => {
     const {
       repeatData: rData,
       selectedAppointment: selApp,
-      appointmentUtils: utils,
       timelineState: state,
       employeesMap: empMap,
       api: currentApi,
@@ -1234,7 +1373,7 @@ export const useAppointmentLogic = ({
       return { success: false, message: 'API de répétition indisponible.' };
     }
 
-    const newAppointments = utils.createRepeatedAppointments({
+    const newAppointments = createRepeatedAppointments({
       appointment: selApp,
       repeatInterval: rData.repeatInterval,
       repeatCount: rData.repeatCount ?? 0,
@@ -1261,12 +1400,27 @@ export const useAppointmentLogic = ({
     try {
       const resp = await currentApi.repeatEvenement(payloads);
       if (isApiSuccess(resp)) {
-        const createdIds = resp?.data;
-        if (Array.isArray(createdIds) && createdIds.length === newAppointments.length) {
-          const repeatedAppointments = newAppointments.map((app, index) => ({
-            ...app,
-            IdPlanningEvenement: Number(createdIds[index]),
-          }));
+        const apiData = resp?.data;
+        if (Array.isArray(apiData?.ressources)) {
+          addMissingResourcesToCache(apiData.ressources);
+        }
+
+        const createdAppointments = apiData?.appointments;
+        if (Array.isArray(createdAppointments)) {
+          const repeatedAppointments: Appointment[] = createdAppointments.map((apiApp, index) => {
+            const localApp = newAppointments[index];
+            return {
+              ...(localApp ?? {}),
+              ...apiApp,
+              IdPlanningEvenement: Number(apiApp.IdPlanningEvenement),
+              IdEmploye: Number(apiApp.IdEmploye ?? localApp?.IdEmploye ?? selApp.IdEmploye),
+              IdPlanningRessource: Number(
+                apiApp.IdPlanningRessource ?? localApp?.IdPlanningRessource ?? selApp.IdPlanningRessource
+              ),
+              PlanningEvenementPriorite: apiApp.PlanningEvenementPriorite ?? 0,
+            };
+          });
+
           appointmentsRef.current = [...appointmentsRef.current, ...repeatedAppointments];
           triggerUpdate();
           setRepeatData(null);
@@ -1275,12 +1429,12 @@ export const useAppointmentLogic = ({
         return { success: false, message: 'Réponse serveur invalide lors de la répétition.' };
       }
 
-      return { success: false, message: 'Le serveur a refusé la création des rendez-vous répétés.' };
+      return { success: false, message: getApiErrorMessage(resp) };
     } catch (err) {
       console.error('Erreur réseau repeatEvenement', err);
       return { success: false, message: 'Impossible de créer les rendez-vous répétés sur le serveur' };
     }
-  }, [appointmentsRef]);
+  }, [appointmentsRef, addMissingResourcesToCache]);
 
   const handleExtend = useCallback(async (): Promise<ActionResult> => {
     const { extendData: extDate, selectedAppointment: selApp } = latestRef.current;

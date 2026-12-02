@@ -57,15 +57,25 @@ export const useAppointmentPositioning = ({
 export const calculateWidthPx = (
   startDate: number,
   endDate: number,
-  _isFullDay?: boolean, // Conservé en optionnel pour rétrocompatibilité, ignoré
-  isDisplayWeekend: boolean = false
+  timelineStart: number,
+  timelineEnd: number,
+  _isFullDay?: boolean,
+  isDisplayWeekend: boolean = false,
 ): number => {
+  // On détermine le mode sur les dates d'origine avant de les tronquer aux bords de la timeline
   const isEventFullDay = !isEventHalfDay(startDate, endDate);
+
+  const effectiveStart = timelineStart !== undefined ? Math.max(startDate, timelineStart) : startDate;
+  const effectiveEnd = timelineEnd !== undefined ? Math.min(endDate, timelineEnd) : endDate;
+
+  if (effectiveEnd <= effectiveStart) {
+    return 0;
+  }
 
   const intervalMs = isEventFullDay ? DAY_MS : DAY_MS / 2;
   const intervalWidth = isEventFullDay ? CELL_WIDTH : CELL_WIDTH / 2;
-  const durationInterval = Math.round((endDate - startDate) / intervalMs);
-  const weekends = isDisplayWeekend ? 0 : countWeekends(startDate, endDate);
+  const durationInterval = Math.round((effectiveEnd - effectiveStart) / intervalMs);
+  const weekends = isDisplayWeekend ? 0 : countWeekends(effectiveStart, effectiveEnd);
   const visualDurationDays = Math.max(0.1, durationInterval - weekends * (isEventFullDay ? 1 : 2));
 
   return visualDurationDays * intervalWidth;
