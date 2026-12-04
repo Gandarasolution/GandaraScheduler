@@ -13,7 +13,7 @@ import { ActiveFilters } from '@/app/calendrier/utils/searchAndFilterUtils';
 import { useCalendarConfig } from '@/app/calendrier';
 import { DAY_INTERVALS, HALF_DAY_INTERVALS } from '../../utils/constants';
 import { axiosAgent } from '@/app/service/axios.service';
-import { calendarConfigService } from '@/app/service';
+import { calendarConfigService, parametreService } from '@/app/service';
 import { useAuth } from '../utils/AuthContext';
 
 export type ViewType =
@@ -29,6 +29,27 @@ type MobileFieldOption = {
   Code: string;
   CaractereSpecial: boolean;
 };
+
+const normalizeMobileFieldOptions = (fields: unknown[]): MobileFieldOption[] =>
+  fields.flatMap((field) => {
+    if (!field || typeof field !== 'object') return [];
+    const option = field as Record<string, unknown>;
+    const Id = option.Id ?? option.id;
+    const Libelle = option.Libelle ?? option.label;
+    const Code = option.Code ?? option.code;
+    const CaractereSpecial = option.CaractereSpecial ?? option.specialCharacter ?? false;
+    if (
+      typeof Id !== 'number' ||
+      typeof Libelle !== 'string' ||
+      !Libelle ||
+      typeof Code !== 'string' ||
+      !Code ||
+      typeof CaractereSpecial !== 'boolean'
+    ) {
+      return [];
+    }
+    return [{ Id, Libelle, Code, CaractereSpecial }];
+  });
 
 const DEFAULT_MOBILE_APPOINTMENT_DISPLAY: MobileAppointmentDisplayConfig = {
   primaryFields: ['LibellePlanningRessource', 'Type'],
@@ -121,14 +142,29 @@ const normalizeMobileConfig = (config: any): MobileAppointmentDisplayConfig => {
       .filter(({ libelle }) => typeof libelle === 'string' && libelle.trim())
       .map(({ code, libelle }) => [code, libelle!.trim()])
   );
+  const configuredFieldLabels =
+    config?.fieldLabels && typeof config.fieldLabels === 'object' && !Array.isArray(config.fieldLabels)
+      ? Object.entries(config.fieldLabels).reduce<Record<string, string>>((labels, [code, label]) => {
+          if (typeof label === 'string' && label.trim()) labels[code] = label.trim();
+          return labels;
+        }, {})
+      : {};
+  const configuredSpecialFields = Array.isArray(config?.specialFields)
+    ? config.specialFields.filter((field: unknown): field is string => typeof field === 'string')
+    : [];
 
   return {
     primaryFields: readColumn('primaryFields'),
     secondaryFields: readColumn('secondaryFields'),
     primaryFieldRows: readRows('primaryFields'),
     secondaryFieldRows: readRows('secondaryFields'),
-    specialFields: [...new Set(allFields.filter(({ special }) => special).map(({ code }) => code))],
-    fieldLabels,
+    specialFields: [
+      ...new Set([
+        ...configuredSpecialFields,
+        ...allFields.filter(({ special }) => special).map(({ code }) => code),
+      ]),
+    ],
+    fieldLabels: { ...configuredFieldLabels, ...fieldLabels },
   };
 };
 
@@ -154,10 +190,15 @@ type CalendarViewContextValue = {
 
   // Affichage Mobile
   mobileAppointmentDisplay: MobileAppointmentDisplayConfig;
+  eventAppointmentDisplay: MobileAppointmentDisplayConfig | null;
   mobileAppointmentFieldOptions: MobileFieldOption[];
   mobileAppointmentSettingsLoading: boolean;
   loadMobileAppointmentSettings: () => Promise<{ success: boolean; message?: string }>;
+  loadPcEventDisplaySettings: () => Promise<{ success: boolean; message?: string }>;
   handleSaveMobileAppointmentDisplay: (
+    config: MobileAppointmentDisplayConfig
+  ) => Promise<{ success: boolean; message?: string }>;
+  handleSaveEventAppointmentDisplay: (
     config: MobileAppointmentDisplayConfig
   ) => Promise<{ success: boolean; message?: string }>;
 
@@ -277,7 +318,7 @@ export const CalendarViewProvider: React.FC<CalendarViewProviderProps> = ({
       setStoredValue(storageKey, newValue);
 
       try {
-        const response = await calendarConfigService.setPlanningParametre(idParametre, dbValue);
+        const response = await parametreService.setPlanningParametre(idParametre, dbValue);
         if (response && response.success === false) {
           console.error(`Erreur lors de l'enregistrement du paramètre ${idParametre} :`, response.message);
           // Rollback si le serveur refuse
@@ -347,7 +388,7 @@ export const CalendarViewProvider: React.FC<CalendarViewProviderProps> = ({
           return setOverlapDisplayMode(valeurParametre as 'button' | 'count');
         default: {
           try {
-            const response = await calendarConfigService.setPlanningParametre(idParametre, valeurParametre);
+            const response = await parametreService.setPlanningParametre(idParametre, valeurParametre);
             return response?.success !== false;
           } catch (error) {
             console.error(`Erreur lors de la modification du paramètre ${idParametre} :`, error);
@@ -397,7 +438,7 @@ export const CalendarViewProvider: React.FC<CalendarViewProviderProps> = ({
       'Planning.AffichageMultiEvenement',
     ];
     try {
-      const response = await calendarConfigService.getPlanningParameters(listeIdParametres);
+      const response = await parametreService.getPlanningParameters(listeIdParametres);
       if (response?.success && Array.isArray(response.data)) {
         for (const param of response.data) {
           if (param?.idParametre && param?.valeurParametre !== undefined && param?.valeurParametre !== null) {
@@ -447,12 +488,91 @@ export const CalendarViewProvider: React.FC<CalendarViewProviderProps> = ({
     }
   }, [updatePersistedState]);
 
+  const loadPcEventDisplayConfig = useCallback(async (): Promise<void> => {
+    try {
+      const response = await parametreService.getPcEventDisplayConfig();
+      if (!response?.success || !Array.isArray(response.data)) {
+        console.error(
+          "Erreur lors du chargement de l'affichage des événements PC :",
+          response?.message || 'Réponse invalide du service des paramètres.'
+        );
+        return;
+      }
+
+      const parameter = response.data.find(
+        (entry: { idParametre?: string }) => entry.idParametre === 'Planning.AffichageEvenement'
+      );
+      const rawConfig = parameter?.valeurParametre;
+      if (rawConfig === undefined || rawConfig === null || rawConfig === '') return;
+
+      const parsedConfig = typeof rawConfig === 'string' ? JSON.parse(rawConfig) : rawConfig;
+      if (!parsedConfig || typeof parsedConfig !== 'object' || Array.isArray(parsedConfig)) {
+        throw new Error("Le paramètre d'affichage des événements PC est invalide.");
+      }
+
+      const normalizedConfig = normalizeMobileConfig(parsedConfig);
+      setEventAppointmentDisplayState(normalizedConfig);
+      setStoredValue('eventAppointmentDisplay', normalizedConfig);
+    } catch (error) {
+      console.error("Erreur lors du chargement de l'affichage des événements PC :", error);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (isMobile) return;
+    void loadPcEventDisplayConfig();
+  }, [isMobile, loadPcEventDisplayConfig]);
+
   // --- Configuration Mobile ---
   const mobileDisplayLoadedRef = useRef(false);
   const [mobileAppointmentDisplay, setMobileAppointmentDisplayState] =
     useState<MobileAppointmentDisplayConfig>(DEFAULT_MOBILE_APPOINTMENT_DISPLAY);
+  const [eventAppointmentDisplay, setEventAppointmentDisplayState] =
+    useState<MobileAppointmentDisplayConfig | null>(() =>
+      getStoredValue<MobileAppointmentDisplayConfig | null>('eventAppointmentDisplay', null)
+    );
   const [mobileAppointmentFieldOptions, setMobileAppointmentFieldOptions] = useState<MobileFieldOption[]>([]);
   const [mobileAppointmentSettingsLoading, setMobileAppointmentSettingsLoading] = useState(false);
+
+  const handleSaveEventAppointmentDisplay = useCallback(
+    async (
+      config: MobileAppointmentDisplayConfig
+    ): Promise<{ success: boolean; message?: string }> => {
+      const previousValue = eventAppointmentDisplay;
+      const savedConfig = {
+        ...config,
+        specialFields: mobileAppointmentFieldOptions
+          .filter((option) => option.CaractereSpecial)
+          .map((option) => option.Code),
+        fieldLabels: Object.fromEntries(
+          mobileAppointmentFieldOptions.map((option) => [option.Code, option.Libelle])
+        ),
+      };
+      setEventAppointmentDisplayState(savedConfig);
+      setStoredValue('eventAppointmentDisplay', savedConfig);
+      try {
+        const response = await parametreService.savePcEventDisplayConfig(JSON.stringify(savedConfig));
+        if (response?.success === false) {
+          setEventAppointmentDisplayState(previousValue);
+          setStoredValue('eventAppointmentDisplay', previousValue);
+          return {
+            success: false,
+            message: response.message || "Impossible d'enregistrer l'affichage des événements sur PC.",
+          };
+        }
+        return { success: true };
+      } catch (error) {
+        console.error("Erreur lors de l'enregistrement de l'affichage des événements PC :", error);
+        setEventAppointmentDisplayState(previousValue);
+        setStoredValue('eventAppointmentDisplay', previousValue);
+        return {
+          success: false,
+          message: "Impossible d'enregistrer l'affichage des événements sur PC.",
+        };
+      }
+    },
+    [eventAppointmentDisplay, mobileAppointmentFieldOptions]
+  );
 
   // --- États UI Volatiles ---
   const [isControlPanelModalOpen, setIsControlPanelModalOpen] = useState(false);
@@ -644,7 +764,7 @@ export const CalendarViewProvider: React.FC<CalendarViewProviderProps> = ({
     if (viewType !== 'calendar' || currentVueId === null || currentVueId <= 0 || isMobile) return;
     if (currentCalendarConfig?.IdPlanningVue === currentVueId) return;
 
-    void calendarConfigHook.loadConfigs(hasPermission(214, 23));
+    void calendarConfigHook.loadConfigs();
   }, [currentCalendarConfig?.IdPlanningVue, currentVueId, hasPermission, isMobile, viewType, calendarConfigHook]);
 
   // --- Chargement & sauvegarde mobile ---
@@ -690,22 +810,7 @@ export const CalendarViewProvider: React.FC<CalendarViewProviderProps> = ({
 
       const fields = Array.isArray(result.data) ? result.data : result.data.fields;
       if (Array.isArray(fields)) {
-        setMobileAppointmentFieldOptions(
-          fields
-            .map((field: any) => ({
-              Libelle: field.Libelle ?? field.label,
-              Id: field.Id ?? field.id,
-              Code: field.Code ?? field.code,
-              CaractereSpecial: field.CaractereSpecial ?? field.specialCharacter ?? false,
-            }))
-            .filter(
-              (field: { Code?: string; Libelle?: string; CaractereSpecial?: boolean; Id?: number }) =>
-                field.Code &&
-                field.Libelle &&
-                typeof field.CaractereSpecial === 'boolean' &&
-                typeof field.Id === 'number'
-            )
-        );
+        setMobileAppointmentFieldOptions(normalizeMobileFieldOptions(fields));
       }
 
       if (!isMobile) {
@@ -721,6 +826,28 @@ export const CalendarViewProvider: React.FC<CalendarViewProviderProps> = ({
 
     return { success: true };
   }, [user?.IdPersonnel, isMobile]);
+
+  const loadPcEventDisplaySettings = useCallback(async (): Promise<{ success: boolean; message?: string }> => {
+    setMobileAppointmentSettingsLoading(true);
+    try {
+      const result = await calendarConfigService.getMobileAppointmentDisplayConfigSettings();
+      if (result?.success === false || !result?.data) {
+        return {
+          success: false,
+          message: result?.message || "Erreur lors du chargement des options d'affichage des événements PC.",
+        };
+      }
+
+      const fields = Array.isArray(result.data) ? result.data : result.data.fields;
+      if (Array.isArray(fields)) {
+        setMobileAppointmentFieldOptions(normalizeMobileFieldOptions(fields));
+      }
+
+      return { success: true };
+    } finally {
+      setMobileAppointmentSettingsLoading(false);
+    }
+  }, []);
 
   const handleSaveMobileAppointmentDisplay = useCallback(
     async (config: MobileAppointmentDisplayConfig): Promise<{ success: boolean; message?: string }> => {
@@ -825,10 +952,13 @@ export const CalendarViewProvider: React.FC<CalendarViewProviderProps> = ({
       setParametre,
 
       mobileAppointmentDisplay,
+      eventAppointmentDisplay,
       mobileAppointmentFieldOptions,
       mobileAppointmentSettingsLoading,
       loadMobileAppointmentSettings,
+      loadPcEventDisplaySettings,
       handleSaveMobileAppointmentDisplay,
+      handleSaveEventAppointmentDisplay,
 
       viewType,
       setViewType,
@@ -889,10 +1019,13 @@ export const CalendarViewProvider: React.FC<CalendarViewProviderProps> = ({
       getParametres,
       setParametre,
       mobileAppointmentDisplay,
+      eventAppointmentDisplay,
       mobileAppointmentFieldOptions,
       mobileAppointmentSettingsLoading,
       loadMobileAppointmentSettings,
+      loadPcEventDisplaySettings,
       handleSaveMobileAppointmentDisplay,
+      handleSaveEventAppointmentDisplay,
       viewType,
       setViewType,
       isViewDropdownOpen,

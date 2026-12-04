@@ -21,9 +21,9 @@ export function useCalendarConfig({ user, idPlanning, setCurrentCalendarConfig }
   const [isConfigModalOpen, setIsConfigModalOpen] = useState(false);
   const [editingConfig, setEditingConfig] = useState<CalendarConfig | null>(null);
 
-  const loadConfigs = async (hasPermission: boolean) => {
+  const loadConfigs = async () => {
     //console.log('Loading configs with permission:', hasPermission);
-      const response = hasPermission ? await calendarConfigService.getCalendarConfigsByUserId(user.IdPersonnel, idPlanning) : null;
+      const response = await calendarConfigService.getCalendarConfigsByUserId(user.IdPersonnel, idPlanning);
       //console.log('Load Configs Response:', response);
       
       if (response?.success && Array.isArray(response.data.Configs)) {
@@ -31,7 +31,7 @@ export function useCalendarConfig({ user, idPlanning, setCurrentCalendarConfig }
         setConfigs(response.data.Configs);
         setCurrentCalendarConfig(response.data.Configs.find((config: { IdPlanningVue: number | null; }) => Number(config.IdPlanningVue) === Number(currentVueId)) || null);
         return response;
-      }
+      }+
 
       setConfigs([]);
   }; 
@@ -89,9 +89,7 @@ export function useCalendarConfig({ user, idPlanning, setCurrentCalendarConfig }
     }
   }, []);
 
-useEffect(() => {
-  //console.log(configs);
-}, [configs]);
+
 
   return {
     isConfigModalOpen,

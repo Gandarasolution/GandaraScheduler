@@ -1,10 +1,11 @@
-import { CONTROL_PANEL_META_BY_KEY, CONTROL_PANEL_CATEGORIES, UserMenu } from '../index';
+import { CONTROL_PANEL_META_BY_KEY, CONTROL_PANEL_CATEGORIES, UserMenu, Loader } from '../index';
 import { Appointment } from '../../types';
 import React, { memo, useEffect, useState, useRef, useMemo } from 'react';
 import DatePicker from '../ui/DatePicker';
 import { useAuth } from '../../hooks/utils/AuthContext';
 import ChantierViewsControl, { ChantierViewsControlProps } from '../Table/ChantierViewsControl';
 import { useCalendarView } from '../../hooks';
+import { useChantierContext } from '../../hooks/data/ChantierContext';
 
 const SelectedCheck = () => (
   <div
@@ -157,8 +158,17 @@ export const CalendarHeader = memo(({
     viewDropdownRef,
     isDisplayWeekend, setIsDisplayWeekend,
     isFullDay, setIsFullDay,
+    isMobile,
     selectedDate, setSelectedDate,
   } = useCalendarView();
+
+  const {
+    tempsJournalier,
+    canEditTempsJournalier,
+    isLoadingTempsJournalier,
+    isSavingTempsJournalier,
+    saveTempsJournalier,
+  } = useChantierContext();
 
   const { hasPermission } = useAuth();
   const [isHelpOpen, setIsHelpOpen] = useState(false);
@@ -166,6 +176,27 @@ export const CalendarHeader = memo(({
 
   const [isSettingsDropdownOpen, setIsSettingsDropdownOpen] = useState(false);
   const settingsDropdownRef = useRef<HTMLDivElement>(null);
+
+  // Gestion locale de l'input Temps journalier
+  const [draftTempsJournalier, setDraftTempsJournalier] = useState<string>(String(tempsJournalier ?? ''));
+
+  useEffect(() => {
+    setDraftTempsJournalier(String(tempsJournalier ?? ''));
+  }, [tempsJournalier]);
+
+  const isTempsModified = String(draftTempsJournalier).trim() !== String(tempsJournalier ?? '').trim();
+
+  const handleConfirmTempsJournalier = async () => {
+    if (!isTempsModified || isSavingTempsJournalier) return;
+    const success = await saveTempsJournalier(draftTempsJournalier);
+    if (!success) {
+      setDraftTempsJournalier(String(tempsJournalier ?? ''));
+    }
+  };
+
+  const handleCancelTempsJournalier = () => {
+    setDraftTempsJournalier(String(tempsJournalier ?? ''));
+  };
 
   const clientLogo = localStorage.getItem('client_logo_url');
   const logoSrc = clientLogo || `/assets/logo-${theme}.svg`;
@@ -216,7 +247,7 @@ export const CalendarHeader = memo(({
       document.removeEventListener('mousedown', handleClickOutside);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [setIsViewDropdownOpen]);
+  }, [setIsViewDropdownOpen, viewDropdownRef]);
 
   const openControlPanel = (category: string) => {
     sessionStorage.setItem('activeSettingsCategory', category);
@@ -234,7 +265,10 @@ export const CalendarHeader = memo(({
   };
 
   const controlPanelDropdownItems = CONTROL_PANEL_CATEGORIES.filter(
-    (cat) => cat.menuLocation === 'settings' && cat.isAllowed(hasPermission)
+    (cat) =>
+      cat.menuLocation === 'settings' &&
+      cat.isAllowed(hasPermission) &&
+      (cat.key !== 'eventDisplay' || !isMobile)
   );
 
   return (
@@ -577,8 +611,84 @@ export const CalendarHeader = memo(({
             )}
           </div>
 
+          {/* VUES CHANTIER + TEMPS JOURNALIER */}
           {viewType === 'chantier-table' && chantierViewsControlProps && (
-            <ChantierViewsControl {...chantierViewsControlProps} compact />
+            <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2 rounded-xl border border-default bg-secondary px-3 py-1.5 text-primary transition">
+                <label
+                  htmlFor="temps-journalier-input"
+                  className="text-sm text-gray-400 whitespace-nowrap select-none"
+                >
+                  Temps journalier :
+                </label>
+
+                <div className="relative flex items-center">
+                  <input
+                    id="temps-journalier-input"
+                    type="text"
+                    inputMode="decimal"
+                    value={draftTempsJournalier}
+                    disabled={!canEditTempsJournalier || isLoadingTempsJournalier || isSavingTempsJournalier}
+                    onChange={(e) => setDraftTempsJournalier(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleConfirmTempsJournalier();
+                      }
+                      if (e.key === 'Escape') {
+                        e.preventDefault();
+                        handleCancelTempsJournalier();
+                      }
+                    }}
+                    placeholder="0"
+                    className={`w-14 text-sm font-bold text-center rounded-lg pl-1.5 pr-4 py-0.5 transition focus:outline-none placeholder:text-gray-400 placeholder:font-normal ${
+                      canEditTempsJournalier
+                        ? 'bg-transparent text-primary hover:bg-page/60 focus:bg-page focus:ring-1 focus:ring-primary-500'
+                        : 'bg-transparent text-primary opacity-75 cursor-not-allowed'
+                    }`}
+                  />
+                  <span className="absolute right-1.5 text-xs font-semibold text-gray-400 pointer-events-none select-none">
+                    h
+                  </span>
+                </div>
+
+                {canEditTempsJournalier && (isTempsModified || isSavingTempsJournalier) && (
+                  <div className="flex items-center gap-1 pl-1 border-l border-default animate-in fade-in duration-150">
+                    {/* Case validation avec Check ou Loader */}
+                    <button
+                      type="button"
+                      onClick={handleConfirmTempsJournalier}
+                      disabled={isSavingTempsJournalier}
+                      title="Valider la modification"
+                      className="w-6 h-6 rounded-lg bg-primary-500 hover:bg-primary-600 text-white flex items-center justify-center transition cursor-pointer disabled:opacity-80 disabled:cursor-wait"
+                    >
+                      {isSavingTempsJournalier ? (
+                        <Loader size="sm" className="text-white!" />
+                      ) : (
+                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                        </svg>
+                      )}
+                    </button>
+
+                    {/* Case annulation avec Croix */}
+                    <button
+                      type="button"
+                      onClick={handleCancelTempsJournalier}
+                      disabled={isSavingTempsJournalier}
+                      title="Annuler la modification"
+                      className="w-6 h-6 rounded-lg bg-red-500 hover:bg-red-600 text-white flex items-center justify-center transition cursor-pointer disabled:opacity-50"
+                    >
+                      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                      </svg>
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <ChantierViewsControl {...chantierViewsControlProps} compact />          
+            </div>
           )}
 
           {/* Toggle Weekend / Full Day */}

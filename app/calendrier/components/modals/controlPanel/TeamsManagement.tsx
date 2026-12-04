@@ -1476,7 +1476,7 @@ const TeamMembersEditor = ({
           <div className="flex items-center justify-between gap-2 h-7 shrink-0">
             <h5 className="text-xs font-semibold text-primary flex items-center gap-1.5">
               <Crown className="w-3.5 h-3.5 text-primary-500 shrink-0" />
-              <span>Responsables d&apos;équipe</span>
+              <span>Droit d&apos;accès à l&apos;équipe</span>
               <span className="text-[10px] font-semibold text-inverse bg-primary-500 px-2 py-0.5 rounded-full">
                 {teamLeadersOnly.length}
               </span>
@@ -1498,14 +1498,14 @@ const TeamMembersEditor = ({
                 <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
                 </svg>
-                Ajouter un responsable
+                  Donner un accès
               </button>
             ) : (
               <div className="p-3 rounded-xl border-2 border-dashed border-primary/40 bg-primary/5 flex flex-col gap-2.5 shadow-sm shrink-0">
                 <div className="flex items-center justify-between pb-1 border-b border-primary/20">
                   <h6 className="text-xs font-semibold text-primary flex items-center gap-1.5">
                     <Crown className="w-3.5 h-3.5 text-primary-500" />
-                    Ajouter des responsables
+                    Donner un accès
                   </h6>
                   <button
                     type="button"
@@ -1533,7 +1533,7 @@ const TeamMembersEditor = ({
                       options={leaderComboboxOptions}
                       value={selectedLeaderIds}
                       onValueChange={(vals: string[]) => setSelectedLeaderIds(vals)}
-                      placeholder="Rechercher un responsable..."
+                      placeholder="Rechercher du personnel..."
                       showInactiveToggle={true}
                       showInactiveLabel="Afficher le personnel inactif"
                       hideInactiveLabel="Masquer le personnel inactif"
@@ -1587,7 +1587,7 @@ const TeamMembersEditor = ({
                     renderPersonRow(leader, {
                       isBusy: Boolean(removingLeaderIds[Number(leader.IdPersonnel)]),
                       canRemove: canDelete,
-                      removeTitle: "Retirer le rôle de responsable",
+                      removeTitle: "Retirer le droit d'accès",
                       onRemoveClick: () => setPendingRemoveLeader(leader),
                     })
                   )
