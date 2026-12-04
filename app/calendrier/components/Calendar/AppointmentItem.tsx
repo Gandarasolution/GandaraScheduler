@@ -1,8 +1,9 @@
 "use client";
 import React, { memo, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useDrag } from 'react-dnd';
-import { isWeekend } from 'date-fns';
-import { Appointment, Item } from '../../types';
+import { format, isWeekend } from 'date-fns';
+import { X } from 'lucide-react';
+import { Appointment, Item, MobileAppointmentDisplayConfig } from '../../types';
 import { CELL_WIDTH, HALF_DAY_INTERVALS, CELL_HEIGHT, DAY_INTERVALS, DAY_MS } from '../../utils/constants';
 import AppointmentMetadata from './AppointmentIcon';
 import {
@@ -14,7 +15,9 @@ import {
   getIntervalCount
 } from '../../hooks';
 import { useAuth } from '../../hooks/utils/AuthContext';
+import { useCalendarView } from '../../hooks';
 import { evenementService } from '@/app/service';
+import { DragOverTarget, MobileAppointmentFieldOption } from './MobileCalendar/AppointmentList';
 
 interface AppointmentItemProps {
   appointment: Appointment;
@@ -29,18 +32,48 @@ interface AppointmentItemProps {
   absoluteWidth?: number;
   absoluteTop?: number;
   event: Item;
+  appointmentDisplayConfig?: MobileAppointmentDisplayConfig | null;
+  mobileAppointmentFieldOptions?: MobileAppointmentFieldOption[];
   chargeeAffaire: string;
+  employeeName?: string;
   source?: 'calendar' | 'demo';
+  preview?: boolean;
   isSelected?: boolean;
   isGhost?: boolean;
   ghostInterval?: { start: number; end: number } | { start: number; end: number }[];
   tagPlacement?: 'hover' | 'fixed';
   mainScrollRef: React.RefObject<HTMLDivElement> | null;
+  draggedFieldCode?: string;
+  dragOverInfo?: DragOverTarget;
+  highlightedFieldCode?: string;
   onClick?: (app: Appointment) => void;
   onDoubleClick?: (app: Appointment) => void;
   onAppointmentResize?: (id: number, newStart: number, newEnd: number, resizeDirection: 'left' | 'right', priority: number) => void;
   handleContextMenu?: (e: React.MouseEvent, origin: 'cell' | 'appointment', appointment?: Appointment | null, cell?: { employeeId: number; date: number }) => void;
   onLockedError?: (message: string) => void;
+  onFieldDragStart?: (
+    e: React.DragEvent<HTMLDivElement>,
+    column: "primaryFields" | "secondaryFields",
+    fieldCode: string
+  ) => void;
+  onPreviewDragOver?: (
+    e: React.DragEvent<HTMLDivElement>,
+    column: "primaryFields" | "secondaryFields",
+    rowIndex: number,
+    fieldCode?: string,
+    blocked?: boolean,
+    insertRow?: boolean,
+    surface?: "fieldNames" | "values"
+  ) => void;
+  onPreviewDragLeave?: () => void;
+  onPreviewDrop?: (
+    e: React.DragEvent<HTMLDivElement>,
+    column: "primaryFields" | "secondaryFields",
+    rowIndex?: number,
+    targetFieldCode?: string,
+    insertRow?: boolean
+  ) => void;
+  onRemoveField?: (column: "primaryFields" | "secondaryFields", fieldCode: string) => void;
 }
 
 const LOCK_ICON_SVG = (
@@ -65,6 +98,9 @@ const TAG_ICON_SVG = (
 const AppointmentItem: React.FC<AppointmentItemProps> = ({
   appointment,
   event,
+  appointmentDisplayConfig,
+  mobileAppointmentFieldOptions: propFieldOptions,
+  employeeName,
   mainScrollRef,
   chargeeAffaire,
   isDisplayWeekend = false,
@@ -72,6 +108,7 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
   timelineEnd = 0,
   isInactive = false,
   source = 'calendar',
+  preview = false,
   isSelected,
   className = '',
   absoluteLeft,
@@ -80,14 +117,28 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
   isGhost = false,
   ghostInterval,
   tagPlacement = 'hover',
+  draggedFieldCode,
+  dragOverInfo = null,
+  highlightedFieldCode,
   onClick,
   onDoubleClick,
   onAppointmentResize,
   handleContextMenu,
-  onLockedError
+  onLockedError,
+  onFieldDragStart,
+  onPreviewDragOver,
+  onPreviewDragLeave,
+  onPreviewDrop,
+  onRemoveField,
 }) => {
-
   const { hasPermission } = useAuth();
+  const { eventAppointmentDisplay, mobileAppointmentFieldOptions: contextFieldOptions } = useCalendarView();
+
+  const mobileAppointmentFieldOptions = propFieldOptions ?? contextFieldOptions;
+  const displayConfig = appointmentDisplayConfig === undefined
+    ? eventAppointmentDisplay
+    : appointmentDisplayConfig;
+
   const canEdit = useMemo(() => {
     if (event.Type === 'Projet') {
       return hasPermission(232, 3) || hasPermission(225, 3);
@@ -152,7 +203,7 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
 
   const appointmentWidthPx = useMemo(() => {
     if (isResizing) {
-      return calculateWidthPx(dragStart, dragEnd, timelineStart, timelineEnd, isEventFullDay, isDisplayWeekend, );
+      return calculateWidthPx(dragStart, dragEnd, timelineStart, timelineEnd, isEventFullDay, isDisplayWeekend);
     }
     return absoluteWidth ?? calculateWidthPx(startDate, endDate, timelineStart, timelineEnd, isEventFullDay, isDisplayWeekend);
   }, [isResizing, dragStart, dragEnd, isEventFullDay, isDisplayWeekend, absoluteWidth, startDate, endDate, timelineStart, timelineEnd]);
@@ -173,7 +224,7 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
       endDate,
       dragOffset: dragOffsetRef.current,
     }),
-    canDrag: () => !isResizing && !isLocked && !isInactive && canDragPerm,
+    canDrag: () => !isResizing && !isLocked && !isInactive && canDragPerm && source !== 'demo',
     collect: (monitor) => ({
       isDragging: monitor.isDragging(),
     }),
@@ -265,7 +316,7 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
   }, [appointment, canEdit, isInactive, isLocked, onDoubleClick, onLockedError, source]);
 
   const onContextMenuHandler = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
-    if (!handleContextMenu) return;
+    if (!handleContextMenu || source === 'demo') return;
 
     const rect = e.currentTarget.getBoundingClientRect();
     const mouseX = e.clientX - rect.left;
@@ -298,7 +349,7 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
       employeeId: Number(appointment.IdEmploye),
       date: targetDate
     });
-  }, [INTERVAL_WIDTH, appointment, endDate, handleContextMenu, isDisplayWeekend, isEventFullDay, startDate]);
+  }, [INTERVAL_WIDTH, appointment, endDate, handleContextMenu, isDisplayWeekend, isEventFullDay, source, startDate]);
 
   useEffect(() => {
     return () => {
@@ -307,6 +358,7 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
   }, []);
 
   const chargeAffairePaddingRight = useMemo(() => {
+    if (preview) return 0;
     const hasAnnotation = !!appointment.AnnotationPlanningEvenement;
     const hasTag = !!appointment.Etiquette && !isGhost;
     if (!hasAnnotation && !hasTag) return 0;
@@ -321,11 +373,68 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
       }
     }
     return iconSpace + 4;
-  }, [appointment.AnnotationPlanningEvenement, appointment.Etiquette, isGhost, tagPlacement]);
+  }, [appointment.AnnotationPlanningEvenement, appointment.Etiquette, isGhost, preview, tagPlacement]);
 
   const { titleText, primaryLabel, secondaryLabel } = useMemo(() => {
     if (!event) {
       return { titleText: '', primaryLabel: '', secondaryLabel: '' };
+    }
+
+    if (displayConfig) {
+      const getFieldValue = (field: string): string => {
+        const option = mobileAppointmentFieldOptions.find((fieldOption) => fieldOption.Code === field);
+        if (option?.CaractereSpecial || displayConfig.specialFields?.includes(field)) {
+          return displayConfig.fieldLabels?.[field] || option?.Libelle || field;
+        }
+
+        const values: Record<string, unknown> = {
+          LibellePlanningRessource: event.LibellePlanningRessource,
+          CodePlanningRessource: event.CodePlanningRessource,
+          Type: event.Type === 'Projet' ? 'Chantier' : event.Type,
+          DebutPlanningEvenement: format(new Date(appointment.DebutPlanningEvenement), 'dd/MM HH:mm'),
+          FinPlanningEvenement: format(new Date(appointment.FinPlanningEvenement), 'dd/MM HH:mm'),
+          AnnotationPlanningEvenement: appointment.AnnotationPlanningEvenement,
+          IdEmploye: employeeName,
+          EtapeValidation: appointment.EtapeValidation,
+          Etiquette: appointment.Etiquette?.LibelleLongPlanningEtiquette,
+        };
+        if (event.Type === 'Projet') {
+          Object.assign(values, {
+            Identifiant: event.Identifiant,
+            PoleActivite: event.PoleActivite,
+            Etat: event.Etat,
+            AdresseChantier: event.AdresseChantier,
+            ChargeAffaire: event.ChargeAffaire || chargeeAffaire,
+            ChefChantier: event.ChefChantier,
+            NumeroChargeAffaire: event.NumeroChargeAffaire,
+            NumeroChefChantier: event.NumeroChefChantier,
+            DateOS: event.DateOS,
+            DateFin: event.DateFin,
+            TM: event.TM,
+            HR: event.HR,
+            SH: event.SH,
+            DPF: event.DPF,
+            RPF: event.RPF,
+            AP: event.AP,
+            SP: event.SP,
+          });
+        }
+        const dynamicValue = [event, appointment]
+          .map((src) => Object.entries(src).find(([key]) => key === field)?.[1])
+          .find((candidate) => candidate !== undefined && candidate !== null && candidate !== '');
+        const value = values[field] ?? dynamicValue;
+        return typeof value === 'string' || typeof value === 'number' ? String(value) : '';
+      };
+
+      const primaryFields = displayConfig.primaryFieldRows?.flat() || displayConfig.primaryFields;
+      const secondaryFields = displayConfig.secondaryFieldRows?.flat() || displayConfig.secondaryFields;
+      const primaryLabel = primaryFields.map(getFieldValue).filter(Boolean).join(' · ');
+      const secondaryLabel = secondaryFields.map(getFieldValue).filter(Boolean).join(' · ');
+      return {
+        titleText: [primaryLabel, secondaryLabel].filter(Boolean).join(' - '),
+        primaryLabel,
+        secondaryLabel,
+      };
     }
 
     if (event.Type === 'Projet') {
@@ -345,7 +454,14 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
       primaryLabel: event.LibellePlanningRessource,
       secondaryLabel: appointment.EtapeValidation,
     };
-  }, [event, appointment.EtapeValidation, chargeeAffaire]);
+  }, [
+    event,
+    appointment,
+    chargeeAffaire,
+    employeeName,
+    displayConfig,
+    mobileAppointmentFieldOptions,
+  ]);
 
   const appointmentColor = event?.CouleurFondPlanningRessource || '#1E40AF';
   const appointmentBorderColor = event?.CouleurBordurePlanningRessource || '#1E40AF';
@@ -364,7 +480,8 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
 
     return {
       width: source === 'demo' ? '100%' : `${appointmentWidthPx}px`,
-      height: `${CELL_HEIGHT}px`,
+      height: preview ? 'auto' : `${CELL_HEIGHT}px`,
+      minHeight: `${CELL_HEIGHT}px`,
       minWidth: source === 'demo' ? '100%' : `${INTERVAL_WIDTH}px`,
       pointerEvents: isDragging ? 'none' : 'auto',
       transform: `translate3d(${computedLeft}px, ${absoluteTop}px, 0)`,
@@ -381,7 +498,7 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
         : (isDragging ? 'grabbing' : (source === 'calendar' && canEdit ? 'grab' : source === 'demo' ? 'default' : 'pointer')),
     };
   }, [
-    source, appointmentWidthPx, INTERVAL_WIDTH, isDragging, computedLeft, absoluteTop,
+    source, appointmentWidthPx, preview, INTERVAL_WIDTH, isDragging, computedLeft, absoluteTop,
     isResizing, isGhost, appointmentColor, appointmentBorderColor, appointmentTextColor,
     appointment.PlanningEvenementPriorite, isInactive, isLocked, canEdit
   ]);
@@ -434,11 +551,15 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
       onClick={handleAppointmentClick}
       onDoubleClick={handleAppointmentDoubleClick}
       onContextMenu={onContextMenuHandler}
-      onMouseDown={canEdit ? handleDragStart : undefined}
+      onMouseDown={canEdit && !preview ? handleDragStart : undefined}
+      onDragStart={preview ? (e) => e.stopPropagation() : undefined}
+      onDragEnter={preview ? (e) => e.stopPropagation() : undefined}
+      onDragOver={preview ? (e) => e.stopPropagation() : undefined}
+      onDrop={preview ? (e) => e.stopPropagation() : undefined}
       className={`
         appointment-item rounded-xl text-sm
         flex flex-shrink-0 items-center gap-2 overflow-visible whitespace-nowrap text-ellipsis
-        z-20 hover:!z-30 h-11 group
+        z-20 hover:!z-30 ${preview ? 'py-1 px-2' : 'h-11'} group
         ${!isGhost ? 'shadow-md hover:shadow-xl' : 'shadow-none'}
         ${isDragging && source === 'calendar' ? 'opacity-60 duration-0' : 'opacity-100 duration-200'}
         ${source === 'calendar' && isSelected ? 'ring-3 ring-color' : ''}
@@ -524,25 +645,201 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
             <div className="w-6 h-6 flex items-center justify-center rounded-full flex-shrink-0" />
           )}
 
-          <div className="flex flex-col min-w-0 flex-1">
-            <div className="flex items-center gap-1.5 overflow-hidden">
-              {isLocked && LOCK_ICON_SVG}
-              <span className="appointment-text flex-grow font-semibold truncate max-w-full text-xs">
-                {primaryLabel}
-              </span>
-            </div>
+          {preview && displayConfig ? (
+            <div className="flex flex-col min-w-0 flex-1 justify-center gap-1">
+              {([0, 1] as const).map((rowIndex) => {
+                const column: "primaryFields" | "secondaryFields" =
+                  rowIndex === 0 ? "primaryFields" : "secondaryFields";
+                const rowCodes =
+                  rowIndex === 0
+                    ? displayConfig.primaryFieldRows?.[0] || displayConfig.primaryFields || []
+                    : displayConfig.secondaryFieldRows?.[0] || displayConfig.secondaryFields || [];
 
-            <div className="flex items-center gap-2 text-xs truncate">
-              <span className="truncate">
-                {secondaryLabel}
-              </span>
+                const checkSpecial = (code: string) =>
+                  displayConfig.specialFields?.includes(code) ||
+                  mobileAppointmentFieldOptions.find((o) => o.Code === code)?.CaractereSpecial === true;
+
+                const isRowBlocked = (incomingCode?: string) => {
+                  const filtered = rowCodes.filter((f) => f !== incomingCode);
+                  const specialCount = filtered.filter(checkSpecial).length;
+                  const regularCount = filtered.length - specialCount;
+                  if (!incomingCode) return regularCount >= 3 && specialCount >= 1;
+                  return checkSpecial(incomingCode) ? specialCount >= 1 : regularCount >= 3;
+                };
+
+                const isBlockedTarget =
+                  dragOverInfo?.column === column &&
+                  dragOverInfo?.rowIndex === rowIndex &&
+                  dragOverInfo?.blocked === true;
+
+                const isRowEndTarget =
+                  dragOverInfo?.column === column &&
+                  dragOverInfo?.rowIndex === rowIndex &&
+                  !dragOverInfo?.fieldCode &&
+                  !dragOverInfo?.blocked;
+
+                return (
+                  <div
+                    key={rowIndex}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      const incoming = draggedFieldCode || e.dataTransfer.getData("text/plain");
+                      const blocked = isRowBlocked(incoming);
+                      e.dataTransfer.dropEffect = blocked ? "none" : "move";
+                      onPreviewDragOver?.(e, column, rowIndex, undefined, blocked, false, "values");
+                    }}
+                    onDragLeave={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      onPreviewDragLeave?.();
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      const incoming = draggedFieldCode || e.dataTransfer.getData("text/plain");
+                      if (!isRowBlocked(incoming)) {
+                        onPreviewDrop?.(e, column, rowIndex, undefined, false);
+                      }
+                    }}
+                    className={`relative flex flex-wrap items-center gap-1 min-h-[24px] rounded px-1 py-0.5 transition-colors ${
+                      rowIndex === 0 ? "font-semibold text-xs" : "text-xs opacity-95"
+                    } ${
+                      isBlockedTarget
+                        ? "bg-red-500/30 ring-1 ring-red-300"
+                        : isRowEndTarget
+                          ? "bg-white/15"
+                          : rowCodes.length === 0
+                            ? "border border-dashed border-white/40"
+                            : ""
+                    }`}
+                  >
+                    {rowIndex === 0 && isLocked && LOCK_ICON_SVG}
+
+                    {rowCodes.length === 0 ? (
+                      <span className="text-[11px] italic opacity-75 pointer-events-none select-none">
+                        {rowIndex === 0 ? "Ligne 1 — Déposez un champ ici" : "Ligne 2 — Déposez un champ ici"}
+                      </span>
+                    ) : (
+                      rowCodes.map((fieldCode, idx) => {
+                        const option = mobileAppointmentFieldOptions.find((o) => o.Code === fieldCode);
+                        const label =
+                          displayConfig.fieldLabels?.[fieldCode] || option?.Libelle || fieldCode;
+                        const nextFieldCode = rowCodes[idx + 1];
+                        const blocked = isRowBlocked(draggedFieldCode);
+                        const isTargetBefore =
+                          dragOverInfo?.column === column &&
+                          dragOverInfo?.rowIndex === rowIndex &&
+                          dragOverInfo?.fieldCode === fieldCode &&
+                          !blocked;
+
+                        return (
+                          <div
+                            key={fieldCode}
+                            draggable
+                            onDragStart={(e) => {
+                              e.stopPropagation();
+                              onFieldDragStart?.(e, column, fieldCode);
+                            }}
+                            onDragOver={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              const rect = e.currentTarget.getBoundingClientRect();
+                              const isBefore = e.clientX - rect.left < rect.width / 2;
+                              const targetCode = isBefore ? fieldCode : nextFieldCode;
+                              const incoming = draggedFieldCode || e.dataTransfer.getData("text/plain");
+                              onPreviewDragOver?.(
+                                e,
+                                column,
+                                rowIndex,
+                                targetCode,
+                                isRowBlocked(incoming),
+                                false,
+                                "values"
+                              );
+                            }}
+                            onDragLeave={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              onPreviewDragLeave?.();
+                            }}
+                            onDrop={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              const rect = e.currentTarget.getBoundingClientRect();
+                              const isBefore = e.clientX - rect.left < rect.width / 2;
+                              const targetCode = isBefore ? fieldCode : nextFieldCode;
+                              const incoming = draggedFieldCode || e.dataTransfer.getData("text/plain");
+                              if (!isRowBlocked(incoming)) {
+                                onPreviewDrop?.(e, column, rowIndex, targetCode, false);
+                              }
+                            }}
+                            className={`relative group/field inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 cursor-grab active:cursor-grabbing bg-black/15 hover:bg-black/25 transition-all ${
+                              highlightedFieldCode === fieldCode
+                                ? "ring-2 ring-white bg-white/25"
+                                : ""
+                            }`}
+                          >
+                            {isTargetBefore && (
+                              <span className="absolute -left-1 inset-y-0 w-1 bg-white rounded-full shadow-md z-30 animate-pulse" />
+                            )}
+
+                            <span className="truncate max-w-[140px]">{label}</span>
+
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onRemoveField?.(column, fieldCode);
+                              }}
+                              className="cursor-pointer ml-0.5 shrink-0 opacity-0 group-hover/field:opacity-100 rounded p-0.5 hover:bg-red-500/80 transition-opacity"
+                              title="Retirer ce champ"
+                              aria-label={`Retirer ${label}`}
+                            >
+                              <X size={11} />
+                            </button>
+                          </div>
+                        );
+                      })
+                    )}
+
+                    {isRowEndTarget && rowCodes.length > 0 && (
+                      <span className="h-4 w-1 bg-white rounded-full shadow-md animate-pulse" />
+                    )}
+
+                    {isBlockedTarget && (
+                      <span
+                        className="pointer-events-none absolute -bottom-6 left-1/2 -translate-x-1/2 whitespace-nowrap text-[11px] font-semibold text-red-600 bg-red-50 px-2 py-0.5 rounded border border-red-200 shadow-sm z-50"
+                        role="status"
+                      >
+                        Ligne pleine : max. 3 champs et 1 séparateur
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
             </div>
-          </div>
+          ) : (
+            <div className="flex flex-col min-w-0 flex-1">
+              <div className="flex items-center gap-1.5 overflow-hidden">
+                {isLocked && LOCK_ICON_SVG}
+                <span className="appointment-text flex-grow font-semibold truncate max-w-full text-xs">
+                  {primaryLabel}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2 text-xs truncate">
+                <span className="truncate">
+                  {secondaryLabel}
+                </span>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
       {/* ICÔNES (Annotation / Étiquette hover) ANCRÉES TOUT À DROITE DE L'ÉVÉNEMENT */}
-      {!isGhost && (appointment.AnnotationPlanningEvenement || (appointment.Etiquette && tagPlacement === 'hover')) && (
+      {!isGhost && !preview && (appointment.AnnotationPlanningEvenement || (appointment.Etiquette && tagPlacement === 'hover')) && (
         <div
           className="absolute right-1.5 bottom-0.5 z-40"
           style={{ opacity: isInactive ? 0.5 : 1 }}
@@ -558,7 +855,7 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
       )}
 
       {/* ÉTIQUETTE FIXE ANCRÉE TOUT À DROITE DE L'ÉVÉNEMENT */}
-      {!isGhost && appointment.Etiquette?.IdPlanningEtiquette && tagPlacement === 'fixed' && (
+      {!isGhost && !preview && appointment.Etiquette?.IdPlanningEtiquette && tagPlacement === 'fixed' && (
         <div
           className="absolute right-2 bg-page -bottom-3 z-40 px-1.5 py-0.5 rounded-sm text-xs font-medium shadow-sm pointer-events-none"
           style={{
@@ -630,7 +927,13 @@ const arePropsEqual = (prev: AppointmentItemProps, next: AppointmentItemProps) =
     prev.isInactive === next.isInactive &&
     prev.tagPlacement === next.tagPlacement &&
     prev.chargeeAffaire === next.chargeeAffaire &&
+    prev.appointmentDisplayConfig === next.appointmentDisplayConfig &&
+    prev.employeeName === next.employeeName &&
     prev.event === next.event &&
+    prev.preview === next.preview &&
+    prev.draggedFieldCode === next.draggedFieldCode &&
+    prev.dragOverInfo === next.dragOverInfo &&
+    prev.highlightedFieldCode === next.highlightedFieldCode &&
     areGhostIntervalsEqual(prev.ghostInterval, next.ghostInterval)
   );
 };

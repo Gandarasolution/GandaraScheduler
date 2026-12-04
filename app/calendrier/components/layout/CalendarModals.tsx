@@ -128,10 +128,14 @@ export const CalendarModals = memo(({
     overlapDisplayMode,
     setOverlapDisplayMode,
     mobileAppointmentDisplay,
+    isMobile,
     handleSaveMobileAppointmentDisplay,
+    eventAppointmentDisplay,
+    handleSaveEventAppointmentDisplay,
     mobileAppointmentFieldOptions,
     mobileAppointmentSettingsLoading,
     loadMobileAppointmentSettings,
+    loadPcEventDisplaySettings,
     isControlPanelModalOpen,
     setIsControlPanelModalOpen,
     isFilterModalOpen,
@@ -416,6 +420,42 @@ export const CalendarModals = memo(({
         hasUnsavedChanges: true
       }
     ] : []),
+    ...(!isMobile && CONTROL_PANEL_META_BY_KEY.eventDisplay.isAllowed(hasPermission) ? [
+      {
+        category: CONTROL_PANEL_META_BY_KEY.eventDisplay.categoryTitle,
+        key: CONTROL_PANEL_META_BY_KEY.eventDisplay.key,
+        items: [
+          {
+            id: "eventAppointmentDisplay",
+            label: null,
+            type: "event-appointment-fields",
+            displayLabel: "PC",
+            value: eventAppointmentDisplay ?? {
+              primaryFields: ["LibellePlanningRessource", "Type"],
+              secondaryFields: [
+                "DebutPlanningEvenement",
+                "FinPlanningEvenement",
+                "AnnotationPlanningEvenement",
+                "IdEmploye",
+                "EtapeValidation",
+                "Etiquette",
+              ],
+            },
+            onChange: handleSaveEventAppointmentDisplay,
+            options: mobileAppointmentFieldOptions,
+            isLoading: mobileAppointmentSettingsLoading,
+            fetchFieldOptions: async () => {
+              try {
+                return await loadPcEventDisplaySettings();
+              } catch (error: any) {
+                return { success: false, message: error?.message || "Erreur lors du chargement des options" };
+              }
+            }
+          }
+        ],
+        hasUnsavedChanges: true
+      }
+    ] : []),
     ...(CONTROL_PANEL_META_BY_KEY.calendarConfigurations.isAllowed(hasPermission) ? [
       {
         category: CONTROL_PANEL_META_BY_KEY.calendarConfigurations.categoryTitle,
@@ -497,10 +537,14 @@ export const CalendarModals = memo(({
     setOverlapDisplayMode,
     displaySettings,
     mobileAppointmentDisplay,
+    isMobile,
     handleSaveMobileAppointmentDisplay,
+    eventAppointmentDisplay,
+    handleSaveEventAppointmentDisplay,
     mobileAppointmentFieldOptions,
     mobileAppointmentSettingsLoading,
     loadMobileAppointmentSettings,
+    loadPcEventDisplaySettings,
     DayTypes,
     user,
     availableConfigs,

@@ -10,6 +10,7 @@ import { DisplaySettingsCategoryContent } from "./DisplaySettings";
 import { MobileAppointmentFieldsCategoryContent } from "./MobileAppointmentFields";
 import { CalendarConfigurationsEditor } from "./CalendarConfigurations";
 import { TeamsManagementCategoryContent } from "./TeamsManagement";
+import { PcEventDisplayCategoryContent } from "./pcAppointmentFileds";
 
 type ControlPanelModalProps = {
   onClose: () => void;
@@ -200,7 +201,7 @@ const ControlPanelModalContent: React.FC<{
   const categoryKey = currentCategoryObj?.key ?? currentCategoryObj?.id;
 
   const showFooterSave =
-    (categoryKey === "mobileAppointmentFields" || categoryKey === "calendarConfigurations") &&
+    (categoryKey === "mobileAppointmentFields" || categoryKey === "eventDisplay" || categoryKey === "calendarConfigurations") &&
     (isAnyDirty || isSavingPending);
 
   const renderCategoryContent = () => {
@@ -219,6 +220,14 @@ const ControlPanelModalContent: React.FC<{
       case "mobileAppointmentFields":
         return (
           <MobileAppointmentFieldsCategoryContent
+            categoryObj={currentCategoryObj}
+            registerSaveAction={registerSaveAction}
+          />
+        );
+
+      case "eventDisplay":
+        return (
+          <PcEventDisplayCategoryContent
             categoryObj={currentCategoryObj}
             registerSaveAction={registerSaveAction}
           />
@@ -438,6 +447,8 @@ const ControlPanelModal: React.FC<ControlPanelModalProps> = ({ onClose, isContro
       case "teamsManagement":
         return "w-[min(98vw,1500px)] max-h-[600px]!";
       case "mobileAppointmentFields":
+        return "w-[min(95vw,1400px)]";
+      case "eventDisplay":
         return "w-[min(95vw,1400px)]";
       case "calendarConfigurations":
         return isCalendarFormOpen

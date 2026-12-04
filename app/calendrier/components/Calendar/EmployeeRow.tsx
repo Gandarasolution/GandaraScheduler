@@ -365,6 +365,7 @@ const EmployeeRow: React.FC<EmployeeRowProps> = ({
                   isDisplayWeekend={isDisplayWeekend}
                   tagPlacement={tagPlacement}
                   event={ressource}
+                  employeeName={`${employee.Prenom} ${employee.Nom}`.trim()}
                   timelineStart={timelineStart}
                   timelineEnd={timelineEnd}
                   chargeeAffaire={ressource.Type === 'Projet' ? ressource.ChargeAffaire : ''}

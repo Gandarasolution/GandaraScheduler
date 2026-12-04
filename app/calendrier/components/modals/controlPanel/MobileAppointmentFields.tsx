@@ -136,7 +136,9 @@ const MobileDisplayEditor = ({
 
   const isDirty =
     JSON.stringify(localValue.primaryFields) !== JSON.stringify(setting.value.primaryFields) ||
-    JSON.stringify(localValue.secondaryFields) !== JSON.stringify(setting.value.secondaryFields);
+    JSON.stringify(localValue.secondaryFields) !== JSON.stringify(setting.value.secondaryFields) ||
+    JSON.stringify(localValue.primaryFieldRows) !== JSON.stringify(initialFieldRows.primaryFields) ||
+    JSON.stringify(localValue.secondaryFieldRows) !== JSON.stringify(initialFieldRows.secondaryFields);
 
   const handleSave = useCallback(async () => {
     if (typeof setting.onChange === "function") {
@@ -377,7 +379,7 @@ const MobileDisplayEditor = ({
           </div>
 
           <div className="mt-2 text-[11px] text-secondary">
-            Organisez les informations de la carte mobile. Glissez un champ directement sur la carte pour l&apos;insérer
+            Organisez les informations de la carte {setting.displayLabel || "mobile"}. Glissez un champ directement sur la carte pour l&apos;insérer
             à l&apos;endroit désigné par la barre verticale.
           </div>
         </div>
@@ -484,7 +486,7 @@ export const MobileAppointmentFieldsCategoryContent: React.FC<{
   categoryObj: any;
   registerSaveAction: (id: string, action: SaveAction | null) => void;
 }> = ({ categoryObj, registerSaveAction }) => {
-  const mobileSetting = categoryObj.items?.find(
+  const mobileSetting = categoryObj?.items?.find(
     (item: any) => item.type === "mobile-appointment-fields"
   );
 
@@ -492,7 +494,11 @@ export const MobileAppointmentFieldsCategoryContent: React.FC<{
 
   return (
     <div className="flex-1 h-full min-h-0">
-      <MobileDisplayEditor setting={mobileSetting} registerSaveAction={registerSaveAction} />
+      <MobileDisplayEditor
+        setting={mobileSetting}
+        registerSaveAction={registerSaveAction}
+      />
     </div>
   );
 };
+

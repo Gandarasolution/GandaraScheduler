@@ -50,7 +50,14 @@ export const CONTROL_PANEL_CATEGORIES: ControlPanelCategoryMeta[] = [
       </svg>
     ),
   },
-
+  {
+    key: 'eventDisplay',
+    label: 'Affichage événement',
+    categoryTitle: 'Affichage des événements sur PC',
+    menuLocation: 'settings',
+    isAllowed: (hasPermission) => hasPermission(230, 3),
+    icon: <Monitor />,
+  },
   {
     key: 'displaySettings',
     label: "Options d'affichage",
