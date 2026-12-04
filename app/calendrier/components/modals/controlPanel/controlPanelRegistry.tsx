@@ -1,10 +1,11 @@
 import React from 'react';
-import { LayoutTemplate } from 'lucide-react';
+import { LayoutTemplate, Monitor } from 'lucide-react';
 import { GroupIcon } from '../../index';
 
 export type ControlPanelCategoryKey =
   | 'daysManagement'
   | 'mobileAppointmentFields'
+  | 'eventDisplay'
   | 'displaySettings'
   | 'calendarConfigurations'
   | 'teamsManagement';
@@ -48,6 +49,14 @@ export const CONTROL_PANEL_CATEGORIES: ControlPanelCategoryMeta[] = [
         <path d="M3 2a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zm6 11a1 1 0 1 0-2 0 1 1 0 0 0 2 0" />
       </svg>
     ),
+  },
+  {
+    key: 'eventDisplay',
+    label: 'Affichage événement',
+    categoryTitle: 'Affichage des événements sur PC',
+    menuLocation: 'settings',
+    isAllowed: (hasPermission) => hasPermission(230, 3),
+    icon: <Monitor />,
   },
   {
     key: 'displaySettings',
