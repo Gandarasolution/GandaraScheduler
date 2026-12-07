@@ -63,8 +63,7 @@ export const calculateWidthPx = (
   isDisplayWeekend: boolean = false,
 ): number => {
   // On détermine le mode sur les dates d'origine avant de les tronquer aux bords de la timeline
-  const isEventFullDay = !isEventHalfDay(startDate, endDate);
-
+  const isEventFullDay = _isFullDay ?? !isEventHalfDay(startDate, endDate);
   const effectiveStart = timelineStart !== undefined ? Math.max(startDate, timelineStart) : startDate;
   const effectiveEnd = timelineEnd !== undefined ? Math.min(endDate, timelineEnd) : endDate;
 
@@ -87,6 +86,8 @@ export const calculateLeftPx = (
   isFullDay: boolean,
   isDisplayWeekend: boolean
 ): number => {
+
+
   const intervalMs = isFullDay ? DAY_MS : DAY_MS / 2;
   const intervalWidth = isFullDay ? CELL_WIDTH : CELL_WIDTH / 2;
   const intervalFromOrigin = Math.round((startDate - timelineStart) / intervalMs);

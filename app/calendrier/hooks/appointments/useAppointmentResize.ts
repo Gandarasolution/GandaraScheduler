@@ -5,7 +5,7 @@ import { HalfDayInterval } from '../../types';
 import evenementService from '@/app/service/evenement.service';
 
 export const isHalfDayTimestamp = (timestamp: number): boolean => {
-  return new Date(timestamp).getHours() === 12;
+  return (new Date(timestamp).getHours() === 12 && new Date(timestamp).getMinutes() === 0) || (new Date(timestamp).getHours() === 11 && new Date(timestamp).getMinutes() === 59);
 };
 
 export const isEventHalfDay = (start: number, end: number): boolean => {

@@ -97,6 +97,7 @@ const TAG_ICON_SVG = (
 
 const AppointmentItem: React.FC<AppointmentItemProps> = ({
   appointment,
+  isFullDay,
   event,
   appointmentDisplayConfig,
   mobileAppointmentFieldOptions: propFieldOptions,
@@ -186,7 +187,7 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
 
   // Granularité définie uniquement par les dates de l'événement (demi-journée si borne à 12h, sinon journée complète)
   const isEventFullDay = useMemo(() => {
-    return !isEventHalfDay(startDate, endDate);
+    return isFullDay ?? !isEventHalfDay(startDate, endDate);
   }, [startDate, endDate]);
 
   const ghostSegments = useGhostSegments({
@@ -910,6 +911,7 @@ const areGhostIntervalsEqual = (
 const arePropsEqual = (prev: AppointmentItemProps, next: AppointmentItemProps) => {
   return (
     prev.appointment.IdPlanningEvenement === next.appointment.IdPlanningEvenement &&
+    prev.isFullDay === next.isFullDay &&
     prev.appointment.isLocked === next.appointment.isLocked &&
     prev.appointment.EtapeValidation === next.appointment.EtapeValidation &&
     prev.appointment.DebutPlanningEvenement === next.appointment.DebutPlanningEvenement &&

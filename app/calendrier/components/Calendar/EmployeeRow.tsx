@@ -3,7 +3,7 @@ import { Appointment, Item, User } from '../../types';
 import { CELL_WIDTH, DAY_INTERVALS, HALF_DAY_INTERVALS, HOUR_MS, CELL_HEIGHT } from '../../utils/constants';
 import { getRowId } from '../../utils/domIds';
 import { AppointmentItem } from './index';
-import { calculateWidthPx, calculateLeftPx } from '../../hooks';
+import { calculateWidthPx, calculateLeftPx, isEventHalfDay } from '../../hooks';
 import { isSameDay } from 'date-fns';
 
 interface EmployeeRowProps {
@@ -162,8 +162,10 @@ const EmployeeRow: React.FC<EmployeeRowProps> = ({
         const end = app.FinPlanningEvenement;
         const previousApp = index > 0 ? group.apps[index - 1] : undefined;
 
-        const left = calculateLeftPx(start, timelineStart, isFullDay, isDisplayWeekend);
-        const width = calculateWidthPx(start, end, timelineStart, timelineEnd, isFullDay, isDisplayWeekend);
+        const isEventFullDay = !isEventHalfDay(start, end);
+        
+        const left = calculateLeftPx(start, timelineStart, isEventFullDay, isDisplayWeekend);
+        const width = calculateWidthPx(start, end, timelineStart, timelineEnd, isEventFullDay, isDisplayWeekend);
 
         const priority = Number(app.PlanningEvenementPriorite ?? 0);
         const beforeHasTag = previousApp && priority > 0 && tagPlacement === 'fixed' && !!previousApp.Etiquette?.IdPlanningEtiquette;
@@ -196,7 +198,8 @@ const EmployeeRow: React.FC<EmployeeRowProps> = ({
           topPx,
           isGhost,
           ghostIntervals,
-          isWeekendHidden
+          isWeekendHidden,
+          isEventFullDay,
         };
       });
 
@@ -209,7 +212,7 @@ const EmployeeRow: React.FC<EmployeeRowProps> = ({
         hiddenCount
       };
     });
-  }, [overlappingGroups, timelineStart, isFullDay, isDisplayWeekend, tagPlacement, expandedGroups]);
+  }, [overlappingGroups, timelineStart, isDisplayWeekend, tagPlacement, expandedGroups]);
 
   useEffect(() => {
     if (!expandTrigger) return;
@@ -360,7 +363,7 @@ const EmployeeRow: React.FC<EmployeeRowProps> = ({
                   key={app.IdPlanningEvenement}
                   appointment={app}
                   isInactive={isInactive}
-                  isFullDay={isFullDay}
+                  isFullDay={app.isEventFullDay}
                   isMobile={false}
                   isDisplayWeekend={isDisplayWeekend}
                   tagPlacement={tagPlacement}
