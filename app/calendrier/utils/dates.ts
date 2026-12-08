@@ -2,30 +2,71 @@
 // Centralisées pour la réutilisation dans tout le projet
 
 import { addHours, format, isSameDay } from "date-fns";
-import Holidays from "date-holidays";
 import { HalfDayInterval } from "../types";
-import { DAY_MS, HOUR_MS } from "./constants";
 
+// Cache des jours fériés par année (Set d'entiers mois * 100 + jour)
+const holidayCache = new Map<string, Set<number>>();
 
-const hd = new Holidays("FR");
-const holidays = hd.getHolidays(new Date().getFullYear());
-// Pré-calcul d'un Set pour accélérer la détection des jours fériés
-const holidaySet = new Set(holidays.map(h => format(new Date(h.date), "yyyy-MM-dd")));
+const getHolidaySetForYear = (annee: number, alsaceMoselle: boolean = false): Set<number> => {
+  const cacheKey = `${annee}-${alsaceMoselle}`;
+  const cached = holidayCache.get(cacheKey);
+  if (cached) return cached;
+
+  // Calcul du dimanche de Pâques (Meeus/Jones/Butcher)
+  const a = annee % 19;
+  const b = Math.floor(annee / 100);
+  const c = annee % 100;
+  const d = Math.floor(b / 4);
+  const e = b % 4;
+  const f = Math.floor((b + 8) / 25);
+  const g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4);
+  const k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7;
+  const m = Math.floor((a + 11 * h + 22 * l) / 451);
+
+  const moisPaques = Math.floor((h + l - 7 * m + 114) / 31) - 1;
+  const jourPaques = ((h + l - 7 * m + 114) % 31) + 1;
+
+  const toKey = (dt: Date) => dt.getMonth() * 100 + dt.getDate();
+
+  const set = new Set<number>([
+    1,    // 1er janvier
+    401,  // 1er mai
+    408,  // 8 mai
+    614,  // 14 juillet
+    715,  // 15 août
+    1001, // 1er novembre
+    1011, // 11 novembre
+    1125, // 25 décembre
+    toKey(new Date(annee, moisPaques, jourPaques + 1)),  // Lundi de Pâques
+    toKey(new Date(annee, moisPaques, jourPaques + 39)), // Ascension
+    toKey(new Date(annee, moisPaques, jourPaques + 50)), // Lundi de Pentecôte
+  ]);
+
+  if (alsaceMoselle) {
+    set.add(1126); // Saint-Étienne (26 déc)
+    set.add(toKey(new Date(annee, moisPaques, jourPaques - 2))); // Vendredi saint
+  }
+
+  holidayCache.set(cacheKey, set);
+  return set;
+};
 
 /**
- * Vérifie si une date est un jour férié (France)
- * @param date Date à tester
+ * Vérifie si une date est un jour férié (France), toutes années confondues.
+ * @param date Timestamp (ms) ou objet Date à tester
+ * @param alsaceMoselle Inclure Vendredi Saint et Saint-Étienne
  * @returns true si férié, false sinon
  */
-export const isHoliday = (date: number): boolean => {  
-  if (!Number.isFinite(date)) return false;
-  try {
-    const dateStr = format(date, "yyyy-MM-dd"); // Format ISO standard
-    return holidaySet.has(dateStr);
-  } catch (error) {
-    console.warn("Erreur lors de la vérification du jour férié:", error);
-    return false;
-  }
+export const isHoliday = (date: number | Date, alsaceMoselle: boolean = false): boolean => {
+  const timestamp = date instanceof Date ? date.getTime() : date;
+  if (!Number.isFinite(timestamp)) return false;
+
+  const d = new Date(timestamp);
+  const holidaySet = getHolidaySetForYear(d.getFullYear(), alsaceMoselle);
+  return holidaySet.has(d.getMonth() * 100 + d.getDate());
 };
 
 /**
