@@ -8,7 +8,20 @@ import React, {
   useMemo,
   ReactNode,
 } from 'react';
-import { CalendarConfig, MobileAppointmentDisplayConfig, User } from '../../types';
+import {
+  APPOINTMENT_DISPLAY_TYPES,
+  AppointmentDisplayConfig,
+  AppointmentDisplayConfigByType,
+  AppointmentFieldOption,
+  AppointmentFieldPlacement,
+  AppointmentDisplayType,
+  CalendarConfig,
+  PcAppointmentDisplaySettings,
+  PlanningAffichageApiResponse,
+  TypeSupport,
+  User,
+} from '../../types';
+import { getAppointmentImageFieldCode } from '../../utils/appointmentDisplay';
 import { ActiveFilters } from '@/app/calendrier/utils/searchAndFilterUtils';
 import { useCalendarConfig } from '@/app/calendrier';
 import { DAY_INTERVALS, HALF_DAY_INTERVALS } from '../../utils/constants';
@@ -23,23 +36,17 @@ export type ViewType =
   | 'employee-table'
   | 'manual-event-table';
 
-type MobileFieldOption = {
-  Id: number;
-  Libelle: string;
-  Code: string;
-  CaractereSpecial: boolean;
-};
-
-const normalizeMobileFieldOptions = (fields: unknown[]): MobileFieldOption[] =>
-  fields.flatMap((field) => {
+const normalizeAppointmentFieldOptions = (fields: unknown[]): AppointmentFieldOption[] =>
+  fields.flatMap((field, index) => {
     if (!field || typeof field !== 'object') return [];
     const option = field as Record<string, unknown>;
-    const Id = option.Id ?? option.id;
-    const Libelle = option.Libelle ?? option.label;
+    const rawId = option.Id ?? option.id;
+    const Id = typeof rawId === 'number' ? rawId : index + 1;
+    const Libelle = option.Libelle ?? option.libelle ?? option.label;
     const Code = option.Code ?? option.code;
-    const CaractereSpecial = option.CaractereSpecial ?? option.specialCharacter ?? false;
+    const CaractereSpecial =
+      option.CaractereSpecial ?? option.estCaractereSpecial ?? option.specialCharacter ?? false;
     if (
-      typeof Id !== 'number' ||
       typeof Libelle !== 'string' ||
       !Libelle ||
       typeof Code !== 'string' ||
@@ -51,7 +58,7 @@ const normalizeMobileFieldOptions = (fields: unknown[]): MobileFieldOption[] =>
     return [{ Id, Libelle, Code, CaractereSpecial }];
   });
 
-const DEFAULT_MOBILE_APPOINTMENT_DISPLAY: MobileAppointmentDisplayConfig = {
+const DEFAULT_APPOINTMENT_DISPLAY: AppointmentDisplayConfig = {
   primaryFields: ['LibellePlanningRessource', 'Type'],
   secondaryFields: [
     'DebutPlanningEvenement',
@@ -61,6 +68,75 @@ const DEFAULT_MOBILE_APPOINTMENT_DISPLAY: MobileAppointmentDisplayConfig = {
     'EtapeValidation',
     'Etiquette',
   ],
+};
+
+const createDefaultAppointmentDisplays = (): AppointmentDisplayConfigByType => ({
+  Projet: DEFAULT_APPOINTMENT_DISPLAY,
+  SocialRubriquePaie: DEFAULT_APPOINTMENT_DISPLAY,
+  PlanningRubriquePersonnalise: DEFAULT_APPOINTMENT_DISPLAY,
+});
+
+const getRuntimeAppointmentDisplayConfig = (
+  config: AppointmentDisplayConfig
+): AppointmentDisplayConfig =>
+  config.primaryFields.length > 0 || config.secondaryFields.length > 0
+    ? config
+    : DEFAULT_APPOINTMENT_DISPLAY;
+
+const getRuntimeAppointmentDisplays = (
+  configs: Partial<AppointmentDisplayConfigByType>
+): Partial<AppointmentDisplayConfigByType> => {
+  const displays: Partial<AppointmentDisplayConfigByType> = {};
+  APPOINTMENT_DISPLAY_TYPES.forEach(({ value: type }) => {
+    const config = configs[type];
+    if (config) displays[type] = getRuntimeAppointmentDisplayConfig(config);
+  });
+  return displays;
+};
+
+const toAppointmentFieldPlacements = (
+  rows: string[][],
+  positionMax: number
+): AppointmentFieldPlacement[] =>
+  rows.flatMap((row, rowIndex) =>
+    row.slice(0, positionMax).map((CodeChamp, position) => ({
+      CodeChamp,
+      Ligne: rowIndex + 1,
+      Position: position + 1,
+    }))
+  );
+
+const toPcAppointmentFieldPlacements = (
+  rows: string[][],
+  imageFieldCode: string | undefined,
+  secondaryImageSplitIndex?: number
+): AppointmentFieldPlacement[] => {
+  const primaryFields = rows[0] ?? [];
+  const secondaryFields = rows[1] ?? [];
+  const imageIndex = imageFieldCode ? primaryFields.indexOf(imageFieldCode) : -1;
+  const splitIndex =
+    imageIndex < 0
+      ? 0
+      : Math.max(
+          0,
+          Math.min(
+            secondaryImageSplitIndex ?? Math.min(imageIndex, secondaryFields.length),
+            imageIndex,
+            secondaryFields.length
+          )
+        );
+
+  return [
+    ...toAppointmentFieldPlacements([primaryFields], 3),
+    ...secondaryFields.map((CodeChamp, index) => ({
+      CodeChamp,
+      Ligne: 2,
+      Position:
+        imageIndex < 0 || index < splitIndex
+          ? index + 1
+          : imageIndex + 2 + index - splitIndex,
+    })),
+  ];
 };
 
 // --- Helpers localStorage sécurisés ---
@@ -87,8 +163,8 @@ const setStoredValue = <T,>(key: string, value: T): void => {
   }
 };
 
-// --- Normalisation de la config mobile ---
-const normalizeMobileConfig = (config: any): MobileAppointmentDisplayConfig => {
+// --- Normalisation de la configuration d'affichage ---
+const normalizeAppointmentDisplayConfig = (config: any): AppointmentDisplayConfig => {
   const readField = (field: any) => {
     if (typeof field === 'string') return { code: field, special: false, libelle: undefined };
     if (!field || typeof field !== 'object') return null;
@@ -108,11 +184,22 @@ const normalizeMobileConfig = (config: any): MobileAppointmentDisplayConfig => {
       .filter((field): field is { code: string; special: boolean; libelle?: string } => field !== null);
   };
 
-  const readColumn = (column: 'primaryFields' | 'secondaryFields') =>
-    readFieldList(config?.[column]).map(({ code }) => code);
+  const readColumn = (column: 'primaryFields' | 'secondaryFields') => {
+    const rawColumn = config?.[column];
+    const value =
+      rawColumn && typeof rawColumn === 'object' && !Array.isArray(rawColumn)
+        ? rawColumn.lignes
+        : rawColumn;
+    return readFieldList(value).map(({ code }) => code);
+  };
 
   const readRows = (column: 'primaryFields' | 'secondaryFields') => {
-    const value = Array.isArray(config?.[column]) ? config[column] : [];
+    const rawColumn = config?.[column];
+    const rawRows =
+      rawColumn && typeof rawColumn === 'object' && !Array.isArray(rawColumn)
+        ? rawColumn.lignes
+        : rawColumn;
+    const value = Array.isArray(rawRows) ? rawRows : [];
     if (!value.length) return [];
     if (Array.isArray(value[0])) {
       return value.map((row: any[]) => readFieldList(row).map(({ code }) => code));
@@ -136,7 +223,18 @@ const normalizeMobileConfig = (config: any): MobileAppointmentDisplayConfig => {
       .map(([, row]) => row.sort((a, b) => a.position - b.position).map(({ field }) => field));
   };
 
-  const allFields = [...readFieldList(config?.primaryFields), ...readFieldList(config?.secondaryFields)];
+  const allFields = [
+    ...readFieldList(
+      config?.primaryFields && typeof config.primaryFields === 'object'
+        ? config.primaryFields.lignes
+        : config?.primaryFields
+    ),
+    ...readFieldList(
+      config?.secondaryFields && typeof config.secondaryFields === 'object'
+        ? config.secondaryFields.lignes
+        : config?.secondaryFields
+    ),
+  ];
   const fieldLabels = Object.fromEntries(
     allFields
       .filter(({ libelle }) => typeof libelle === 'string' && libelle.trim())
@@ -158,6 +256,10 @@ const normalizeMobileConfig = (config: any): MobileAppointmentDisplayConfig => {
     secondaryFields: readColumn('secondaryFields'),
     primaryFieldRows: readRows('primaryFields'),
     secondaryFieldRows: readRows('secondaryFields'),
+    secondaryImageSplitIndex:
+      Number.isInteger(config?.secondaryImageSplitIndex) && config.secondaryImageSplitIndex >= 0
+        ? config.secondaryImageSplitIndex
+        : undefined,
     specialFields: [
       ...new Set([
         ...configuredSpecialFields,
@@ -166,6 +268,269 @@ const normalizeMobileConfig = (config: any): MobileAppointmentDisplayConfig => {
     ],
     fieldLabels: { ...configuredFieldLabels, ...fieldLabels },
   };
+};
+
+const normalizePcAppointmentDisplaySettings = (
+  value: unknown
+): PcAppointmentDisplaySettings | null => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const settings = value as Record<string, unknown>;
+  if (!Array.isArray(settings.fields) || !Array.isArray(settings.config)) return null;
+
+  const fields = normalizeAppointmentFieldOptions(settings.fields);
+  if (fields.length !== settings.fields.length) return null;
+
+  const config = settings.config.flatMap((placement): AppointmentFieldPlacement[] => {
+    if (!placement || typeof placement !== 'object' || Array.isArray(placement)) return [];
+    const item = placement as Record<string, unknown>;
+    if (
+      typeof item.CodeChamp !== 'string' ||
+      !item.CodeChamp ||
+      typeof item.Ligne !== 'number' ||
+      !Number.isInteger(item.Ligne) ||
+      item.Ligne < 1 ||
+      item.Ligne > 2 ||
+      typeof item.Position !== 'number' ||
+      !Number.isInteger(item.Position) ||
+      item.Position < 1
+    ) {
+      return [];
+    }
+
+    return [{ CodeChamp: item.CodeChamp, Ligne: item.Ligne, Position: item.Position }];
+  });
+  if (config.length !== settings.config.length) return null;
+
+  return { fields, config };
+};
+
+const normalizePcAppointmentDisplayConfig = (
+  placements: AppointmentFieldPlacement[],
+  imageFieldCode?: string
+): AppointmentDisplayConfig => {
+  const config = normalizeAppointmentDisplayConfig({
+    primaryFields: placements.filter((placement) => placement.Ligne === 1),
+    secondaryFields: placements.filter((placement) => placement.Ligne === 2),
+  });
+  const imagePlacement = placements.find(
+    (placement) => placement.CodeChamp === imageFieldCode && placement.Ligne === 1
+  );
+  const secondaryFields = placements
+    .filter((placement) => placement.Ligne === 2)
+    .sort((a, b) => a.Position - b.Position);
+
+  return {
+    ...config,
+    secondaryImageSplitIndex: imagePlacement
+      ? secondaryFields.filter((placement) => placement.Position < imagePlacement.Position).length
+      : undefined,
+  };
+};
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+
+const normalizePlanningEventConfig = (
+  value: unknown,
+  typeSupport: TypeSupport,
+  imageFieldCode?: string
+): AppointmentDisplayConfig | null => {
+  if (!isRecord(value)) return null;
+
+  if (typeSupport === 'MOBILE') {
+    const primaryFields = value.primaryFields;
+    const secondaryFields = value.secondaryFields;
+    if (
+      !isRecord(primaryFields) ||
+      !Array.isArray(primaryFields.lignes) ||
+      !isRecord(secondaryFields) ||
+      !Array.isArray(secondaryFields.lignes)
+    ) {
+      return null;
+    }
+
+    return normalizeAppointmentDisplayConfig(value);
+  }
+
+  const pcFields = value.pcFields;
+  if (!isRecord(pcFields) || !Array.isArray(pcFields.lignes)) return null;
+  const getFieldPosition = (field: unknown, fallback: number) => {
+    if (!isRecord(field)) return fallback;
+    const position = Number(field.Position ?? field.position);
+    return Number.isInteger(position) && position > 0 ? position : fallback;
+  };
+  const getFieldCode = (field: unknown) => {
+    if (typeof field === 'string') return field;
+    if (!isRecord(field)) return undefined;
+    const code = field.CodeChamp ?? field.code ?? field.Code;
+    return typeof code === 'string' ? code : undefined;
+  };
+  const sortedRows = pcFields.lignes
+    .slice(0, 2)
+    .map((row) =>
+      Array.isArray(row)
+        ? row
+            .map((field, index) => ({ field, index }))
+            .sort(
+              (a, b) =>
+                getFieldPosition(a.field, a.index + 1) -
+                getFieldPosition(b.field, b.index + 1)
+            )
+            .map(({ field }) => field)
+        : row
+    );
+  const rawPrimaryFields = Array.isArray(sortedRows[0]) ? sortedRows[0] : [];
+  const rawSecondaryFields = Array.isArray(sortedRows[1]) ? sortedRows[1] : [];
+  const config = normalizeAppointmentDisplayConfig({
+    primaryFields: { lignes: [rawPrimaryFields] },
+    secondaryFields: { lignes: [rawSecondaryFields] },
+  });
+  const primaryFields = config.primaryFieldRows?.[0] ?? config.primaryFields;
+  const secondaryFields = config.secondaryFieldRows?.[0] ?? config.secondaryFields;
+  const imageIndex = imageFieldCode ? primaryFields.indexOf(imageFieldCode) : -1;
+  const rawImageField = imageFieldCode
+    ? rawPrimaryFields.find((field) => getFieldCode(field) === imageFieldCode)
+    : undefined;
+  const imagePosition =
+    imageIndex === -1 || rawImageField === undefined
+      ? undefined
+      : getFieldPosition(rawImageField, imageIndex + 1);
+  const hasSecondaryPositions = rawSecondaryFields.some(
+    (field, index) => getFieldPosition(field, index + 1) !== index + 1
+  );
+  const splitIndex =
+    imagePosition !== undefined && hasSecondaryPositions
+      ? rawSecondaryFields.filter(
+          (field, index) => getFieldPosition(field, index + 1) < imagePosition
+        ).length
+      : Math.min(imageIndex, secondaryFields.length);
+  return {
+    ...config,
+    secondaryImageSplitIndex:
+      imageIndex === -1
+        ? undefined
+        : Math.min(splitIndex, imageIndex, secondaryFields.length),
+  };
+};
+
+const createEmptyPlanningEventConfig = (
+  typeSupport: TypeSupport,
+  limits: unknown
+): AppointmentDisplayConfig => {
+  const limitSettings = isRecord(limits) ? limits : {};
+  const readLimit = (
+    key: string,
+    property: 'ligneMax' | 'positionMax',
+    fallback: number
+  ) => {
+    const zoneLimits = limitSettings[key];
+    if (!isRecord(zoneLimits)) return fallback;
+    const value = zoneLimits[property];
+    return typeof value === 'number' && value > 0 ? value : fallback;
+  };
+
+  if (typeSupport === 'MOBILE') {
+    return normalizeAppointmentDisplayConfig({
+      primaryFields: {
+        lignes: [],
+        ligneMax: readLimit('Mobile_primary', 'ligneMax', 5),
+        positionMax: readLimit('Mobile_primary', 'positionMax', 3),
+      },
+      secondaryFields: {
+        lignes: [],
+        ligneMax: readLimit('Mobile_secondary', 'ligneMax', 5),
+        positionMax: readLimit('Mobile_secondary', 'positionMax', 2),
+      },
+    });
+  }
+
+  return normalizePlanningEventConfig(
+    {
+      pcFields: {
+        lignes: [],
+        ligneMax: readLimit('PC', 'ligneMax', 2),
+        positionMax: readLimit('PC', 'positionMax', 3),
+      },
+    },
+    'PC'
+  ) ?? DEFAULT_APPOINTMENT_DISPLAY;
+};
+
+const normalizePlanningDisplayResponse = (
+  value: unknown,
+  typeSupport: TypeSupport,
+  requestedType?: AppointmentDisplayType
+): { fields: AppointmentFieldOption[]; configs: Partial<AppointmentDisplayConfigByType> } | null => {
+  if (!isRecord(value)) return null;
+  const response = value as Partial<PlanningAffichageApiResponse> & Record<string, unknown>;
+  if (response.typeSupport && response.typeSupport !== typeSupport) return null;
+
+  const rawFields = response.availableFields ?? response.fields;
+  if (!Array.isArray(rawFields)) return null;
+  const fields = normalizeAppointmentFieldOptions(rawFields);
+  if (fields.length !== rawFields.length) return null;
+  const imageFieldCode = getAppointmentImageFieldCode(fields);
+
+  const configs: Partial<AppointmentDisplayConfigByType> = {};
+  const rawConfigs = response.configs;
+  const isConfigDictionary =
+    isRecord(rawConfigs) &&
+    !('primaryFields' in rawConfigs) &&
+    !('pcFields' in rawConfigs) &&
+    Object.keys(rawConfigs).every((key) =>
+      APPOINTMENT_DISPLAY_TYPES.some(({ value: eventType }) => eventType === key.trim())
+    );
+
+  if (requestedType) {
+    const matchingConfig = isRecord(rawConfigs)
+      ? Object.entries(rawConfigs).find(([key]) => key.trim() === requestedType)?.[1]
+      : undefined;
+    const selectedConfig = matchingConfig !== undefined
+      ? matchingConfig
+      : rawConfigs;
+    const directConfig = response.config ?? response.displayConfig ?? response;
+    let normalized =
+      normalizePlanningEventConfig(selectedConfig, typeSupport, imageFieldCode) ??
+      (typeSupport === 'MOBILE' &&
+      isRecord(directConfig) &&
+      directConfig.primaryFields !== undefined &&
+      directConfig.secondaryFields !== undefined
+        ? normalizeAppointmentDisplayConfig(directConfig)
+        : null);
+    if (!normalized &&
+      typeSupport === 'PC' &&
+      Array.isArray(response.config) &&
+      Array.isArray(response.fields)
+    ) {
+      const legacySettings = normalizePcAppointmentDisplaySettings(response);
+      if (legacySettings) {
+        normalized = normalizePcAppointmentDisplayConfig(
+          legacySettings.config,
+          getAppointmentImageFieldCode(legacySettings.fields)
+        );
+      }
+    }
+    if (!normalized && (isConfigDictionary || response.configs === undefined)) {
+      normalized = createEmptyPlanningEventConfig(typeSupport, response.limits);
+    }
+    if (normalized) configs[requestedType] = normalized;
+  } else if (isConfigDictionary && isRecord(rawConfigs)) {
+    APPOINTMENT_DISPLAY_TYPES.forEach(({ value: eventType }) => {
+      const matchingConfig = Object.entries(rawConfigs).find(
+        ([key]) => key.trim() === eventType
+      );
+      if (!matchingConfig) return;
+      const normalized = normalizePlanningEventConfig(
+        matchingConfig[1],
+        typeSupport,
+        imageFieldCode
+      );
+      if (normalized) configs[eventType] = normalized;
+    });
+  }
+
+  if (Object.keys(configs).length === 0) return null;
+  return { fields, configs };
 };
 
 // --- Types du Context ---
@@ -189,17 +554,21 @@ type CalendarViewContextValue = {
   setParametre: (idParametre: string, valeurParametre: string | number | boolean) => Promise<boolean>;
 
   // Affichage Mobile
-  mobileAppointmentDisplay: MobileAppointmentDisplayConfig;
-  eventAppointmentDisplay: MobileAppointmentDisplayConfig | null;
-  mobileAppointmentFieldOptions: MobileFieldOption[];
-  mobileAppointmentSettingsLoading: boolean;
-  loadMobileAppointmentSettings: () => Promise<{ success: boolean; message?: string }>;
-  loadPcEventDisplaySettings: () => Promise<{ success: boolean; message?: string }>;
+  mobileAppointmentDisplay: AppointmentDisplayConfig;
+  mobileAppointmentDisplays: AppointmentDisplayConfigByType;
+  eventAppointmentDisplay: AppointmentDisplayConfig | null;
+  eventAppointmentDisplays: AppointmentDisplayConfigByType;
+  appointmentFieldOptions: AppointmentFieldOption[];
+  appointmentSettingsLoading: boolean;
+  loadMobileAppointmentSettings: (type: AppointmentDisplayType) => Promise<{ success: boolean; message?: string }>;
+  loadPcAppointmentDisplaySettings: (type?: AppointmentDisplayType) => Promise<{ success: boolean; message?: string }>;
   handleSaveMobileAppointmentDisplay: (
-    config: MobileAppointmentDisplayConfig
+    config: AppointmentDisplayConfig,
+    type: AppointmentDisplayType
   ) => Promise<{ success: boolean; message?: string }>;
   handleSaveEventAppointmentDisplay: (
-    config: MobileAppointmentDisplayConfig
+    config: AppointmentDisplayConfig,
+    type: AppointmentDisplayType
   ) => Promise<{ success: boolean; message?: string }>;
 
   // Vues & Navigation
@@ -242,7 +611,7 @@ type CalendarViewContextValue = {
   onCalendarConfigChange: (config: CalendarConfig) => void;
   availableConfigs: CalendarConfig[];
   setAvailableConfigs: React.Dispatch<React.SetStateAction<CalendarConfig[]>>;
-  loadConfigs: (hasPermission: boolean) => Promise<void>;
+  loadConfigs: () => Promise<void>;
 
   // Constantes calculées
   constants: {
@@ -488,72 +857,59 @@ export const CalendarViewProvider: React.FC<CalendarViewProviderProps> = ({
     }
   }, [updatePersistedState]);
 
-  const loadPcEventDisplayConfig = useCallback(async (): Promise<void> => {
-    try {
-      const response = await parametreService.getPcEventDisplayConfig();
-      if (!response?.success || !Array.isArray(response.data)) {
-        console.error(
-          "Erreur lors du chargement de l'affichage des événements PC :",
-          response?.message || 'Réponse invalide du service des paramètres.'
-        );
-        return;
-      }
-
-      const parameter = response.data.find(
-        (entry: { idParametre?: string }) => entry.idParametre === 'Planning.AffichageEvenement'
-      );
-      const rawConfig = parameter?.valeurParametre;
-      if (rawConfig === undefined || rawConfig === null || rawConfig === '') return;
-
-      const parsedConfig = typeof rawConfig === 'string' ? JSON.parse(rawConfig) : rawConfig;
-      if (!parsedConfig || typeof parsedConfig !== 'object' || Array.isArray(parsedConfig)) {
-        throw new Error("Le paramètre d'affichage des événements PC est invalide.");
-      }
-
-      const normalizedConfig = normalizeMobileConfig(parsedConfig);
-      setEventAppointmentDisplayState(normalizedConfig);
-      setStoredValue('eventAppointmentDisplay', normalizedConfig);
-    } catch (error) {
-      console.error("Erreur lors du chargement de l'affichage des événements PC :", error);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (isMobile) return;
-    void loadPcEventDisplayConfig();
-  }, [isMobile, loadPcEventDisplayConfig]);
-
   // --- Configuration Mobile ---
   const mobileDisplayLoadedRef = useRef(false);
   const [mobileAppointmentDisplay, setMobileAppointmentDisplayState] =
-    useState<MobileAppointmentDisplayConfig>(DEFAULT_MOBILE_APPOINTMENT_DISPLAY);
+    useState<AppointmentDisplayConfig>(DEFAULT_APPOINTMENT_DISPLAY);
+  const [mobileAppointmentDisplays, setMobileAppointmentDisplays] =
+    useState<AppointmentDisplayConfigByType>(createDefaultAppointmentDisplays);
   const [eventAppointmentDisplay, setEventAppointmentDisplayState] =
-    useState<MobileAppointmentDisplayConfig | null>(() =>
-      getStoredValue<MobileAppointmentDisplayConfig | null>('eventAppointmentDisplay', null)
+    useState<AppointmentDisplayConfig | null>(() =>
+      getStoredValue<AppointmentDisplayConfig | null>('eventAppointmentDisplay', null)
     );
-  const [mobileAppointmentFieldOptions, setMobileAppointmentFieldOptions] = useState<MobileFieldOption[]>([]);
-  const [mobileAppointmentSettingsLoading, setMobileAppointmentSettingsLoading] = useState(false);
+  const [eventAppointmentDisplays, setEventAppointmentDisplays] =
+    useState<AppointmentDisplayConfigByType>(createDefaultAppointmentDisplays);
+  const [appointmentFieldOptions, setAppointmentFieldOptions] = useState<AppointmentFieldOption[]>([]);
+  const [appointmentSettingsLoading, setAppointmentSettingsLoading] = useState(false);
 
   const handleSaveEventAppointmentDisplay = useCallback(
     async (
-      config: MobileAppointmentDisplayConfig
+      config: AppointmentDisplayConfig,
+      type: AppointmentDisplayType
     ): Promise<{ success: boolean; message?: string }> => {
-      const previousValue = eventAppointmentDisplay;
+      const previousValue = eventAppointmentDisplays[type];
       const savedConfig = {
         ...config,
-        specialFields: mobileAppointmentFieldOptions
+        specialFields: appointmentFieldOptions
           .filter((option) => option.CaractereSpecial)
           .map((option) => option.Code),
         fieldLabels: Object.fromEntries(
-          mobileAppointmentFieldOptions.map((option) => [option.Code, option.Libelle])
+          appointmentFieldOptions.map((option) => [option.Code, option.Libelle])
         ),
       };
       setEventAppointmentDisplayState(savedConfig);
+      setEventAppointmentDisplays((previous) => ({
+        ...previous,
+        [type]: getRuntimeAppointmentDisplayConfig(savedConfig),
+      }));
       setStoredValue('eventAppointmentDisplay', savedConfig);
       try {
-        const response = await parametreService.savePcEventDisplayConfig(JSON.stringify(savedConfig));
+        const pcRows = [
+          config.primaryFieldRows?.[0] ?? config.primaryFields,
+          config.secondaryFieldRows?.[0] ?? config.secondaryFields,
+        ];
+        const imageFieldCode = getAppointmentImageFieldCode(appointmentFieldOptions);
+        const response = await calendarConfigService.savePcAppointmentDisplayConfig({
+          typeEvenement: type,
+          pcFields: toPcAppointmentFieldPlacements(
+            pcRows,
+            imageFieldCode,
+            config.secondaryImageSplitIndex
+          ),
+        });
         if (response?.success === false) {
           setEventAppointmentDisplayState(previousValue);
+          setEventAppointmentDisplays((previous) => ({ ...previous, [type]: previousValue }));
           setStoredValue('eventAppointmentDisplay', previousValue);
           return {
             success: false,
@@ -564,6 +920,7 @@ export const CalendarViewProvider: React.FC<CalendarViewProviderProps> = ({
       } catch (error) {
         console.error("Erreur lors de l'enregistrement de l'affichage des événements PC :", error);
         setEventAppointmentDisplayState(previousValue);
+        setEventAppointmentDisplays((previous) => ({ ...previous, [type]: previousValue }));
         setStoredValue('eventAppointmentDisplay', previousValue);
         return {
           success: false,
@@ -571,7 +928,7 @@ export const CalendarViewProvider: React.FC<CalendarViewProviderProps> = ({
         };
       }
     },
-    [eventAppointmentDisplay, mobileAppointmentFieldOptions]
+    [eventAppointmentDisplays, appointmentFieldOptions]
   );
 
   // --- États UI Volatiles ---
@@ -765,7 +1122,19 @@ export const CalendarViewProvider: React.FC<CalendarViewProviderProps> = ({
     if (currentCalendarConfig?.IdPlanningVue === currentVueId) return;
 
     void calendarConfigHook.loadConfigs();
-  }, [currentCalendarConfig?.IdPlanningVue, currentVueId, hasPermission, isMobile, viewType, calendarConfigHook]);
+  }, [currentCalendarConfig?.IdPlanningVue, currentVueId, isMobile, viewType, calendarConfigHook.loadConfigs]);
+
+  useEffect(() => {
+    if (
+      !isControlPanelModalOpen ||
+      typeof window === 'undefined' ||
+      window.sessionStorage.getItem('activeSettingsCategory') !== 'calendarConfigurations'
+    ) {
+      return;
+    }
+
+    void calendarConfigHook.loadConfigs();
+  }, [isControlPanelModalOpen, calendarConfigHook.loadConfigs]);
 
   // --- Chargement & sauvegarde mobile ---
   useEffect(() => {
@@ -776,11 +1145,32 @@ export const CalendarViewProvider: React.FC<CalendarViewProviderProps> = ({
       const result = await calendarConfigService.getMobileAppointmentDisplayConfig();
       if (cancelled) return;
 
-      const config = result?.data;
-      if (result?.success && config) {
-        setMobileAppointmentDisplayState(normalizeMobileConfig(config));
+      const responseData = result?.data ?? result;
+      const settings = normalizePlanningDisplayResponse(responseData, 'MOBILE');
+      if (result?.success !== false && settings) {
+        setAppointmentFieldOptions(settings.fields);
+        setMobileAppointmentDisplays((previous) => ({
+          ...previous,
+          ...getRuntimeAppointmentDisplays(settings.configs),
+        }));
+        setMobileAppointmentDisplayState(settings.configs.Projet ?? DEFAULT_APPOINTMENT_DISPLAY);
+      } else if (result?.success && isRecord(responseData)) {
+        const config = responseData.config ?? responseData.displayConfig ?? responseData;
+        if (
+          isRecord(config) &&
+          config.primaryFields !== undefined &&
+          config.secondaryFields !== undefined
+        ) {
+          setMobileAppointmentDisplayState(normalizeAppointmentDisplayConfig(config));
+          setMobileAppointmentDisplays((previous) => ({
+            ...previous,
+            Projet: getRuntimeAppointmentDisplayConfig(normalizeAppointmentDisplayConfig(config)),
+          }));
+        } else {
+          setMobileAppointmentDisplayState(DEFAULT_APPOINTMENT_DISPLAY);
+        }
       } else {
-        setMobileAppointmentDisplayState(DEFAULT_MOBILE_APPOINTMENT_DISPLAY);
+        setMobileAppointmentDisplayState(DEFAULT_APPOINTMENT_DISPLAY);
       }
       mobileDisplayLoadedRef.current = true;
     };
@@ -791,67 +1181,109 @@ export const CalendarViewProvider: React.FC<CalendarViewProviderProps> = ({
     };
   }, [user?.IdPersonnel, currentCalendarConfig?.IdPlanningVue, isMobile]);
 
-  const loadMobileAppointmentSettings = useCallback(async (): Promise<{ success: boolean; message?: string }> => {
+  const loadMobileAppointmentSettings = useCallback(async (type: AppointmentDisplayType): Promise<{ success: boolean; message?: string }> => {
     if (!user?.IdPersonnel) {
       return {
         success: false,
         message: 'Impossible de charger les paramètres des rendez-vous mobiles : utilisateur non défini.',
       };
     }
-    setMobileAppointmentSettingsLoading(true);
+    setAppointmentSettingsLoading(true);
     try {
-      const result = await calendarConfigService.getMobileAppointmentDisplayConfigSettings();
-      if (result?.success === false || !result.data) {
+      const result = await calendarConfigService.getMobileAppointmentDisplayConfigSettings(type);
+      const responseData = result?.data ?? result;
+      const settings = normalizePlanningDisplayResponse(responseData, 'MOBILE', type);
+      if (result?.success === false || !settings?.configs[type]) {
         return {
           success: false,
-          message: result?.message || 'Erreur lors du chargement des paramètres des rendez-vous mobiles.',
+          message: result?.message ||
+            `Réponse API invalide ou configuration absente pour le type mobile ${type}.`,
         };
       }
 
-      const fields = Array.isArray(result.data) ? result.data : result.data.fields;
-      if (Array.isArray(fields)) {
-        setMobileAppointmentFieldOptions(normalizeMobileFieldOptions(fields));
-      }
-
-      if (!isMobile) {
-        const config = result.data.config ?? result.data.displayConfig ?? result.data;
-        if (Array.isArray(config?.primaryFields) && Array.isArray(config?.secondaryFields)) {
-          setMobileAppointmentDisplayState(normalizeMobileConfig(config));
-          mobileDisplayLoadedRef.current = true;
-        }
-      }
+      const displayConfig = settings.configs[type];
+      setAppointmentFieldOptions(settings.fields);
+      setMobileAppointmentDisplayState(displayConfig);
+      setMobileAppointmentDisplays((previous) => ({
+        ...previous,
+        [type]: getRuntimeAppointmentDisplayConfig(displayConfig),
+      }));
+      mobileDisplayLoadedRef.current = true;
+      return { success: true };
+    } catch (error) {
+      console.error("Erreur lors du chargement des paramètres d'affichage mobile :", error);
+      return {
+        success: false,
+        message: "Erreur lors du chargement des paramètres d'affichage mobile.",
+      };
     } finally {
-      setMobileAppointmentSettingsLoading(false);
+      setAppointmentSettingsLoading(false);
     }
+  }, [user?.IdPersonnel]);
 
-    return { success: true };
-  }, [user?.IdPersonnel, isMobile]);
-
-  const loadPcEventDisplaySettings = useCallback(async (): Promise<{ success: boolean; message?: string }> => {
-    setMobileAppointmentSettingsLoading(true);
+  const loadPcAppointmentDisplaySettings = useCallback(async (type?: AppointmentDisplayType): Promise<{ success: boolean; message?: string }> => {
+    setAppointmentSettingsLoading(true);
     try {
-      const result = await calendarConfigService.getMobileAppointmentDisplayConfigSettings();
-      if (result?.success === false || !result?.data) {
+      const result = await calendarConfigService.getPcAppointmentDisplaySettings(type);
+      const responseData = result?.data ?? result;
+      const settings = normalizePlanningDisplayResponse(responseData, 'PC', type);
+      console.log(result?.success === false, !settings, settings, result?.message);
+      if (result?.success === false || !settings) {
         return {
           success: false,
-          message: result?.message || "Erreur lors du chargement des options d'affichage des événements PC.",
+          message: result?.message || "Réponse invalide lors du chargement des réglages d'affichage PC.",
         };
       }
 
-      const fields = Array.isArray(result.data) ? result.data : result.data.fields;
-      if (Array.isArray(fields)) {
-        setMobileAppointmentFieldOptions(normalizeMobileFieldOptions(fields));
+      setAppointmentFieldOptions(settings.fields);
+      setEventAppointmentDisplays((previous) => ({
+        ...previous,
+        ...getRuntimeAppointmentDisplays(settings.configs),
+      }));
+      const displayConfig = type
+        ? settings.configs[type]
+        : settings.configs.Projet;
+      if (displayConfig) {
+        setEventAppointmentDisplayState(displayConfig);
+        setStoredValue('eventAppointmentDisplay', displayConfig);
       }
 
       return { success: true };
+    } catch (error) {
+      console.error("Erreur lors du chargement des réglages d'affichage PC :", error);
+      return {
+        success: false,
+        message: "Erreur lors du chargement des réglages d'affichage PC.",
+      };
     } finally {
-      setMobileAppointmentSettingsLoading(false);
+      setAppointmentSettingsLoading(false);
     }
   }, []);
 
+  useEffect(() => {
+    if (isMobile) return;
+    void loadPcAppointmentDisplaySettings().then((result) => {
+      if (!result.success) {
+        console.error(
+          "Erreur lors du chargement des réglages d'affichage PC :",
+          result.message
+        );
+      }
+    }).catch((error) => {
+      console.error("Erreur lors du chargement des réglages d'affichage PC :", error);
+    });
+  }, [isMobile, loadPcAppointmentDisplaySettings]);
+
   const handleSaveMobileAppointmentDisplay = useCallback(
-    async (config: MobileAppointmentDisplayConfig): Promise<{ success: boolean; message?: string }> => {
+    async (
+      config: AppointmentDisplayConfig,
+      type: AppointmentDisplayType
+    ): Promise<{ success: boolean; message?: string }> => {
       setMobileAppointmentDisplayState(config);
+      setMobileAppointmentDisplays((previous) => ({
+        ...previous,
+        [type]: getRuntimeAppointmentDisplayConfig(config),
+      }));
 
       if (!mobileDisplayLoadedRef.current || !user?.IdPersonnel) {
         return {
@@ -861,19 +1293,17 @@ export const CalendarViewProvider: React.FC<CalendarViewProviderProps> = ({
         };
       }
 
-      const toPlacements = (rows: string[][]) =>
-        rows.flatMap((row, rowIndex) =>
-          row.slice(0, 3).map((CodeChamp, position) => ({
-            CodeChamp,
-            Ligne: rowIndex + 1,
-            Position: position + 1,
-          }))
-        );
-
       const result = await calendarConfigService.saveMobileAppointmentDisplayConfig({
         idPersonnel: user.IdPersonnel,
-        primaryFields: toPlacements(config.primaryFieldRows || config.primaryFields.map((field) => [field])),
-        secondaryFields: toPlacements(config.secondaryFieldRows || config.secondaryFields.map((field) => [field])),
+        typeEvenement: type,
+        primaryFields: toAppointmentFieldPlacements(
+          config.primaryFieldRows || config.primaryFields.map((field) => [field]),
+          3
+        ),
+        secondaryFields: toAppointmentFieldPlacements(
+          config.secondaryFieldRows || config.secondaryFields.map((field) => [field]),
+          2
+        ),
       });
 
       if (!result?.success) {
@@ -952,11 +1382,13 @@ export const CalendarViewProvider: React.FC<CalendarViewProviderProps> = ({
       setParametre,
 
       mobileAppointmentDisplay,
+      mobileAppointmentDisplays,
       eventAppointmentDisplay,
-      mobileAppointmentFieldOptions,
-      mobileAppointmentSettingsLoading,
+      eventAppointmentDisplays,
+      appointmentFieldOptions,
+      appointmentSettingsLoading,
       loadMobileAppointmentSettings,
-      loadPcEventDisplaySettings,
+      loadPcAppointmentDisplaySettings,
       handleSaveMobileAppointmentDisplay,
       handleSaveEventAppointmentDisplay,
 
@@ -1019,11 +1451,13 @@ export const CalendarViewProvider: React.FC<CalendarViewProviderProps> = ({
       getParametres,
       setParametre,
       mobileAppointmentDisplay,
+      mobileAppointmentDisplays,
       eventAppointmentDisplay,
-      mobileAppointmentFieldOptions,
-      mobileAppointmentSettingsLoading,
+      eventAppointmentDisplays,
+      appointmentFieldOptions,
+      appointmentSettingsLoading,
       loadMobileAppointmentSettings,
-      loadPcEventDisplaySettings,
+      loadPcAppointmentDisplaySettings,
       handleSaveMobileAppointmentDisplay,
       handleSaveEventAppointmentDisplay,
       viewType,

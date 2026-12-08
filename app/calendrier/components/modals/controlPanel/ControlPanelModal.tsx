@@ -2,6 +2,7 @@ import { memo, useState, useMemo, useEffect, useRef, useCallback } from "react";
 import Modal, { useModalContext } from "../Modal";
 import {
   Appointment,
+  AppointmentDisplayType,
   Item,
   User,
 } from "../../../types";
@@ -47,6 +48,7 @@ export const previewItem = {
   CouleurTextePlanningRessource: "#2f0a08",
   CodePlanningRessource: "16894",
   Type: "Projet",
+  Image: {image: "/demo/images/5", id: "5"},
   ChefChantier: "MONNOT Romain",
   ChargeAffaire: "DECREUSE Vivien",
   AdresseChantier: "Rue Jean Wyrsch 25000 BESANCON",
@@ -55,6 +57,42 @@ export const previewItem = {
   NumeroChargeAffaire: "07 06 05 04 02",
   NumeroChefChantier: "07 06 05 04 02",
 } as unknown as Item;
+
+export const getPreviewItem = (type: AppointmentDisplayType): Item => {
+  if (type === "SocialRubriquePaie") {
+    return {
+      ...previewItem,
+      Type: "Paie",
+      LibellePlanningRessource: "Exemple de rubrique sociale",
+      CodePlanningRessource: "SOC-001",
+      CouleurFondPlanningRessource: "#1f766e",
+      CouleurBordurePlanningRessource: "#155e56",
+      CouleurTextePlanningRessource: "#ffffff",
+      Image: null,
+      Verrou: false,
+      Actif: true,
+      Category: "",
+    };
+  }
+
+  if (type === "PlanningRubriquePersonnalise") {
+    return {
+      ...previewItem,
+      Type: "Rubrique Perso",
+      LibellePlanningRessource: "Exemple de rubrique personnalisée",
+      CodePlanningRessource: "PERSO-001",
+      CouleurFondPlanningRessource: "#6b4c9a",
+      CouleurBordurePlanningRessource: "#513879",
+      CouleurTextePlanningRessource: "#ffffff",
+      Image: null,
+      Verrou: false,
+      Actif: true,
+      Category: "",
+    };
+  }
+
+  return previewItem;
+};
 
 export const previewEmployee: User = {
   IdPersonnel: 1,

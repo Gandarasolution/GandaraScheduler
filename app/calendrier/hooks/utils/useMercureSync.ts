@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import Cookies from 'js-cookie';
 import { useCurrentUser } from './AuthContext'; 
 import { MERCURE_TOPIC } from '../..';
@@ -9,9 +9,11 @@ export const useMercureSync = (
   setNotification: (message: string) => void
 ) => {
   const user = useCurrentUser();
+  const callbacksRef = useRef({ onEventReceived, setNotification, userId: user.IdPersonnel });
+  callbacksRef.current = { onEventReceived, setNotification, userId: user.IdPersonnel };
 
   useEffect(() => {
-    if (!planningId) return;
+    if (planningId === null || planningId <= 0) return;
 
     const mercureBaseUrl = Cookies.get('client_mercure_url');
     if (!mercureBaseUrl) {
@@ -32,12 +34,13 @@ export const useMercureSync = (
       try {
         const payload = JSON.parse(event.data);
 
-        if (Number(payload.updatedBy) === Number(user.IdPersonnel)) {
+        const callbacks = callbacksRef.current;
+        if (Number(payload.updatedBy) === Number(callbacks.userId)) {
           return;
         }
 
         // 5. On transmet l'action au composant parent (le Calendrier)
-        onEventReceived(payload.action, payload.data);
+        callbacks.onEventReceived(payload.action, payload.data);
 
       } catch (error) {
         console.error("Erreur lors de la lecture du message Mercure", error);
@@ -49,7 +52,7 @@ export const useMercureSync = (
         console.info("🔌 Connexion à Mercure interrompue. Tentative de reconnexion...");
       }
       else {
-        setNotification("Erreur de connexion à Mercure. Veuillez vérifier votre connexion ou réessayer plus tard.");
+        callbacksRef.current.setNotification("Erreur de connexion à Mercure. Veuillez vérifier votre connexion ou réessayer plus tard.");
         console.error("Erreur de connexion à Mercure", error);
       }
     };
@@ -62,5 +65,5 @@ export const useMercureSync = (
       eventSource.close();
     };
     
-  }, [planningId, user.IdPersonnel, onEventReceived]);
+  }, [planningId]);
 };

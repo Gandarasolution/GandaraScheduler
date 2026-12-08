@@ -12,7 +12,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Plus, Bell, MoreHorizontal, LogOut, X } from 'lucide-react';
 
 // Types
-import { Appointment, Equipe, Item, User, MobileAppointmentDisplayConfig } from '../../../types/index';
+import { Appointment, AppointmentDisplayConfig, AppointmentDisplayConfigByType, Equipe, Item, User } from '../../../types/index';
 import { HALF_DAY_INTERVALS } from '../../../utils/constants';
 import type { Notification } from '../../../types';
 import { AppointmentForm } from '@/app/calendrier/components';
@@ -51,7 +51,8 @@ interface MobileCalendarGridProps {
   user: User;
   items: Item[];
   nonWorkingDates: Record<string, {Id: number; TypeJourCode: string }>;
-  mobileAppointmentDisplay: MobileAppointmentDisplayConfig;
+  mobileAppointmentDisplay: AppointmentDisplayConfig;
+  mobileAppointmentDisplays: AppointmentDisplayConfigByType;
   mobileState: MobileCalendarState;
 }
 
@@ -65,6 +66,7 @@ export const MobileCalendar: React.FC<MobileCalendarGridProps> = ({
   items, 
   nonWorkingDates,
   mobileAppointmentDisplay,
+  mobileAppointmentDisplays,
   mobileState
 }) => {
   const { hasPermission } = useAuth();
@@ -286,6 +288,7 @@ export const MobileCalendar: React.FC<MobileCalendarGridProps> = ({
               items={items}
               employees={employees}
               displayConfig={mobileAppointmentDisplay}
+              displayConfigs={mobileAppointmentDisplays}
             />
           </div>
         </main>

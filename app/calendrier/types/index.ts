@@ -206,14 +206,80 @@ export interface Appointment{
 }
 
 
-export interface MobileAppointmentDisplayConfig {
+export interface AppointmentDisplayConfig {
   primaryFields: string[];
   secondaryFields: string[];
   primaryFieldRows?: string[][];
   secondaryFieldRows?: string[][];
+  secondaryImageSplitIndex?: number;
   specialFields?: string[];
   /** Libellés renvoyés avec la configuration, indexés par code de champ. */
   fieldLabels?: Record<string, string>;
+}
+
+export type AppointmentDisplayConfigByType = Record<TypeEvenement, AppointmentDisplayConfig>;
+
+export const APPOINTMENT_DISPLAY_TYPES = [
+  { value: 'Projet', label: 'Projet' },
+  { value: 'SocialRubriquePaie', label: 'Rubrique sociale' },
+  { value: 'PlanningRubriquePersonnalise', label: 'Rubrique personnalisée' },
+] as const;
+
+export type AppointmentDisplayType = (typeof APPOINTMENT_DISPLAY_TYPES)[number]['value'];
+export type TypeEvenement = AppointmentDisplayType;
+export type TypeSupport = 'MOBILE' | 'PC';
+
+export interface PlanningChamp {
+  code: string;
+  estCaractereSpecial: boolean;
+  libelle: string;
+}
+
+export interface PlanningZoneConfig {
+  ligneMax: number;
+  positionMax: number;
+  lignes: PlanningChamp[][];
+}
+
+export interface PlanningEventConfigMobile {
+  primaryFields: PlanningZoneConfig;
+  secondaryFields: PlanningZoneConfig;
+}
+
+export interface PlanningEventConfigPC {
+  pcFields: PlanningZoneConfig;
+}
+
+export interface PlanningAffichageApiResponse {
+  typeSupport: TypeSupport;
+  availableFields: PlanningChamp[];
+  limits: {
+    Mobile_primary?: { ligneMax: number; positionMax: number };
+    Mobile_secondary?: { ligneMax: number; positionMax: number };
+    PC?: { ligneMax: number; positionMax: number };
+  };
+  configs:
+    | PlanningEventConfigMobile
+    | PlanningEventConfigPC
+    | Partial<Record<TypeEvenement, PlanningEventConfigMobile | PlanningEventConfigPC>>;
+}
+
+export interface AppointmentFieldOption {
+  Id: number;
+  Libelle: string;
+  Code: string;
+  CaractereSpecial: boolean;
+}
+
+export interface AppointmentFieldPlacement {
+  CodeChamp: string;
+  Ligne: number;
+  Position: number;
+}
+
+export interface PcAppointmentDisplaySettings {
+  fields: AppointmentFieldOption[];
+  config: AppointmentFieldPlacement[];
 }
 
 

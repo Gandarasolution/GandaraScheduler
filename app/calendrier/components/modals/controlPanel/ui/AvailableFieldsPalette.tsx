@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { MobileAppointmentFieldOption } from "../../../Calendar/MobileCalendar/AppointmentList";
+import { AppointmentFieldOption } from "@/app/calendrier/types";
 
 export const AvailableFieldsPalette = ({
   options,
@@ -9,7 +9,7 @@ export const AvailableFieldsPalette = ({
   onDragStartField,
   description,
 }: {
-  options: MobileAppointmentFieldOption[];
+  options: AppointmentFieldOption[];
   usedFieldCodes: string[];
   highlightedFieldCode: string | null;
   onHighlightChange: (code: string | null) => void;

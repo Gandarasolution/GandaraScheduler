@@ -1,5 +1,12 @@
 import React, { memo, useRef, useState } from 'react';
-import { Appointment, Item, MobileAppointmentDisplayConfig, User } from '../../../types/index';
+import {
+  Appointment,
+  AppointmentDisplayConfig,
+  AppointmentDisplayConfigByType,
+  AppointmentFieldOption,
+  Item,
+  User,
+} from '../../../types/index';
 import { AlertTriangle, CalendarDays, CheckCircle2, Clock, FileText, Folder, HardHat, MessageSquareText, Tag, UserRound, X } from 'lucide-react';
 import { format } from 'date-fns';
 import { fr } from 'date-fns/locale';
@@ -9,7 +16,8 @@ interface AppointmentListProps {
   selectedDate: Date;
   items: Item[];
   employees: User[];
-  displayConfig: MobileAppointmentDisplayConfig;
+  displayConfig: AppointmentDisplayConfig;
+  displayConfigs: AppointmentDisplayConfigByType;
 }
 
 export type DragOverTarget = {
@@ -19,14 +27,10 @@ export type DragOverTarget = {
   blocked?: boolean;
   insertRow?: boolean;
   surface?: "fieldNames" | "values";
+  imageSide?: "before" | "after";
 } | null;
 
-export interface MobileAppointmentFieldOption {
-  Id: number;
-  Libelle: string;
-  Code: string;
-  CaractereSpecial: boolean;
-}
+
 
 const MAX_SECONDARY_FIELDS = 2;
 const MAX_FIELDS_PER_PRIMARY_ROW = 3;
@@ -39,8 +43,8 @@ interface AppointmentCardProps {
   app: Appointment;
   items: Item[];
   employees: User[];
-  displayConfig: MobileAppointmentDisplayConfig;
-  mobileAppointmentFieldOptions?: MobileAppointmentFieldOption[];
+  displayConfig: AppointmentDisplayConfig;
+  appointmentFieldOptions?: AppointmentFieldOption[];
   preview?: boolean;
   showCard?: boolean;
   showFieldNamesCard?: boolean;
@@ -62,7 +66,7 @@ export const AppointmentCard: React.FC<AppointmentCardProps> = ({
   items,
   employees,
   displayConfig,
-  mobileAppointmentFieldOptions = [],
+  appointmentFieldOptions = [],
   preview = false,
   showCard = true,
   showFieldNamesCard = false,
@@ -148,7 +152,7 @@ export const AppointmentCard: React.FC<AppointmentCardProps> = ({
     displayConfig.specialFields?.includes(field) === true;
 
   const isSpecialField = (field: string) =>
-    isConfiguredSpecialField(field) || mobileAppointmentFieldOptions
+    isConfiguredSpecialField(field) || appointmentFieldOptions
       .find((option) => option.Code === field)
       ?.CaractereSpecial === true;
 
@@ -213,10 +217,10 @@ export const AppointmentCard: React.FC<AppointmentCardProps> = ({
     ? displayConfig.secondaryFieldRows
     : [displayConfig.secondaryFields];
 
-  const configuredPrimaryRows = isProjectAppointment
+  const configuredPrimaryRows = preview || isProjectAppointment
     ? primaryRows
     : [['LibellePlanningRessource']];
-  const configuredSecondaryRows = isProjectAppointment ? rawSecondaryRows : [];
+  const configuredSecondaryRows = preview || isProjectAppointment ? rawSecondaryRows : [];
   
   const displayedPrimaryRows = configuredPrimaryRows
     .map((row, rowIndex) => {
@@ -237,7 +241,7 @@ export const AppointmentCard: React.FC<AppointmentCardProps> = ({
     preview || getFields(row).length > 0
   );
 
-  const getFieldOption = (field: string) => mobileAppointmentFieldOptions
+  const getFieldOption = (field: string) => appointmentFieldOptions
     .find((option) => option.Code === field);
 
   const getFieldLabel = (field: string) => {
@@ -1022,7 +1026,25 @@ export const AppointmentCard: React.FC<AppointmentCardProps> = ({
 };
 
 
-export const AppointmentList: React.FC<AppointmentListProps> = memo(({ appointments, selectedDate, items, employees, displayConfig }) => {
+export const AppointmentList: React.FC<AppointmentListProps> = memo(({
+  appointments,
+  selectedDate,
+  items,
+  employees,
+  displayConfig,
+  displayConfigs,
+}) => {
+  const getDisplayConfigForAppointment = (appointment: Appointment) => {
+    const item = items.find((resource) => resource.IdPlanningRessource === appointment.IdPlanningRessource);
+    if (!item) return displayConfig;
+    const type = item.Type === 'Projet'
+      ? 'Projet'
+      : item.Type === 'Paie'
+        ? 'SocialRubriquePaie'
+        : 'PlanningRubriquePersonnalise';
+    return displayConfigs[type] ?? displayConfig;
+  };
+
   const getAppointmentPeriodForDay = (app: Appointment, targetDate: Date) => {
     const startOfDay = new Date(targetDate);
     startOfDay.setHours(0, 0, 0, 0);
@@ -1105,7 +1127,7 @@ export const AppointmentList: React.FC<AppointmentListProps> = memo(({ appointme
             Journée complète
           </h4>
           {fullDayApps.map(app => (
-            <AppointmentCard key={app.IdPlanningEvenement} app={app} items={items} employees={employees} displayConfig={displayConfig} />
+            <AppointmentCard key={app.IdPlanningEvenement} app={app} items={items} employees={employees} displayConfig={getDisplayConfigForAppointment(app)} />
           ))}
         </div>
       )}
@@ -1119,7 +1141,7 @@ export const AppointmentList: React.FC<AppointmentListProps> = memo(({ appointme
             Matin
           </h4>
           {morningApps.map(app => (
-            <AppointmentCard key={app.IdPlanningEvenement} app={app} items={items} employees={employees} displayConfig={displayConfig} />
+            <AppointmentCard key={app.IdPlanningEvenement} app={app} items={items} employees={employees} displayConfig={getDisplayConfigForAppointment(app)} />
           ))}
         </div>
       )}
@@ -1133,7 +1155,7 @@ export const AppointmentList: React.FC<AppointmentListProps> = memo(({ appointme
             Après-midi
           </h4>
           {afternoonApps.map(app => (
-            <AppointmentCard key={app.IdPlanningEvenement} app={app} items={items} employees={employees} displayConfig={displayConfig} />
+            <AppointmentCard key={app.IdPlanningEvenement} app={app} items={items} employees={employees} displayConfig={getDisplayConfigForAppointment(app)} />
           ))}
         </div>
       )}

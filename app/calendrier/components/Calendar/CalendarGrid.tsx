@@ -1,7 +1,7 @@
 "use client";
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isSameDay } from 'date-fns';
-import { Appointment, HalfDayInterval, Equipe, CalendarConfig, Item, User, PoleActivite, MobileAppointmentDisplayConfig } from '../../types';
+import { Appointment, AppointmentDisplayConfig, AppointmentDisplayConfigByType, HalfDayInterval, Equipe, CalendarConfig, Item, User, PoleActivite } from '../../types';
 import { useCalendarInteractions } from '@/app/calendrier/hooks';
 import { DesktopCalendarGrid, MobileCalendar } from '@/app/calendrier/components';
 import type { MobileCalendarState } from './MobileCalendar';
@@ -24,7 +24,8 @@ interface CalendarGridProps {
   isDisplayWeekend: boolean;
   tagPlacement?: 'hover' | 'fixed';
   overlapDisplayMode?: 'button' | 'count';
-  mobileAppointmentDisplay: MobileAppointmentDisplayConfig;
+  mobileAppointmentDisplay: AppointmentDisplayConfig;
+  mobileAppointmentDisplays: AppointmentDisplayConfigByType;
   mainScrollRef: React.RefObject<HTMLDivElement | null>;
   calendarConfig: CalendarConfig | null;
   onCalendarConfigChange: (config: CalendarConfig) => void;
@@ -65,6 +66,7 @@ const CalendarGrid: React.FC<CalendarGridProps> = ({
   tagPlacement = 'hover',
   overlapDisplayMode = 'button',
   mobileAppointmentDisplay,
+  mobileAppointmentDisplays,
   mainScrollRef,
   calendarConfig,
   onCalendarConfigChange,
@@ -148,6 +150,7 @@ const CalendarGrid: React.FC<CalendarGridProps> = ({
           items={mobileItems}
           nonWorkingDates={nonWorkingDates}
           mobileAppointmentDisplay={mobileAppointmentDisplay}
+          mobileAppointmentDisplays={mobileAppointmentDisplays}
           mobileState={mobileState}
         />
 

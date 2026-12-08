@@ -19,6 +19,7 @@ import calendarConfigService from '@/app/service/calendarConfig.service';
 import displaySettingsService, { DisplaySettingsUpdate, DisplaySettings } from '@/app/service/displaySettings.service';
 import { useCalendarView, useDataLayer } from '../../hooks';
 import employeeService from '@/app/service/employee.service';
+import { AppointmentDisplayType } from '@/app/calendrier/types';
 
 type ModalActionResult = { success: boolean; message?: string };
 
@@ -132,10 +133,10 @@ export const CalendarModals = memo(({
     handleSaveMobileAppointmentDisplay,
     eventAppointmentDisplay,
     handleSaveEventAppointmentDisplay,
-    mobileAppointmentFieldOptions,
-    mobileAppointmentSettingsLoading,
+    appointmentFieldOptions,
+    appointmentSettingsLoading,
     loadMobileAppointmentSettings,
-    loadPcEventDisplaySettings,
+    loadPcAppointmentDisplaySettings,
     isControlPanelModalOpen,
     setIsControlPanelModalOpen,
     isFilterModalOpen,
@@ -405,12 +406,12 @@ export const CalendarModals = memo(({
             type: "mobile-appointment-fields",
             value: mobileAppointmentDisplay,
             onChange: handleSaveMobileAppointmentDisplay,
-            options: mobileAppointmentFieldOptions,
-            isLoading: mobileAppointmentSettingsLoading,
-            mobileAppointmentFieldOptions: mobileAppointmentFieldOptions,
-            fetchFieldOptions: async () => {
+            options: appointmentFieldOptions,
+            isLoading: appointmentSettingsLoading,
+            appointmentFieldOptions,
+            fetchFieldOptions: async (type: AppointmentDisplayType) => {
               try {
-                return await loadMobileAppointmentSettings();
+                return await loadMobileAppointmentSettings(type);
               } catch (error: any) {
                 return { success: false, message: error?.message || "Erreur lors du chargement des options" };
               }
@@ -442,11 +443,11 @@ export const CalendarModals = memo(({
               ],
             },
             onChange: handleSaveEventAppointmentDisplay,
-            options: mobileAppointmentFieldOptions,
-            isLoading: mobileAppointmentSettingsLoading,
-            fetchFieldOptions: async () => {
+            options: appointmentFieldOptions,
+            isLoading: appointmentSettingsLoading,
+            fetchFieldOptions: async (type: AppointmentDisplayType) => {
               try {
-                return await loadPcEventDisplaySettings();
+                return await loadPcAppointmentDisplaySettings(type);
               } catch (error: any) {
                 return { success: false, message: error?.message || "Erreur lors du chargement des options" };
               }
@@ -541,10 +542,10 @@ export const CalendarModals = memo(({
     handleSaveMobileAppointmentDisplay,
     eventAppointmentDisplay,
     handleSaveEventAppointmentDisplay,
-    mobileAppointmentFieldOptions,
-    mobileAppointmentSettingsLoading,
+    appointmentFieldOptions,
+    appointmentSettingsLoading,
     loadMobileAppointmentSettings,
-    loadPcEventDisplaySettings,
+    loadPcAppointmentDisplaySettings,
     DayTypes,
     user,
     availableConfigs,

@@ -1,4 +1,5 @@
 import { DayType } from "../calendrier";
+import { AppointmentDisplayType, AppointmentFieldPlacement } from "../calendrier/types";
 import { getRequest, postRequest, putRequest, deleteRequest } from "./axios.service";
 
 async function getCalendarConfigsByUserId(userId: number, idPlanning: number) {
@@ -124,21 +125,43 @@ async function updateChantierView(id: number, data: {
   );
 }
 
+const getPlanningDisplayParams = (typeEvenement?: AppointmentDisplayType) => {
+  const params = new URLSearchParams();
+  if (typeEvenement) params.set('typeEvenement', typeEvenement);
+  return params.toString() ?? null;
+};
+
 async function getMobileAppointmentDisplayConfig() {
-  return await getRequest(`/demo/planning/mobile/display`, 'getMobileAppointmentDisplayConfig');
+  return await getRequest(`/demo/planning/mobile/settings`, 'getMobileAppointmentDisplayConfig');
 }
 
-async function getMobileAppointmentDisplayConfigSettings() {
-  return await getRequest(`/demo/planning/mobile/settings`, 'getMobileAppointmentDisplayConfigSettings');
+async function getMobileAppointmentDisplayConfigSettings(type: AppointmentDisplayType) {
+  const params = getPlanningDisplayParams(type);
+  return await getRequest(`/demo/planning/mobile/settings?${params}`, 'getMobileAppointmentDisplayConfigSettings');
+}
+
+async function getPcAppointmentDisplaySettings(type?: AppointmentDisplayType) {
+  const params = getPlanningDisplayParams(type);
+  return await getRequest(`/demo/planning/pc/settings?${params}`, 'getPcAppointmentDisplaySettings');
 }
 
 
 async function saveMobileAppointmentDisplayConfig(data: {
   idPersonnel: number;
-  primaryFields: Array<{ CodeChamp: string; Ligne: number; Position: number }>;
-  secondaryFields: Array<{ CodeChamp: string; Ligne: number; Position: number }>;
+  typeEvenement: AppointmentDisplayType;
+  primaryFields: AppointmentFieldPlacement[];
+  secondaryFields: AppointmentFieldPlacement[];
 }) {
-  return await postRequest('/demo/planning/mobile/save', data, 'saveMobileAppointmentDisplayConfig');
+  const params = getPlanningDisplayParams(data.typeEvenement);
+  return await postRequest('/demo/planning/mobile/save?' + params, data, 'saveMobileAppointmentDisplayConfig');
+}
+
+async function savePcAppointmentDisplayConfig(data: {
+  typeEvenement: AppointmentDisplayType;
+  pcFields: AppointmentFieldPlacement[];
+}) {
+  const params = getPlanningDisplayParams(data.typeEvenement);
+  return await postRequest('/demo/planning/pc/save?' + params, data, 'savePcAppointmentDisplayConfig');
 }
 
 async function deleteChantierVue(id: number) {
@@ -198,7 +221,9 @@ export default {
   updateChantierView,
   getMobileAppointmentDisplayConfig,
   getMobileAppointmentDisplayConfigSettings,
+  getPcAppointmentDisplaySettings,
   saveMobileAppointmentDisplayConfig,
+  savePcAppointmentDisplayConfig,
   setLastChantierView,
   deleteChantierVue,
   updateDayType,

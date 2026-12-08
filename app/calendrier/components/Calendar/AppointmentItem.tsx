@@ -3,7 +3,7 @@ import React, { memo, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useDrag } from 'react-dnd';
 import { format, isWeekend } from 'date-fns';
 import { X } from 'lucide-react';
-import { Appointment, Item, MobileAppointmentDisplayConfig } from '../../types';
+import { Appointment, AppointmentDisplayConfig, AppointmentFieldOption, Item } from '../../types';
 import { CELL_WIDTH, HALF_DAY_INTERVALS, CELL_HEIGHT, DAY_INTERVALS, DAY_MS } from '../../utils/constants';
 import AppointmentMetadata from './AppointmentIcon';
 import {
@@ -17,7 +17,8 @@ import {
 import { useAuth } from '../../hooks/utils/AuthContext';
 import { useCalendarView } from '../../hooks';
 import { evenementService } from '@/app/service';
-import { DragOverTarget, MobileAppointmentFieldOption } from './MobileCalendar/AppointmentList';
+import { DragOverTarget } from './MobileCalendar/AppointmentList';
+import { getAppointmentImageFieldCode } from '../../utils/appointmentDisplay';
 
 interface AppointmentItemProps {
   appointment: Appointment;
@@ -32,8 +33,8 @@ interface AppointmentItemProps {
   absoluteWidth?: number;
   absoluteTop?: number;
   event: Item;
-  appointmentDisplayConfig?: MobileAppointmentDisplayConfig | null;
-  mobileAppointmentFieldOptions?: MobileAppointmentFieldOption[];
+  appointmentDisplayConfig?: AppointmentDisplayConfig | null;
+  appointmentFieldOptions?: AppointmentFieldOption[];
   chargeeAffaire: string;
   employeeName?: string;
   source?: 'calendar' | 'demo';
@@ -63,7 +64,8 @@ interface AppointmentItemProps {
     fieldCode?: string,
     blocked?: boolean,
     insertRow?: boolean,
-    surface?: "fieldNames" | "values"
+    surface?: "fieldNames" | "values",
+    imageSide?: "before" | "after"
   ) => void;
   onPreviewDragLeave?: () => void;
   onPreviewDrop?: (
@@ -71,7 +73,8 @@ interface AppointmentItemProps {
     column: "primaryFields" | "secondaryFields",
     rowIndex?: number,
     targetFieldCode?: string,
-    insertRow?: boolean
+    insertRow?: boolean,
+    imageSide?: "before" | "after"
   ) => void;
   onRemoveField?: (column: "primaryFields" | "secondaryFields", fieldCode: string) => void;
 }
@@ -100,7 +103,7 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
   isFullDay,
   event,
   appointmentDisplayConfig,
-  mobileAppointmentFieldOptions: propFieldOptions,
+  appointmentFieldOptions: propFieldOptions,
   employeeName,
   mainScrollRef,
   chargeeAffaire,
@@ -133,12 +136,22 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
   onRemoveField,
 }) => {
   const { hasPermission } = useAuth();
-  const { eventAppointmentDisplay, mobileAppointmentFieldOptions: contextFieldOptions } = useCalendarView();
-
-  const mobileAppointmentFieldOptions = propFieldOptions ?? contextFieldOptions;
+  const {
+    eventAppointmentDisplay,
+    eventAppointmentDisplays,
+    appointmentFieldOptions: contextFieldOptions,
+  } = useCalendarView();
+  const appointmentFieldOptions = propFieldOptions ?? contextFieldOptions;
+  const appointmentDisplayType =
+    event.Type === 'Projet'
+      ? 'Projet'
+      : event.Type === 'Paie'
+        ? 'SocialRubriquePaie'
+        : 'PlanningRubriquePersonnalise';
   const displayConfig = appointmentDisplayConfig === undefined
-    ? eventAppointmentDisplay
+    ? eventAppointmentDisplays[appointmentDisplayType] ?? eventAppointmentDisplay
     : appointmentDisplayConfig;
+  const imageFieldCode = getAppointmentImageFieldCode(appointmentFieldOptions);
 
   const canEdit = useMemo(() => {
     if (event.Type === 'Projet') {
@@ -376,16 +389,29 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
     return iconSpace + 4;
   }, [appointment.AnnotationPlanningEvenement, appointment.Etiquette, isGhost, preview, tagPlacement]);
 
-  const { titleText, primaryLabel, secondaryLabel } = useMemo(() => {
+  const {
+    titleText,
+    primaryLabel,
+    secondaryLabel,
+    primaryDisplayFields,
+    secondaryDisplayFields,
+  } = useMemo(() => {
     if (!event) {
-      return { titleText: '', primaryLabel: '', secondaryLabel: '' };
+      return {
+        titleText: '',
+        primaryLabel: '',
+        secondaryLabel: '',
+        primaryDisplayFields: [] as Array<{ field: string; value: string }>,
+        secondaryDisplayFields: [] as Array<{ field: string; value: string }>,
+      };
     }
 
     if (displayConfig) {
       const getFieldValue = (field: string): string => {
-        const option = mobileAppointmentFieldOptions.find((fieldOption) => fieldOption.Code === field);
+        if (field === imageFieldCode) return '';
+        const option = appointmentFieldOptions.find((fieldOption) => fieldOption.Code === field);
         if (option?.CaractereSpecial || displayConfig.specialFields?.includes(field)) {
-          return displayConfig.fieldLabels?.[field] || option?.Libelle || field;
+          return field;
         }
 
         const values: Record<string, unknown> = {
@@ -429,12 +455,22 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
 
       const primaryFields = displayConfig.primaryFieldRows?.flat() || displayConfig.primaryFields;
       const secondaryFields = displayConfig.secondaryFieldRows?.flat() || displayConfig.secondaryFields;
-      const primaryLabel = primaryFields.map(getFieldValue).filter(Boolean).join(' · ');
-      const secondaryLabel = secondaryFields.map(getFieldValue).filter(Boolean).join(' · ');
+      const primaryDisplayFields = primaryFields.map((field) => ({
+        field,
+        value: getFieldValue(field),
+      }));
+      const secondaryDisplayFields = secondaryFields.map((field) => ({
+        field,
+        value: getFieldValue(field),
+      }));
+      const primaryLabel = primaryDisplayFields.map(({ value }) => value).filter(Boolean).join('');
+      const secondaryLabel = secondaryDisplayFields.map(({ value }) => value).filter(Boolean).join('');
       return {
         titleText: [primaryLabel, secondaryLabel].filter(Boolean).join(' - '),
         primaryLabel,
         secondaryLabel,
+        primaryDisplayFields,
+        secondaryDisplayFields,
       };
     }
 
@@ -447,6 +483,8 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
         titleText: [codeAndId, event.LibellePlanningRessource].filter(Boolean).join(' - '),
         primaryLabel: codeAndId,
         secondaryLabel: chargeeAffaire,
+        primaryDisplayFields: [],
+        secondaryDisplayFields: [],
       };
     }
 
@@ -454,6 +492,8 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
       titleText: event.LibellePlanningRessource,
       primaryLabel: event.LibellePlanningRessource,
       secondaryLabel: appointment.EtapeValidation,
+      primaryDisplayFields: [],
+      secondaryDisplayFields: [],
     };
   }, [
     event,
@@ -461,9 +501,63 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
     chargeeAffaire,
     employeeName,
     displayConfig,
-    mobileAppointmentFieldOptions,
+    appointmentFieldOptions,
+    imageFieldCode,
   ]);
 
+  const imageFieldIndex = primaryDisplayFields.findIndex(({ field }) => field === imageFieldCode);
+  const hasConfiguredImageField = Boolean(displayConfig && imageFieldIndex !== -1);
+  const secondaryImageSplitIndex = hasConfiguredImageField
+    ? Math.max(
+        0,
+        Math.min(
+          displayConfig?.secondaryImageSplitIndex ??
+            Math.min(imageFieldIndex, secondaryDisplayFields.length),
+          imageFieldIndex,
+          secondaryDisplayFields.length
+        )
+      )
+    : 0;
+  const imageGridColumnCount = Math.max(
+    primaryDisplayFields.length,
+    hasConfiguredImageField
+      ? imageFieldIndex + 1 + secondaryDisplayFields.length - secondaryImageSplitIndex
+      : secondaryDisplayFields.length,
+    1
+  );
+  const hasSecondaryDisplayValues = secondaryDisplayFields.some(({ value }) => Boolean(value));
+  const previewPrimaryFields =
+    displayConfig?.primaryFieldRows?.[0]?.length
+      ? displayConfig.primaryFieldRows[0]
+      : displayConfig?.primaryFields ?? [];
+  const previewSecondaryFields =
+    displayConfig?.secondaryFieldRows?.[0]?.length
+      ? displayConfig.secondaryFieldRows[0]
+      : displayConfig?.secondaryFields ?? [];
+  const previewImageIndex = imageFieldCode
+    ? previewPrimaryFields.indexOf(imageFieldCode)
+    : -1;
+  const hasPreviewImageField = Boolean(preview && displayConfig && previewImageIndex !== -1);
+  const previewImageSplitIndex = hasPreviewImageField
+    ? Math.max(
+        0,
+        Math.min(
+          displayConfig?.secondaryImageSplitIndex ??
+            Math.min(previewImageIndex, previewSecondaryFields.length),
+          previewImageIndex,
+          previewSecondaryFields.length
+        )
+      )
+    : 0;
+  const previewImageColumn = previewImageIndex + 1;
+  const previewGridColumnCount = Math.max(
+    previewPrimaryFields.length,
+    hasPreviewImageField
+      ? previewImageColumn + previewSecondaryFields.length - previewImageSplitIndex
+      : previewSecondaryFields.length,
+    3,
+    1
+  );
   const appointmentColor = event?.CouleurFondPlanningRessource || '#1E40AF';
   const appointmentBorderColor = event?.CouleurBordurePlanningRessource || '#1E40AF';
   const appointmentTextColor = event?.CouleurTextePlanningRessource || '#FFFFFF';
@@ -508,6 +602,351 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
   const isSmallAppointment = appointmentWidthPx < (INTERVAL_WIDTH * 1.5);
   const handleWidth = `${Math.min(appointmentWidthPx * 0.1, 12)}px`;
   const canInteract = source === 'calendar' && !isInactive && !isLocked;
+
+  const renderPreviewImageLayout = (): React.ReactNode => {
+    if (!imageFieldCode) return null;
+    const previewImageCode = imageFieldCode;
+    const rowCodesByIndex = [previewPrimaryFields, previewSecondaryFields];
+    const isSpecialField = (fieldCode: string) =>
+      displayConfig?.specialFields?.includes(fieldCode) ||
+      appointmentFieldOptions.find((option) => option.Code === fieldCode)?.CaractereSpecial === true;
+    const isRowBlocked = (
+      rowCodes: string[],
+      incomingCode: string | undefined,
+      rowIndex: number,
+      imageSide?: 'before' | 'after'
+    ) => {
+      if (incomingCode === imageFieldCode && rowIndex !== 0) return true;
+      if (
+        incomingCode === imageFieldCode &&
+        rowIndex === 0 &&
+        previewSecondaryFields.length > 2
+      ) {
+        return true;
+      }
+      const currentFields = rowCodes.filter((field) => field !== incomingCode);
+      const specialCount = currentFields.filter(isSpecialField).length;
+      const regularCount = currentFields.length - specialCount;
+      if (rowIndex === 1) {
+        const sourceIndex = rowCodes.indexOf(incomingCode ?? '');
+        const splitIndex = Math.max(
+          0,
+          previewImageSplitIndex -
+            (sourceIndex >= 0 && sourceIndex < previewImageSplitIndex ? 1 : 0)
+        );
+        const side =
+          imageSide ??
+          (sourceIndex >= 0 && sourceIndex < previewImageSplitIndex ? 'before' : 'after');
+        const sideCapacity =
+          side === 'before' ? previewImageIndex : 3 - previewImageColumn;
+        const sideCount = side === 'before' ? splitIndex : currentFields.length - splitIndex;
+        if (sideCount >= sideCapacity) return true;
+      }
+      if (!incomingCode) return regularCount >= 3 && specialCount >= 1;
+      return isSpecialField(incomingCode) ? specialCount >= 1 : regularCount >= 3;
+    };
+    const renderField = (
+      fieldCode: string,
+      rowCodes: string[],
+      rowIndex: number,
+      column: 'primaryFields' | 'secondaryFields',
+      fieldIndex: number
+    ) => {
+      const option = appointmentFieldOptions.find((item) => item.Code === fieldCode);
+      const fieldLabel = displayConfig?.fieldLabels?.[fieldCode] || option?.Libelle || fieldCode;
+      const label = fieldCode === imageFieldCode ? `${fieldLabel} (2 lignes)` : fieldLabel;
+      const nextFieldCode = rowCodes[fieldIndex + 1];
+      const imageSide =
+        rowIndex === 1
+          ? fieldIndex < previewImageSplitIndex
+            ? 'before'
+            : 'after'
+          : undefined;
+      const blocked = isRowBlocked(rowCodes, draggedFieldCode, rowIndex, imageSide);
+      const isTargetBefore =
+        dragOverInfo?.column === column &&
+        dragOverInfo?.rowIndex === rowIndex &&
+        dragOverInfo?.fieldCode === fieldCode &&
+        !blocked;
+
+      return (
+        <div
+          key={fieldCode}
+          draggable
+          onDragStart={(e) => {
+            e.stopPropagation();
+            onFieldDragStart?.(e, column, fieldCode);
+          }}
+          onDragOver={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            const rect = e.currentTarget.getBoundingClientRect();
+            const isBefore = e.clientX - rect.left < rect.width / 2;
+            const targetCode = isBefore ? fieldCode : nextFieldCode;
+            const incoming = draggedFieldCode || e.dataTransfer.getData('text/plain');
+            onPreviewDragOver?.(
+              e,
+              column,
+              rowIndex,
+              targetCode,
+              isRowBlocked(rowCodes, incoming, rowIndex, imageSide),
+              false,
+              'values',
+              imageSide
+            );
+          }}
+          onDragLeave={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            onPreviewDragLeave?.();
+          }}
+          onDrop={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            const rect = e.currentTarget.getBoundingClientRect();
+            const isBefore = e.clientX - rect.left < rect.width / 2;
+            const targetCode = isBefore ? fieldCode : nextFieldCode;
+            const incoming = draggedFieldCode || e.dataTransfer.getData('text/plain');
+            if (!isRowBlocked(rowCodes, incoming, rowIndex, imageSide)) {
+              onPreviewDrop?.(e, column, rowIndex, targetCode, false, imageSide);
+            }
+          }}
+          className={`relative group/field inline-flex min-w-0 max-w-full items-center gap-0.5 rounded px-1 py-0.5 cursor-grab active:cursor-grabbing bg-black/15 hover:bg-black/25 transition-all ${
+            highlightedFieldCode === fieldCode ? 'ring-2 ring-white bg-white/25' : ''
+          }`}
+        >
+          {isTargetBefore && (
+            <span className="absolute -left-1 inset-y-0 w-1 bg-white rounded-full shadow-md z-30 animate-pulse" />
+          )}
+          {fieldCode === imageFieldCode && event?.Image?.image ? (
+            <img
+              src={event.Image.image}
+              draggable={false}
+              className="h-6 w-6 flex-shrink-0 rounded-full object-cover"
+              loading="lazy"
+              alt={label}
+            />
+          ) : (
+            <span className="min-w-0 truncate">{label}</span>
+          )}
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onRemoveField?.(column, fieldCode);
+            }}
+            className="cursor-pointer ml-0.5 shrink-0 opacity-0 group-hover/field:opacity-100 rounded p-0.5 hover:bg-red-500/80 transition-opacity"
+            title="Retirer ce champ"
+            aria-label={`Retirer ${label}`}
+          >
+            <X size={11} />
+          </button>
+        </div>
+      );
+    };
+
+    return (
+      <div
+        className="grid min-w-0 flex-1 items-stretch gap-x-0.5 gap-y-1 overflow-hidden"
+        style={{
+          gridTemplateColumns: Array.from(
+            { length: previewGridColumnCount },
+            (_, index) => index + 1 === previewImageColumn ? '24px' : 'minmax(0, 1fr)'
+          ).join(' '),
+          gridTemplateRows: 'repeat(2, minmax(28px, auto))',
+        }}
+      >
+        {[0, 1].flatMap((rowIndex) => {
+          const rowCodes = rowCodesByIndex[rowIndex]!;
+          const column = rowIndex === 0 ? 'primaryFields' : 'secondaryFields';
+          return Array.from({ length: previewGridColumnCount }, (_, columnIndex) => {
+            const gridColumn = columnIndex + 1;
+            if (gridColumn === previewImageColumn) return null;
+
+            const fieldIndex =
+              rowIndex === 0
+                ? gridColumn - 1
+                : gridColumn < previewImageColumn
+                  ? gridColumn - 1
+                  : previewImageSplitIndex + gridColumn - previewImageColumn - 1;
+            const fieldCode =
+              rowIndex === 1 && gridColumn < previewImageColumn
+                ? fieldIndex < previewImageSplitIndex
+                  ? rowCodes[fieldIndex]
+                  : undefined
+                : rowCodes[fieldIndex] === previewImageCode
+                  ? undefined
+                  : rowCodes[fieldIndex];
+            const targetFieldCode =
+              rowIndex === 1 && gridColumn < previewImageColumn
+                ? rowCodes[Math.min(gridColumn - 1, previewImageSplitIndex)]
+                : fieldCode;
+            const imageSide =
+              rowIndex === 1
+                ? gridColumn < previewImageColumn
+                  ? 'before'
+                  : 'after'
+                : undefined;
+            const isActiveTarget =
+              dragOverInfo?.column === column &&
+              dragOverInfo?.rowIndex === rowIndex &&
+              dragOverInfo?.fieldCode === targetFieldCode &&
+              dragOverInfo?.imageSide === imageSide &&
+              !dragOverInfo?.blocked;
+
+            return (
+              <div
+                key={`${rowIndex}-${gridColumn}`}
+                style={{ gridColumn, gridRow: rowIndex + 1 }}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  const incoming = draggedFieldCode || e.dataTransfer.getData('text/plain');
+                  const isBlocked = isRowBlocked(rowCodes, incoming, rowIndex, imageSide);
+                  e.dataTransfer.dropEffect = isBlocked ? 'none' : 'move';
+                  onPreviewDragOver?.(
+                    e,
+                    column,
+                    rowIndex,
+                    targetFieldCode,
+                    isBlocked,
+                    false,
+                    'values',
+                    imageSide
+                  );
+                }}
+                onDragLeave={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onPreviewDragLeave?.();
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  const incoming = draggedFieldCode || e.dataTransfer.getData('text/plain');
+                  if (!isRowBlocked(rowCodes, incoming, rowIndex, imageSide)) {
+                    onPreviewDrop?.(e, column, rowIndex, targetFieldCode, false, imageSide);
+                  }
+                }}
+                className={`relative flex min-w-0 items-center overflow-hidden rounded px-0.5 ${
+                  fieldCode ? '' : 'border border-dashed border-white/40'
+                } ${isActiveTarget ? 'bg-white/15' : ''} ${
+                  dragOverInfo?.blocked &&
+                  dragOverInfo.column === column &&
+                  dragOverInfo.rowIndex === rowIndex &&
+                  dragOverInfo.imageSide === imageSide
+                    ? 'bg-red-500/30 ring-1 ring-red-300'
+                    : ''
+                }`}
+              >
+                {fieldCode
+                  ? renderField(fieldCode, rowCodes, rowIndex, column, fieldIndex)
+                  : null}
+              </div>
+            );
+          });
+        })}
+        <div
+          draggable
+          onDragStart={(e) => {
+            e.stopPropagation();
+            onFieldDragStart?.(e, 'primaryFields', previewImageCode);
+          }}
+          onDragOver={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            const rect = e.currentTarget.getBoundingClientRect();
+            const isSecondRow = e.clientY >= rect.top + rect.height / 2;
+            const rowIndex = isSecondRow ? 1 : 0;
+            const column = isSecondRow ? 'secondaryFields' : 'primaryFields';
+            const rowCodes = rowCodesByIndex[rowIndex]!;
+            const imageSide = isSecondRow
+              ? e.clientX - rect.left < rect.width / 2
+                ? 'before'
+                : 'after'
+              : undefined;
+            const targetFieldCode = isSecondRow
+              ? rowCodes[previewImageSplitIndex]
+              : e.clientX - rect.left < rect.width / 2
+                ? previewImageCode
+                : previewPrimaryFields[previewImageIndex + 1];
+            const incoming = draggedFieldCode || e.dataTransfer.getData('text/plain');
+            const blocked = isRowBlocked(rowCodes, incoming, rowIndex, imageSide);
+            e.dataTransfer.dropEffect = blocked ? 'none' : 'move';
+            onPreviewDragOver?.(
+              e,
+              column,
+              rowIndex,
+              targetFieldCode,
+              blocked,
+              false,
+              'values',
+              imageSide
+            );
+          }}
+          onDragLeave={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            onPreviewDragLeave?.();
+          }}
+          onDrop={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            const rect = e.currentTarget.getBoundingClientRect();
+            const isSecondRow = e.clientY >= rect.top + rect.height / 2;
+            const rowIndex = isSecondRow ? 1 : 0;
+            const column = isSecondRow ? 'secondaryFields' : 'primaryFields';
+            const rowCodes = rowCodesByIndex[rowIndex]!;
+            const imageSide = isSecondRow
+              ? e.clientX - rect.left < rect.width / 2
+                ? 'before'
+                : 'after'
+              : undefined;
+            const targetFieldCode = isSecondRow
+              ? rowCodes[previewImageSplitIndex]
+              : e.clientX - rect.left < rect.width / 2
+                ? previewImageCode
+                : previewPrimaryFields[previewImageIndex + 1];
+            const incoming = draggedFieldCode || e.dataTransfer.getData('text/plain');
+            if (!isRowBlocked(rowCodes, incoming, rowIndex, imageSide)) {
+              onPreviewDrop?.(e, column, rowIndex, targetFieldCode, false, imageSide);
+            }
+          }}
+          className={`relative group/field flex min-w-0 items-center justify-center overflow-hidden rounded bg-black/15 ${
+            highlightedFieldCode === previewImageCode ? 'ring-2 ring-white bg-white/25' : ''
+          }`}
+          style={{
+            gridColumn: previewImageColumn,
+            gridRow: '1 / span 2',
+          }}
+        >
+          {event?.Image?.image ? (
+            <img
+              src={event.Image.image}
+              draggable={false}
+              className="h-6 w-6 rounded-full object-cover"
+              loading="lazy"
+              alt="Image (2 lignes)"
+            />
+          ) : (
+            <span className="text-[10px] italic opacity-75">Image</span>
+          )}
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onRemoveField?.('primaryFields', previewImageCode);
+            }}
+            className="absolute right-0 top-0 cursor-pointer rounded bg-black/40 p-0.5 opacity-0 group-hover/field:opacity-100 hover:bg-red-500/80"
+            title="Retirer l'image"
+            aria-label="Retirer l'image"
+          >
+            <X size={11} />
+          </button>
+        </div>
+      </div>
+    );
+  };
 
   const attachDragRef = useCallback((node: HTMLDivElement | null) => {
     if (node && canInteract && canEdit) drag(node);
@@ -634,19 +1073,22 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
       {!isGhost && (
         <div
           ref={contentRef}
-          className={`relative z-10 flex items-center gap-2 h-full ${source === 'calendar' ? 'w-fit max-w-full' : 'w-full'}`}
+          className="relative z-10 flex h-full w-full min-w-0 items-center gap-2"
           style={{
             opacity: isInactive ? 0.5 : 1,
             paddingRight: chargeAffairePaddingRight > 0 ? `${chargeAffairePaddingRight}px` : undefined,
           }}
         >
-          {event?.Image?.image ? (
+          {event?.Image?.image && !hasConfiguredImageField ? (
             <img src={event.Image.image} draggable={false} className="w-6 h-6 object-cover flex-shrink-0 rounded-full" loading="lazy" alt="" />
-          ) : (
+          ) : !hasConfiguredImageField ? (
             <div className="w-6 h-6 flex items-center justify-center rounded-full flex-shrink-0" />
-          )}
+          ) : null}
 
           {preview && displayConfig ? (
+            hasPreviewImageField ? (
+              renderPreviewImageLayout()
+            ) : (
             <div className="flex flex-col min-w-0 flex-1 justify-center gap-1">
               {([0, 1] as const).map((rowIndex) => {
                 const column: "primaryFields" | "secondaryFields" =
@@ -658,9 +1100,10 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
 
                 const checkSpecial = (code: string) =>
                   displayConfig.specialFields?.includes(code) ||
-                  mobileAppointmentFieldOptions.find((o) => o.Code === code)?.CaractereSpecial === true;
+                  appointmentFieldOptions.find((o) => o.Code === code)?.CaractereSpecial === true;
 
                 const isRowBlocked = (incomingCode?: string) => {
+                  if (incomingCode === imageFieldCode && rowIndex !== 0) return true;
                   const filtered = rowCodes.filter((f) => f !== incomingCode);
                   const specialCount = filtered.filter(checkSpecial).length;
                   const regularCount = filtered.length - specialCount;
@@ -723,9 +1166,11 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
                       </span>
                     ) : (
                       rowCodes.map((fieldCode, idx) => {
-                        const option = mobileAppointmentFieldOptions.find((o) => o.Code === fieldCode);
-                        const label =
+                        const option = appointmentFieldOptions.find((o) => o.Code === fieldCode);
+                        const fieldLabel =
                           displayConfig.fieldLabels?.[fieldCode] || option?.Libelle || fieldCode;
+                        const label =
+                          fieldCode === imageFieldCode ? `${fieldLabel} (2 lignes)` : fieldLabel;
                         const nextFieldCode = rowCodes[idx + 1];
                         const blocked = isRowBlocked(draggedFieldCode);
                         const isTargetBefore =
@@ -785,7 +1230,17 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
                               <span className="absolute -left-1 inset-y-0 w-1 bg-white rounded-full shadow-md z-30 animate-pulse" />
                             )}
 
-                            <span className="truncate max-w-[140px]">{label}</span>
+                            {fieldCode === imageFieldCode && event?.Image?.image ? (
+                              <img
+                                src={event.Image.image}
+                                draggable={false}
+                                className="h-6 w-6 rounded-full object-cover"
+                                loading="lazy"
+                                alt={label}
+                              />
+                            ) : (
+                              <span className="truncate max-w-[140px]">{label}</span>
+                            )}
 
                             <button
                               type="button"
@@ -820,21 +1275,87 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
                 );
               })}
             </div>
+            )
           ) : (
-            <div className="flex flex-col min-w-0 flex-1">
-              <div className="flex items-center gap-1.5 overflow-hidden">
+            hasConfiguredImageField ? (
+              <>
                 {isLocked && LOCK_ICON_SVG}
-                <span className="appointment-text flex-grow font-semibold truncate max-w-full text-xs">
-                  {primaryLabel}
-                </span>
-              </div>
+                <div
+                  className="grid min-w-0 flex-1 items-center gap-x-0.5 overflow-hidden px-1.5 py-0.5"
+                  style={{
+                    gridTemplateColumns: Array.from(
+                      { length: imageGridColumnCount },
+                                (_, index) => index === imageFieldIndex ? '24px' : 'minmax(0, 1fr)'
+                    ).join(' '),
+                    gridTemplateRows: 'repeat(2, minmax(0, 1fr))',
+                  }}
+                >
+                  {primaryDisplayFields.map(({ field, value }, index) =>
+                    field === imageFieldCode || !value ? null : (
+                      <span
+                        key={`primary-${field}`}
+                        className="appointment-text w-full min-w-0 truncate text-xs font-semibold"
+                        style={{
+                          gridColumn: index + 1,
+                          gridRow: hasSecondaryDisplayValues ? 1 : '1 / span 2',
+                        }}
+                      >
+                        {value}
+                      </span>
+                    )
+                  )}
+                  <div
+                    className="flex items-center justify-center"
+                    style={{
+                      gridColumn: imageFieldIndex + 1,
+                      gridRow: '1 / span 2',
+                    }}
+                  >
+                    {event?.Image?.image ? (
+                      <img
+                        src={event.Image.image}
+                        draggable={false}
+                        className="h-6 w-6 rounded-full object-cover"
+                        loading="lazy"
+                        alt=""
+                      />
+                    ) : (
+                      <div className="h-6 w-6 rounded-full" />
+                    )}
+                  </div>
+                  {secondaryDisplayFields.map(({ field, value }, index) =>
+                    !value ? null : (
+                      <span
+                        key={`secondary-${field}`}
+                        className="w-full min-w-0 truncate text-xs opacity-95"
+                        style={{
+                          gridColumn:
+                            index < secondaryImageSplitIndex
+                              ? index + 1
+                              : imageFieldIndex + 2 + index - secondaryImageSplitIndex,
+                          gridRow: 2,
+                        }}
+                      >
+                        {value}
+                      </span>
+                    )
+                  )}
+                </div>
+              </>
+            ) : (
+              <div className="flex min-w-0 flex-1 flex-col">
+                <div className="flex items-center gap-1.5 overflow-hidden">
+                  {isLocked && LOCK_ICON_SVG}
+                  <span className="appointment-text flex-grow truncate max-w-full text-xs font-semibold">
+                    {primaryLabel}
+                  </span>
+                </div>
 
-              <div className="flex items-center gap-2 text-xs truncate">
-                <span className="truncate">
-                  {secondaryLabel}
-                </span>
+                <div className="flex items-center gap-2 text-xs truncate">
+                  <span className="truncate">{secondaryLabel}</span>
+                </div>
               </div>
-            </div>
+            )
           )}
         </div>
       )}

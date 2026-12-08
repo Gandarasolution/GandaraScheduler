@@ -3,7 +3,7 @@
  * Centralise toute la logique de configuration et de dimension
  */
 
-import { useState, useCallback, useMemo, useEffect, MutableRefObject } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import { CalendarConfig, User } from '@/app/calendrier';
 import calendarConfigService from '@/app/service/calendarConfig.service';
 import { useAuth } from '../utils/AuthContext';
@@ -20,21 +20,35 @@ export function useCalendarConfig({ user, idPlanning, setCurrentCalendarConfig }
   const [configs, setConfigs] = useState<CalendarConfig[]>([]);
   const [isConfigModalOpen, setIsConfigModalOpen] = useState(false);
   const [editingConfig, setEditingConfig] = useState<CalendarConfig | null>(null);
+  const configsRequestRef = useRef<Promise<void> | null>(null);
 
-  const loadConfigs = async () => {
-    //console.log('Loading configs with permission:', hasPermission);
+  const loadConfigs = useCallback(async () => {
+    if (configsRequestRef.current) {
+      return configsRequestRef.current;
+    }
+
+    const request = (async () => {
       const response = await calendarConfigService.getCalendarConfigsByUserId(user.IdPersonnel, idPlanning);
-      //console.log('Load Configs Response:', response);
-      
+
       if (response?.success && Array.isArray(response.data.Configs)) {
-
         setConfigs(response.data.Configs);
-        setCurrentCalendarConfig(response.data.Configs.find((config: { IdPlanningVue: number | null; }) => Number(config.IdPlanningVue) === Number(currentVueId)) || null);
-        return response;
-      }+
+        setCurrentCalendarConfig(response.data.Configs.find((config: { IdPlanningVue: number | null }) =>
+          Number(config.IdPlanningVue) === Number(currentVueId)
+        ) || null);
+      } else {
+        setConfigs([]);
+      }
+    })();
 
-      setConfigs([]);
-  }; 
+    configsRequestRef.current = request;
+    try {
+      await request;
+    } finally {
+      if (configsRequestRef.current === request) {
+        configsRequestRef.current = null;
+      }
+    }
+  }, [currentVueId, idPlanning, setCurrentCalendarConfig, user.IdPersonnel]);
 
   const openConfigModal = useCallback(() => {
     setIsConfigModalOpen(true);

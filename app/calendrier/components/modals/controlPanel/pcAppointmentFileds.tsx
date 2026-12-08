@@ -1,21 +1,28 @@
 "use client";
 
 import React, { useState, useRef, useEffect, useCallback, useMemo } from "react";
-import { MobileAppointmentDisplayConfig } from "@/app/calendrier/types";
+import {
+  APPOINTMENT_DISPLAY_TYPES,
+  AppointmentDisplayConfig,
+  AppointmentDisplayType,
+  AppointmentFieldOption,
+} from "@/app/calendrier/types";
 import { AppointmentItem } from "../../Calendar";
-import { DragOverTarget, MobileAppointmentFieldOption } from "../../Calendar/MobileCalendar/AppointmentList";
-import { SaveAction, previewAppointment, previewItem, previewEmployee } from "./ControlPanelModal";
+import { DragOverTarget } from "../../Calendar/MobileCalendar/AppointmentList";
+import { SaveAction, getPreviewItem, previewAppointment, previewEmployee } from "./ControlPanelModal";
 import { Loader } from "../..";
 import { AvailableFieldsPalette } from "./ui/AvailableFieldsPalette";
+import { getAppointmentImageFieldCode } from "@/app/calendrier/utils/appointmentDisplay";
 
 const MAX_PC_DISPLAY_ROWS = 2;
 const MAX_PC_REGULAR_FIELDS_PER_ROW = 3;
 const MAX_PC_SPECIAL_FIELDS_PER_ROW = 1;
+const MAX_PC_DISPLAY_POSITIONS = 3;
 
-const isSpecialField = (field: string, options: MobileAppointmentFieldOption[]) =>
+const isSpecialField = (field: string, options: AppointmentFieldOption[]) =>
   options.find((option) => option.Code === field)?.CaractereSpecial === true;
 
-const getPcDisplayRows = (config: MobileAppointmentDisplayConfig): string[][] => {
+const getPcDisplayRows = (config: AppointmentDisplayConfig): string[][] => {
   const primaryRows = config.primaryFieldRows?.length
     ? config.primaryFieldRows
     : config.primaryFields.length
@@ -36,7 +43,7 @@ const getPcDisplayRows = (config: MobileAppointmentDisplayConfig): string[][] =>
 
 const limitPcDisplayRows = (
   rows: string[][],
-  options: MobileAppointmentFieldOption[]
+  options: AppointmentFieldOption[]
 ): string[][] =>
   rows.slice(0, MAX_PC_DISPLAY_ROWS).map((row) => {
     let regularCount = 0;
@@ -53,6 +60,60 @@ const limitPcDisplayRows = (
     });
   });
 
+const normalizePcDisplayRows = (
+  rows: string[][],
+  options: AppointmentFieldOption[]
+): string[][] => {
+  const normalizedRows = rows
+    .slice(0, MAX_PC_DISPLAY_ROWS)
+    .map((row) => [...new Set(row)]);
+  while (normalizedRows.length < MAX_PC_DISPLAY_ROWS) normalizedRows.push([]);
+
+  const imageFieldCode = getAppointmentImageFieldCode(options);
+  if (imageFieldCode) {
+    const primaryRow = normalizedRows[0]!;
+    const secondaryRow = normalizedRows[1]!;
+    const imageIndex = secondaryRow.indexOf(imageFieldCode);
+    if (imageIndex !== -1) {
+      secondaryRow.splice(imageIndex, 1);
+      if (!primaryRow.includes(imageFieldCode)) {
+        primaryRow.splice(Math.min(imageIndex, primaryRow.length), 0, imageFieldCode);
+      }
+    }
+
+    const primaryImageIndex = primaryRow.indexOf(imageFieldCode);
+    if (primaryImageIndex >= MAX_PC_REGULAR_FIELDS_PER_ROW) {
+      primaryRow.splice(primaryImageIndex, 1);
+      primaryRow.splice(MAX_PC_REGULAR_FIELDS_PER_ROW - 1, 0, imageFieldCode);
+    }
+  }
+
+  return limitPcDisplayRows(normalizedRows, options);
+};
+
+const getPcImageSplitIndex = (
+  config: AppointmentDisplayConfig,
+  options: AppointmentFieldOption[]
+): number | undefined => {
+  const imageFieldCode = getAppointmentImageFieldCode(options);
+  if (!imageFieldCode) return undefined;
+  const rows = normalizePcDisplayRows(getPcDisplayRows(config), options);
+  const imageIndex = rows[0]!.indexOf(imageFieldCode);
+  if (imageIndex === -1) return undefined;
+  const configuredIndex = config.secondaryImageSplitIndex;
+  const initialSplitIndex =
+    typeof configuredIndex === "number" &&
+    Number.isInteger(configuredIndex) &&
+    configuredIndex >= 0
+      ? configuredIndex
+      : imageIndex;
+  return Math.min(
+    initialSplitIndex,
+    imageIndex,
+    rows[1]!.length
+  );
+};
+
 export const PcEventDisplayEditor = ({
   setting,
   registerSaveAction,
@@ -60,7 +121,14 @@ export const PcEventDisplayEditor = ({
   setting: any;
   registerSaveAction: (id: string, action: SaveAction | null) => void;
 }) => {
-  const [rows, setRows] = useState<string[][]>(() => getPcDisplayRows(setting.value));
+  const options = (setting.options || []) as AppointmentFieldOption[];
+  const imageFieldCode = getAppointmentImageFieldCode(options);
+  const [rows, setRows] = useState<string[][]>(() =>
+    normalizePcDisplayRows(getPcDisplayRows(setting.value), options)
+  );
+  const [imageSplitIndex, setImageSplitIndex] = useState<number | undefined>(() =>
+    getPcImageSplitIndex(setting.value, options)
+  );
   const [draggedField, setDraggedField] = useState<string | null>(null);
   const [dragOverInfo, setDragOverInfo] = useState<DragOverTarget>(null);
   const [highlightedFieldCode, setHighlightedFieldCode] = useState<string | null>(null);
@@ -68,18 +136,20 @@ export const PcEventDisplayEditor = ({
   const [areOptionsLoaded, setAreOptionsLoaded] = useState(typeof setting.fetchFieldOptions !== "function");
   const [optionsError, setOptionsError] = useState<string | null>(null);
   const hasFetchedOptions = useRef(false);
-  const options = (setting.options || []) as MobileAppointmentFieldOption[];
+  const [selectedType, setSelectedType] = useState<AppointmentDisplayType>("Projet");
+  const previewItemForType = useMemo(() => getPreviewItem(selectedType), [selectedType]);
 
   useEffect(() => {
-    setRows(getPcDisplayRows(setting.value));
-  }, [setting.value]);
+    setRows(normalizePcDisplayRows(getPcDisplayRows(setting.value), options));
+    setImageSplitIndex(getPcImageSplitIndex(setting.value, options));
+  }, [options, setting.value]);
 
   useEffect(() => {
     if (typeof setting.fetchFieldOptions !== "function" || hasFetchedOptions.current) return;
     hasFetchedOptions.current = true;
     setIsLoadingOptions(true);
     setting
-      .fetchFieldOptions()
+      .fetchFieldOptions(selectedType)
       .then((result: { success?: boolean; message?: string }) => {
         if (result?.success === false) {
           setOptionsError(result.message || "Impossible de charger les champs disponibles.");
@@ -95,50 +165,86 @@ export const PcEventDisplayEditor = ({
       .finally(() => {
         setIsLoadingOptions(false);
       });
-  }, [setting.fetchFieldOptions]);
+  }, [setting.fetchFieldOptions, selectedType]);
+
+  const handleTypeChange = async (type: AppointmentDisplayType) => {
+    if (type === selectedType || typeof setting.fetchFieldOptions !== "function") return;
+    setIsLoadingOptions(true);
+    setOptionsError(null);
+    setAreOptionsLoaded(false);
+    try {
+      const result = await setting.fetchFieldOptions(type);
+      if (result?.success === false) {
+        setOptionsError(result.message || "Impossible de charger les champs disponibles.");
+        return;
+      }
+      setSelectedType(type);
+      setAreOptionsLoaded(true);
+    } catch (error) {
+      setOptionsError(
+        error instanceof Error ? error.message : "Impossible de charger les champs disponibles."
+      );
+    } finally {
+      setIsLoadingOptions(false);
+    }
+  };
 
   useEffect(() => {
     if (!areOptionsLoaded) return;
-    setRows((currentRows) => limitPcDisplayRows(currentRows, options));
+    setRows((currentRows) => normalizePcDisplayRows(currentRows, options));
   }, [areOptionsLoaded, options]);
 
   const initialRows = areOptionsLoaded
-    ? limitPcDisplayRows(getPcDisplayRows(setting.value), options)
+    ? normalizePcDisplayRows(getPcDisplayRows(setting.value), options)
     : getPcDisplayRows(setting.value);
+  const initialImageSplitIndex = areOptionsLoaded
+    ? getPcImageSplitIndex(setting.value, options)
+    : setting.value.secondaryImageSplitIndex;
 
   const fields = rows.flat();
 
-  const displayConfig = useMemo<MobileAppointmentDisplayConfig>(
+  const displayConfig = useMemo<AppointmentDisplayConfig>(
     () => ({
       ...setting.value,
       primaryFields: rows[0] || [],
       secondaryFields: rows[1] || [],
       primaryFieldRows: [rows[0] || []],
       secondaryFieldRows: rows[1]?.length ? [rows[1]] : [],
+      secondaryImageSplitIndex: imageSplitIndex,
       specialFields: options.filter((option) => option.CaractereSpecial).map((option) => option.Code),
       fieldLabels: Object.fromEntries(options.map((option) => [option.Code, option.Libelle])),
     }),
-    [options, rows, setting.value]
+    [imageSplitIndex, options, rows, setting.value]
   );
 
-  const isDirty = JSON.stringify(rows) !== JSON.stringify(initialRows);
+  const isDirty =
+    JSON.stringify(rows) !== JSON.stringify(initialRows) ||
+    imageSplitIndex !== initialImageSplitIndex;
 
   const handleSave = useCallback(async () => {
     if (typeof setting.onChange !== "function") return;
-    const result = await setting.onChange(displayConfig);
+    const result = await setting.onChange(displayConfig, selectedType);
     if (result?.success === false) {
       throw new Error(result.message || "Impossible d'enregistrer l'affichage des événements PC.");
     }
-  }, [displayConfig, setting]);
+  }, [displayConfig, selectedType, setting]);
 
   useEffect(() => {
     const actionId = String(setting.id || "pc-event-display-fields");
-    registerSaveAction(actionId, { isDirty, save: handleSave });
+    registerSaveAction(actionId, { isDirty: isDirty && !isLoadingOptions, save: handleSave });
     return () => registerSaveAction(actionId, null);
-  }, [setting.id, isDirty, handleSave, registerSaveAction]);
+  }, [setting.id, isDirty, isLoadingOptions, handleSave, registerSaveAction]);
 
   const isPcRowFull = useCallback(
-    (currentRow: string[], incomingFieldCode?: string) => {
+    (currentRow: string[], incomingFieldCode: string | undefined, rowIndex: number) => {
+      if (incomingFieldCode === imageFieldCode && rowIndex !== 0) return true;
+      if (
+        incomingFieldCode === imageFieldCode &&
+        rowIndex === 0 &&
+        (rows[1]?.length ?? 0) > MAX_PC_DISPLAY_POSITIONS - 1
+      ) {
+        return true;
+      }
       const filtered = currentRow.filter((f) => f !== incomingFieldCode);
       const specialCount = filtered.filter((f) => isSpecialField(f, options)).length;
       const regularCount = filtered.length - specialCount;
@@ -154,16 +260,22 @@ export const PcEventDisplayEditor = ({
         ? specialCount >= MAX_PC_SPECIAL_FIELDS_PER_ROW
         : regularCount >= MAX_PC_REGULAR_FIELDS_PER_ROW;
     },
-    [options]
+    [imageFieldCode, options, rows]
   );
 
   const handleRemoveField = useCallback(
-    (_column: "primaryFields" | "secondaryFields", fieldCode: string) => {
-      setRows((currentRows) =>
-        currentRows.map((row) => row.filter((item) => item !== fieldCode))
-      );
+    (column: "primaryFields" | "secondaryFields", fieldCode: string) => {
+      if (fieldCode === imageFieldCode) {
+        setImageSplitIndex(undefined);
+      } else if (column === "secondaryFields") {
+        const index = rows[1]?.indexOf(fieldCode) ?? -1;
+        if (index >= 0 && imageSplitIndex !== undefined && index < imageSplitIndex) {
+          setImageSplitIndex((current) => Math.max(0, (current ?? 0) - 1));
+        }
+      }
+      setRows((currentRows) => currentRows.map((row) => row.filter((item) => item !== fieldCode)));
     },
-    []
+    [imageFieldCode, imageSplitIndex, rows]
   );
 
   const handlePreviewDrop = useCallback(
@@ -171,7 +283,9 @@ export const PcEventDisplayEditor = ({
       event: React.DragEvent<HTMLDivElement>,
       column: "primaryFields" | "secondaryFields",
       targetRowIndex?: number,
-      targetFieldCode?: string
+      targetFieldCode?: string,
+      _insertRow?: boolean,
+      imageSide?: "before" | "after"
     ) => {
       event.preventDefault();
       event.stopPropagation();
@@ -180,8 +294,23 @@ export const PcEventDisplayEditor = ({
       if (!fieldCode) return;
 
       const rowIndex = targetRowIndex ?? (column === "secondaryFields" ? 1 : 0);
+      if (fieldCode === imageFieldCode && rowIndex !== 0) {
+        setDraggedField(null);
+        setDragOverInfo(null);
+        return;
+      }
 
-      if (fieldCode === targetFieldCode) {
+      const currentImageSplit =
+        imageSplitIndex ??
+        (imageFieldCode ? getPcImageSplitIndex(setting.value, options) : undefined) ??
+        0;
+      const sourceSecondaryIndex = rows[1]?.indexOf(fieldCode) ?? -1;
+      const crossesImage =
+        rowIndex === 1 &&
+        imageSide !== undefined &&
+        sourceSecondaryIndex >= 0 &&
+        (sourceSecondaryIndex < currentImageSplit) !== (imageSide === "before");
+      if (fieldCode === targetFieldCode && !crossesImage) {
         setDraggedField(null);
         setDragOverInfo(null);
         return;
@@ -194,33 +323,78 @@ export const PcEventDisplayEditor = ({
         return;
       }
 
-      setRows((prevRows) => {
-        const nextRows = prevRows.map((row) => row.filter((f) => f !== fieldCode));
-        const targetRow = nextRows[rowIndex] ? [...nextRows[rowIndex]] : [];
+      let nextImageSplit =
+        sourceSecondaryIndex >= 0 && sourceSecondaryIndex < currentImageSplit
+          ? currentImageSplit - 1
+          : currentImageSplit;
+      const nextRows = rows.map((row) => row.filter((field) => field !== fieldCode));
+      if (
+        fieldCode === imageFieldCode &&
+        rowIndex === 0 &&
+        (nextRows[1]?.length ?? 0) > MAX_PC_DISPLAY_POSITIONS - 1
+      ) {
+        setDraggedField(null);
+        setDragOverInfo(null);
+        return;
+      }
+      const targetRow = [...(nextRows[rowIndex] || [])];
+      if (isPcRowFull(targetRow, fieldCode, rowIndex)) {
+        setDraggedField(null);
+        setDragOverInfo(null);
+        return;
+      }
 
-        if (isPcRowFull(targetRow, fieldCode)) {
-          return prevRows;
+      const targetIndex = targetFieldCode ? targetRow.indexOf(targetFieldCode) : -1;
+      let insertIndex = targetIndex >= 0 ? targetIndex : targetRow.length;
+      if (rowIndex === 1 && imageFieldCode && nextRows[0]?.includes(imageFieldCode)) {
+        const imageIndex = nextRows[0].indexOf(imageFieldCode);
+        const side =
+          imageSide ??
+          (targetIndex >= 0 && targetIndex < nextImageSplit ? "before" : "after");
+        const beforeCapacity = imageIndex;
+        const afterCapacity = MAX_PC_DISPLAY_POSITIONS - imageIndex - 1;
+        if (
+          (side === "before" && nextImageSplit >= beforeCapacity) ||
+          (side === "after" && targetRow.length - nextImageSplit >= afterCapacity)
+        ) {
+          setDraggedField(null);
+          setDragOverInfo(null);
+          return;
         }
 
-        if (targetFieldCode) {
-          const insertIndex = targetRow.indexOf(targetFieldCode);
-          if (insertIndex !== -1) {
-            targetRow.splice(insertIndex, 0, fieldCode);
-          } else {
-            targetRow.push(fieldCode);
-          }
+        if (targetIndex === -1) {
+          insertIndex = side === "before" ? nextImageSplit : targetRow.length;
+        } else if (side === "before") {
+          insertIndex = Math.min(targetIndex, nextImageSplit);
         } else {
-          targetRow.push(fieldCode);
+          insertIndex = Math.max(targetIndex, nextImageSplit);
         }
+        targetRow.splice(insertIndex, 0, fieldCode);
+        if (side === "before") nextImageSplit += 1;
+      } else {
+        targetRow.splice(insertIndex, 0, fieldCode);
+      }
 
-        nextRows[rowIndex] = targetRow;
-        return nextRows;
-      });
+      nextRows[rowIndex] = targetRow;
+      const nextImageIndex = imageFieldCode ? nextRows[0]?.indexOf(imageFieldCode) ?? -1 : -1;
+      if (
+        fieldCode === imageFieldCode &&
+        nextImageIndex >= 0 &&
+        !rows[0]?.includes(imageFieldCode)
+      ) {
+        nextImageSplit = Math.min(nextImageIndex, nextRows[1]?.length ?? 0);
+      }
+      setImageSplitIndex(
+        nextImageIndex < 0
+          ? undefined
+          : Math.min(nextImageSplit, nextImageIndex, nextRows[1]?.length ?? 0)
+      );
+      setRows(nextRows);
 
       setDraggedField(null);
       setDragOverInfo(null);
     },
-    [draggedField, isPcRowFull, options]
+    [draggedField, imageFieldCode, imageSplitIndex, isPcRowFull, options, rows, setting.value]
   );
 
   if (isLoadingOptions) {
@@ -232,14 +406,30 @@ export const PcEventDisplayEditor = ({
   }
 
   return (
-    <div className="w-full flex flex-col gap-3 poppins">
+    <div className="w-full flex flex-col gap-2 poppins">
       {optionsError && (
         <div className="p-3 text-sm text-red-600 bg-red-50 rounded-xl border border-red-200">
           {optionsError}
         </div>
       )}
 
-      <div className="flex flex-col gap-3 h-full">
+      <label className="flex flex-col gap-1 text-sm font-medium text-primary sm:max-w-sm">
+        Type d’affichage
+        <select
+          value={selectedType}
+          onChange={(event) => {
+            const type = APPOINTMENT_DISPLAY_TYPES.find(({ value }) => value === event.target.value)?.value;
+            if (type) void handleTypeChange(type);
+          }}
+          className="rounded-lg border border-default bg-primary px-3 py-2"
+        >
+          {APPOINTMENT_DISPLAY_TYPES.map((type) => (
+            <option key={type.value} value={type.value}>{type.label}</option>
+          ))}
+        </select>
+      </label>
+
+      <div className="flex flex-col gap-2 h-full">
         <AvailableFieldsPalette
           options={options}
           usedFieldCodes={fields}
@@ -249,9 +439,7 @@ export const PcEventDisplayEditor = ({
           description={`Organisez les informations de l'événement ${setting.displayLabel || "PC"}. Glissez un champ directement sur l'événement pour l'insérer à l'endroit désigné par la barre verticale.`}
         />
 
-        <div className="space-y-3 h-full">
-          <div className="flex items-center gap-2 pb-1.5 border-b border-ultra-light" />
-
+        <div className="space-y-2 h-full">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <div className="flex flex-col gap-2 rounded-xl border border-dashed border-light bg-primary-500/5 p-3">
               <div className="flex items-center justify-between">
@@ -266,9 +454,9 @@ export const PcEventDisplayEditor = ({
               <div className="flex min-h-24 items-center rounded-xl bg-page p-4">
                 <AppointmentItem
                   appointment={previewAppointment}
-                  event={previewItem}
+                  event={previewItemForType}
                   appointmentDisplayConfig={displayConfig}
-                  mobileAppointmentFieldOptions={options}
+                  appointmentFieldOptions={options}
                   isFullDay
                   source="demo"
                   preview
@@ -276,7 +464,7 @@ export const PcEventDisplayEditor = ({
                   isDisplayWeekend={false}
                   absoluteLeft={0}
                   absoluteTop={0}
-                  chargeeAffaire={previewItem.Type === "Projet" ? previewItem.ChargeAffaire : ""}
+                  chargeeAffaire={previewItemForType.Type === "Projet" ? previewItemForType.ChargeAffaire : ""}
                   employeeName={`${previewEmployee.Prenom} ${previewEmployee.Nom}`.trim()}
                   draggedFieldCode={draggedField || undefined}
                   dragOverInfo={dragOverInfo}
@@ -286,8 +474,8 @@ export const PcEventDisplayEditor = ({
                     e.dataTransfer.effectAllowed = "move";
                     e.dataTransfer.setData("text/plain", fieldCode);
                   }}
-                  onPreviewDragOver={(_, column, rowIndex, fieldCode, blocked, insertRow, surface) => {
-                    setDragOverInfo({ column, rowIndex, fieldCode, blocked, insertRow, surface });
+                  onPreviewDragOver={(_, column, rowIndex, fieldCode, blocked, insertRow, surface, imageSide) => {
+                    setDragOverInfo({ column, rowIndex, fieldCode, blocked, insertRow, surface, imageSide });
                   }}
                   onPreviewDragLeave={() => setDragOverInfo(null)}
                   onPreviewDrop={handlePreviewDrop}
@@ -314,16 +502,16 @@ export const PcEventDisplayEditor = ({
               <div className="flex min-h-24 items-center rounded-xl bg-page p-4">
                 <AppointmentItem
                   appointment={previewAppointment}
-                  event={previewItem}
+                  event={previewItemForType}
                   appointmentDisplayConfig={displayConfig}
-                  mobileAppointmentFieldOptions={options}
+                  appointmentFieldOptions={options}
                   isFullDay
                   source="demo"
                   isMobile={false}
                   isDisplayWeekend={false}
                   absoluteLeft={0}
                   absoluteTop={0}
-                  chargeeAffaire={previewItem.Type === "Projet" ? previewItem.ChargeAffaire : ""}
+                  chargeeAffaire={previewItemForType.Type === "Projet" ? previewItemForType.ChargeAffaire : ""}
                   employeeName={`${previewEmployee.Prenom} ${previewEmployee.Nom}`.trim()}
                   onDoubleClick={() => {}}
                   onAppointmentResize={() => {}}

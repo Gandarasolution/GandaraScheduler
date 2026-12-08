@@ -180,6 +180,7 @@ function HomePageContent({
     getParametres,
 
     mobileAppointmentDisplay,
+    mobileAppointmentDisplays,
 
     viewType,
     setIsViewDropdownOpen,
@@ -1177,6 +1178,7 @@ function HomePageContent({
                               tagPlacement={tagPlacement}
                               overlapDisplayMode={overlapDisplayMode}
                               mobileAppointmentDisplay={mobileAppointmentDisplay}
+                              mobileAppointmentDisplays={mobileAppointmentDisplays}
                               HALF_DAY_INTERVALS={constants.intervals}
 
                               /* Config Calendrier */

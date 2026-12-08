@@ -1,8 +1,13 @@
-import { MobileAppointmentDisplayConfig } from "@/app/calendrier/types";
+import {
+  APPOINTMENT_DISPLAY_TYPES,
+  AppointmentDisplayConfig,
+  AppointmentDisplayType,
+  AppointmentFieldOption,
+} from "@/app/calendrier/types";
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { AppointmentCard } from "../../Calendar";
-import { DragOverTarget, MobileAppointmentFieldOption } from "../../Calendar/MobileCalendar/AppointmentList";
-import { SaveAction, previewAppointment, previewItem, previewEmployee } from "./ControlPanelModal";
+import { DragOverTarget } from "../../Calendar/MobileCalendar/AppointmentList";
+import { SaveAction, getPreviewItem, previewAppointment, previewEmployee } from "./ControlPanelModal";
 import { Loader } from "../..";
 
 
@@ -14,15 +19,15 @@ const MAX_TITLE_REGULAR_FIELDS = 2;
 const MAX_TITLE_SPECIAL_FIELDS = 1;
 const MAX_PRIMARY_ROWS = 5;
 
-const isSpecialField = (field: string, options: MobileAppointmentFieldOption[]) =>
+const isSpecialField = (field: string, options: AppointmentFieldOption[]) =>
   options.find((option) => option.Code === field)?.CaractereSpecial === true;
 
 
 
-const countRegularFields = (row: string[], options: MobileAppointmentFieldOption[], excludedField?: string) =>
+const countRegularFields = (row: string[], options: AppointmentFieldOption[], excludedField?: string) =>
   row.filter((field) => field !== excludedField).length;
 
-const isTitleRowFull = (row: string[], options: MobileAppointmentFieldOption[], draggedField?: string) => {
+const isTitleRowFull = (row: string[], options: AppointmentFieldOption[], draggedField?: string) => {
   const currentFields = row.filter((field) => field !== draggedField);
   const specialCount = currentFields.filter((field) => isSpecialField(field, options)).length;
   const regularCount = currentFields.length - specialCount;
@@ -37,8 +42,8 @@ const isTitleRowFull = (row: string[], options: MobileAppointmentFieldOption[], 
 };
 
 const getFieldRows = (
-  value: MobileAppointmentDisplayConfig,
-  options: MobileAppointmentFieldOption[] = []
+  value: AppointmentDisplayConfig,
+  options: AppointmentFieldOption[] = []
 ): FieldRows => {
   const primaryFields = value.primaryFieldRows?.length
     ? value.primaryFieldRows.slice(0, MAX_PRIMARY_ROWS).map((row, index) => {
@@ -82,7 +87,7 @@ const MobileDisplayEditor = ({
   registerSaveAction: (id: string, action: SaveAction | null) => void;
 }) => {
   const initialFieldRows = getFieldRows(setting.value, setting.options || []);
-  const [localValue, setLocalValue] = useState<MobileAppointmentDisplayConfig>({
+  const [localValue, setLocalValue] = useState<AppointmentDisplayConfig>({
     ...setting.value,
     primaryFields: flattenFieldRows(initialFieldRows.primaryFields),
     secondaryFields: flattenFieldRows(initialFieldRows.secondaryFields),
@@ -101,6 +106,8 @@ const MobileDisplayEditor = ({
   const [isLoadingOptions, setIsLoadingOptions] = useState(typeof setting.fetchFieldOptions === "function");
   const [optionsError, setOptionsError] = useState<string | null>(null);
   const hasFetchedOptions = useRef(false);
+  const [selectedType, setSelectedType] = useState<AppointmentDisplayType>("Projet");
+  const previewItemForType = useMemo(() => getPreviewItem(selectedType), [selectedType]);
 
   useEffect(() => {
     if (typeof setting.fetchFieldOptions === "function" && !hasFetchedOptions.current) {
@@ -108,7 +115,7 @@ const MobileDisplayEditor = ({
       setIsLoadingOptions(true);
 
       setting
-        .fetchFieldOptions()
+        .fetchFieldOptions(selectedType)
         .then((res: any) => {
           if (res && !res.success && res.message) {
             setOptionsError(res.message);
@@ -121,7 +128,27 @@ const MobileDisplayEditor = ({
           setIsLoadingOptions(false);
         });
     }
-  }, [setting]);
+  }, [setting, selectedType]);
+
+  const handleTypeChange = async (type: AppointmentDisplayType) => {
+    if (type === selectedType || typeof setting.fetchFieldOptions !== "function") return;
+    setIsLoadingOptions(true);
+    setOptionsError(null);
+    try {
+      const result = await setting.fetchFieldOptions(type);
+      if (result?.success === false) {
+        setOptionsError(result.message || "Impossible de charger les champs disponibles.");
+        return;
+      }
+      setSelectedType(type);
+    } catch (error) {
+      setOptionsError(
+        error instanceof Error ? error.message : "Impossible de charger les champs disponibles."
+      );
+    } finally {
+      setIsLoadingOptions(false);
+    }
+  };
 
   useEffect(() => {
     const fieldRows = getFieldRows(setting.value, setting.options || []);
@@ -142,18 +169,18 @@ const MobileDisplayEditor = ({
 
   const handleSave = useCallback(async () => {
     if (typeof setting.onChange === "function") {
-      await setting.onChange(localValue);
+      await setting.onChange(localValue, selectedType);
     }
-  }, [localValue, setting]);
+  }, [localValue, selectedType, setting]);
 
   useEffect(() => {
     const actionId = String(setting.id || "mobile-appointment-fields");
-    registerSaveAction(actionId, { isDirty, save: handleSave });
+    registerSaveAction(actionId, { isDirty: isDirty && !isLoadingOptions, save: handleSave });
     return () => registerSaveAction(actionId, null);
-  }, [setting.id, isDirty, handleSave, registerSaveAction]);
+  }, [setting.id, isDirty, isLoadingOptions, handleSave, registerSaveAction]);
 
   const { normalAvailableOptions, specialAvailableOptions, totalAvailableCount } = useMemo(() => {
-    const allOptions = (setting.options || []) as MobileAppointmentFieldOption[];
+    const allOptions = (setting.options || []) as AppointmentFieldOption[];
 
     const unassigned = allOptions.filter((opt) => {
       const inPrimary = localValue.primaryFields.includes(opt.Code);
@@ -310,6 +337,22 @@ const MobileDisplayEditor = ({
         <div className="p-3 text-sm text-red-600 bg-red-50 rounded-xl border border-red-200">{optionsError}</div>
       )}
 
+      <label className="flex flex-col gap-1 text-sm font-medium text-primary sm:max-w-sm">
+        Type d’affichage
+        <select
+          value={selectedType}
+          onChange={(event) => {
+            const type = APPOINTMENT_DISPLAY_TYPES.find(({ value }) => value === event.target.value)?.value;
+            if (type) void handleTypeChange(type);
+          }}
+          className="rounded-lg border border-default bg-primary px-3 py-2"
+        >
+          {APPOINTMENT_DISPLAY_TYPES.map((type) => (
+            <option key={type.value} value={type.value}>{type.label}</option>
+          ))}
+        </select>
+      </label>
+
       <div className="flex flex-col gap-3 h-full">
         <div className="rounded-xl border border-default bg-secondary/50 p-2.5 space-y-3">
           <div className="flex items-center justify-between">
@@ -402,9 +445,9 @@ const MobileDisplayEditor = ({
 
               <AppointmentCard
                 app={previewAppointment}
-                items={[previewItem]}
+                items={[previewItemForType]}
                 employees={[previewEmployee]}
-                mobileAppointmentFieldOptions={setting.options || []}
+                appointmentFieldOptions={setting.options || []}
                 preview
                 showFieldNamesCard
                 fieldNamesColumn="primaryFields"
@@ -446,9 +489,9 @@ const MobileDisplayEditor = ({
 
               <AppointmentCard
                 app={previewAppointment}
-                items={[previewItem]}
+                items={[previewItemForType]}
                 employees={[previewEmployee]}
-                mobileAppointmentFieldOptions={setting.options || []}
+                appointmentFieldOptions={setting.options || []}
                 preview
                 showCard={false}
                 draggedFieldCode={draggedItem?.fieldCode}
