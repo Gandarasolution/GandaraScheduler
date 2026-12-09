@@ -222,7 +222,7 @@ const ControlPanelModalContent: React.FC<{
   registerSaveAction: (id: string, action: SaveAction | null) => void;
   handleFooterSave: () => Promise<void>;
   isSavingPending: boolean;
-  onFormStateChange?: (isOpen: boolean) => void
+  onFormStateChange?: (isOpen: boolean, requestCloseForm?: () => void) => void
 }> = ({
   currentCategoryObj,
   apiError,
@@ -420,9 +420,30 @@ const ControlPanelModal: React.FC<ControlPanelModalProps> = ({ onClose, isContro
   const [selectedDayTypeId, setSelectedDayTypeId] = useState<string | null>(null);
   const [apiError, setApiError] = useState<string | null>(null);
   const [isSavingPending, setIsSavingPending] = useState(false);
+  const requestCloseCalendarFormRef = useRef<(() => void) | null>(null);
 
   const saveCallbacksRef = useRef<Record<string, () => Promise<void>>>({});
   const [dirtyMap, setDirtyMap] = useState<Record<string, boolean>>({});
+
+  const handleFormStateChange = useCallback((isOpen: boolean, requestCloseForm?: () => void) => {
+    setIsCalendarFormOpen(isOpen);
+    requestCloseCalendarFormRef.current = requestCloseForm ?? null;
+  }, []);
+
+  const handleClose = useCallback(() => {
+    if (isCalendarFormOpen && requestCloseCalendarFormRef.current) {
+      requestCloseCalendarFormRef.current();
+      return;
+    }
+
+    onClose();
+  }, [isCalendarFormOpen, onClose]);
+
+  const handleEscape = useCallback(() => {
+    if (!isCalendarFormOpen || !requestCloseCalendarFormRef.current) return false;
+    requestCloseCalendarFormRef.current();
+    return true;
+  }, [isCalendarFormOpen]);
 
   const currentCategoryObj = useMemo(() => {
     return settings.find((cat: any) => cat.key === activeCategory) || settings[0];
@@ -487,7 +508,7 @@ const ControlPanelModal: React.FC<ControlPanelModalProps> = ({ onClose, isContro
       case "mobileAppointmentFields":
         return "w-[min(95vw,1400px)]";
       case "eventDisplay":
-        return "w-[min(95vw,1400px)]";
+        return "w-[min(95vw,1000px)]";
       case "calendarConfigurations":
         return isCalendarFormOpen
           ? "w-[min(96vw,1300px)] h-[90vh]"
@@ -500,7 +521,9 @@ const ControlPanelModal: React.FC<ControlPanelModalProps> = ({ onClose, isContro
   return (
     <Modal
       isOpen={isControlPanelModalOpen}
-      onClose={onClose}
+      onClose={handleClose}
+      onCloseAttempt={handleEscape}
+      onEscape={handleEscape}
       title={currentCategoryObj?.category || "Paramètres"}
       className={`${modalWidthClass} max-h-[750px] overflow-hidden flex flex-col transition-all duration-300`}
       classNameContent="flex-1 overflow-hidden p-4 flex flex-col min-h-0"
@@ -519,7 +542,7 @@ const ControlPanelModal: React.FC<ControlPanelModalProps> = ({ onClose, isContro
         registerSaveAction={registerSaveAction}
         handleFooterSave={handleSaveAll}
         isSavingPending={isSavingPending}
-        onFormStateChange={setIsCalendarFormOpen}
+        onFormStateChange={handleFormStateChange}
       />
     </Modal>
   );

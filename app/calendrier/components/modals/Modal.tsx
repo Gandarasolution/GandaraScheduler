@@ -64,6 +64,10 @@ interface ModalProps {
     isOpen: boolean;
     /** Callback appelé lors de la fermeture */
     onClose: () => void;
+    /** Callback optionnel pour intercepter une demande de fermeture */
+    onCloseAttempt?: () => boolean;
+    /** Callback optionnel pour intercepter Escape avant la fermeture de la modale */
+    onEscape?: () => boolean;
     /** Callback appelé pour sauvegarder les modifications (si l'utilisateur choisit "Oui") */
     onSave?: () => void | Promise<void>;
     /** Contenu à afficher dans la modal */
@@ -107,6 +111,8 @@ interface ModalProps {
 const Modal: React.FC<ModalProps> = ({ 
     isOpen, 
     onClose,
+    onCloseAttempt,
+    onEscape,
     onSave,
     children,
     isOverlayVisible = true, 
@@ -135,6 +141,7 @@ const Modal: React.FC<ModalProps> = ({
      */
     const handleCloseWithSave = useCallback(async () => {
         if (showConfirm) return;
+        if (onCloseAttempt?.()) return;
 
         const shouldConfirm = confirmCloseOnOverlay && (hasUnsavedChanges ?? true);
 
@@ -146,7 +153,7 @@ const Modal: React.FC<ModalProps> = ({
 
         // Afficher la confirmation
         setShowConfirm(true);
-    }, [showConfirm, confirmCloseOnOverlay, hasUnsavedChanges, onClose]);
+    }, [showConfirm, onCloseAttempt, confirmCloseOnOverlay, hasUnsavedChanges, onClose]);
 
     const modalContextValue = useMemo(
         () => ({ handleCloseWithSave, registerSaveHandler }),
@@ -205,6 +212,12 @@ const Modal: React.FC<ModalProps> = ({
                 return;
             }
 
+            if (onEscape?.()) {
+                event.preventDefault();
+                event.stopPropagation();
+                return;
+            }
+
             handleCloseWithSave();
         };
 
@@ -212,7 +225,7 @@ const Modal: React.FC<ModalProps> = ({
         return () => {
             document.removeEventListener('keydown', handleEscape);
         };
-    }, [isOpen, showConfirm, handleCloseWithSave]);
+    }, [isOpen, showConfirm, handleCloseWithSave, onEscape]);
     
     const handleOverlayClick = () => {
         handleCloseWithSave();

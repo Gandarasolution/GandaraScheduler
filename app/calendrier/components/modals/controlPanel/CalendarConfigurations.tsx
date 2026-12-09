@@ -26,7 +26,7 @@ export const CalendarConfigurationsEditor = ({
   registerSaveAction,
 }: {
   setting: any;
-  onFormStateChange?: (isOpen: boolean) => void;
+  onFormStateChange?: (isOpen: boolean, requestCloseForm?: () => void) => void;
   registerSaveAction: (id: string, action: SaveAction | null) => void;
 }) => {
   const {
@@ -61,6 +61,7 @@ export const CalendarConfigurationsEditor = ({
   const [isLoadingForm, setIsLoadingForm] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [isExitConfirmationOpen, setIsExitConfirmationOpen] = useState(false);
 
   const [deletingConfigId, setDeletingConfigId] = useState<number | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -125,7 +126,7 @@ export const CalendarConfigurationsEditor = ({
     [availableConfigs]
   );
 
-  const resetForm = () => {
+  const resetForm = useCallback(() => {
     setConfigName("");
     setConfigDescription("");
     setConfigImage(undefined);
@@ -136,16 +137,17 @@ export const CalendarConfigurationsEditor = ({
     setIsAddingFilter(false);
     setSelectedRdvTypes(["Chantier", "Absence", "Perso"]);
     setSaveError(null);
+    setIsExitConfirmationOpen(false);
     setIsPrivate(false);
     setSelectedUsers([]);
-  };
+  }, []);
 
-  const closeForm = () => {
+  const closeForm = useCallback(() => {
     setIsCreatingConfig(false);
     setEditingConfig(null);
     setDuplicatingConfig(null);
     resetForm();
-  };
+  }, [resetForm]);
 
   const buildSnapshot = (data: {
     configName: string;
@@ -465,10 +467,6 @@ export const CalendarConfigurationsEditor = ({
 
   const isFormActive = isCreatingConfig || Boolean(editingConfig) || Boolean(duplicatingConfig);
 
-  useEffect(() => {
-    onFormStateChange?.(isFormActive);
-  }, [isFormActive, onFormStateChange]);
-
   const currentSnapshot = useMemo(() => {
     if (!isFormActive || isLoadingForm) return null;
     return buildSnapshot({
@@ -502,6 +500,28 @@ export const CalendarConfigurationsEditor = ({
     Boolean(configName.trim()) &&
     initialSnapshot !== null &&
     currentSnapshot !== initialSnapshot;
+
+  const requestCloseForm = useCallback(() => {
+    if (isDirty) {
+      setIsExitConfirmationOpen(true);
+      return;
+    }
+
+    closeForm();
+  }, [isDirty, closeForm]);
+
+  const handleSaveAndReturnToList = useCallback(async () => {
+    setIsExitConfirmationOpen(false);
+    try {
+      await handleSave();
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "Impossible d'enregistrer les modifications.");
+    }
+  }, [handleSave]);
+
+  useEffect(() => {
+    onFormStateChange?.(isFormActive, isFormActive ? requestCloseForm : undefined);
+  }, [isFormActive, requestCloseForm, onFormStateChange]);
 
   useEffect(() => {
     registerSaveAction("calendar-configurations", { isDirty, save: handleSave });
@@ -737,7 +757,7 @@ export const CalendarConfigurationsEditor = ({
             </h4>
             <button
               type="button"
-              onClick={closeForm}
+              onClick={requestCloseForm}
               className="text-secondary hover:text-primary p-1 cursor-pointer"
               title="Fermer le formulaire"
             >
@@ -855,6 +875,7 @@ export const CalendarConfigurationsEditor = ({
                     )}
                   </div>
                 )}
+
               </div>
 
               {/* Icône & Arborescence */}
@@ -1246,6 +1267,48 @@ export const CalendarConfigurationsEditor = ({
                     </div>
                   </label>
                 ))}
+              </div>
+            </div>
+          )}
+
+          {isExitConfirmationOpen && (
+            <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/40 p-4">
+              <div
+                role="alertdialog"
+                aria-modal="true"
+                aria-labelledby="calendar-config-exit-title"
+                className="w-full max-w-md rounded-2xl bg-primary p-6 shadow-2xl"
+              >
+                <h3 id="calendar-config-exit-title" className="text-base font-bold text-primary">
+                  Modifications non enregistrées
+                </h3>
+                <p className="mt-2 text-sm text-secondary">
+                  Voulez-vous enregistrer vos modifications avant de revenir à la liste des vues ?
+                </p>
+                <div className="mt-6 flex flex-wrap justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsExitConfirmationOpen(false)}
+                    className="rounded-xl border border-light px-4 py-2 text-sm font-medium text-primary hover:bg-secondary cursor-pointer"
+                  >
+                    Continuer la modification
+                  </button>
+                  <button
+                    type="button"
+                    onClick={closeForm}
+                    className="rounded-xl border border-light px-4 py-2 text-sm font-medium text-white bg-red-500 hover:bg-red-600 cursor-pointer"
+                  >
+                    Revenir sans enregistrer
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSaveAndReturnToList}
+                    disabled={isSaving}
+                    className="cursor-pointer rounded-xl bg-primary-500 px-4 py-2 text-sm font-medium text-white hover:bg-primary-600 disabled:opacity-50"
+                  >
+                    {isSaving ? "Enregistrement..." : "Enregistrer"}
+                  </button>
+                </div>
               </div>
             </div>
           )}

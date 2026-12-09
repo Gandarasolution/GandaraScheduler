@@ -198,6 +198,7 @@ function HomePageContent({
     searchInput,
     setDimensionsSearchInput,
 
+    calendarConfigHook,
     currentCalendarConfig,
     onCalendarConfigChange,
     availableConfigs,
@@ -868,6 +869,7 @@ function HomePageContent({
     dataLayer.loadTeams,
     dataLayer.loadPoleActivites,
     dataLayer.loadAppointmentsInRange,
+    calendarConfigHook.refreshVersion,
   ]);
 
   // Init: Raccourcis Clavier Globaux

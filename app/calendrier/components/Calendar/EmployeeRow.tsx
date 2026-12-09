@@ -117,9 +117,20 @@ const EmployeeRow: React.FC<EmployeeRowProps> = ({
   const overlappingGroupsRef = useRef(overlappingGroups);
   overlappingGroupsRef.current = overlappingGroups;
 
+  const expandAllGroups = useCallback(() => {
+    setExpandedGroups((previous) => {
+      const next = { ...previous };
+      overlappingGroupsRef.current.forEach((group) => {
+        next[group.key] = true;
+      });
+      return next;
+    });
+  }, []);
+  const collapseAllGroups = useCallback(() => setExpandedGroups({}), []);
+
   useEffect(() => {
-    setExpandedGroups({});
-  }, [collapseTrigger]);
+    collapseAllGroups();
+  }, [collapseAllGroups, collapseTrigger]);
 
   const handleAppointmentResize = useCallback((id: number, newStartDate: number, newEndDate: number, resizeDirection: 'left' | 'right', priority: number) => {
     const appointmentToResize = appointments.find((app) => app.IdPlanningEvenement === id);
@@ -216,14 +227,8 @@ const EmployeeRow: React.FC<EmployeeRowProps> = ({
 
   useEffect(() => {
     if (!expandTrigger) return;
-    setExpandedGroups((previous) => {
-      const next = { ...previous };
-      overlappingGroupsRef.current.forEach((group) => {
-        next[group.key] = true;
-      });
-      return next;
-    });
-  }, [expandTrigger]);
+    expandAllGroups();
+  }, [expandAllGroups, expandTrigger]);
 
   useEffect(() => {
     const maxExpandedOverlap = overlappingGroups.reduce((maxOverlap, group) => {
@@ -395,7 +400,7 @@ const EmployeeRow: React.FC<EmployeeRowProps> = ({
                 style={{ left: (firstApp.left + firstApp.width) - 24, top: baseTopPx - 6 }}
                 onClick={(e) => {
                   e.stopPropagation();
-                  setExpandedGroups((prev) => ({ ...prev, [group.key]: true }));
+                  expandAllGroups();
                 }}
               >
                 <span className="inline-block h-1.5 w-1.5 rounded-full bg-red-500" aria-hidden="true" />
@@ -410,7 +415,7 @@ const EmployeeRow: React.FC<EmployeeRowProps> = ({
                 style={{ left: (firstApp.left + firstApp.width) - 36, top: firstApp.topPx - 12 }}
                 onClick={(e) => {
                   e.stopPropagation();
-                  setExpandedGroups((prev) => ({ ...prev, [group.key]: false }));
+                  collapseAllGroups();
                 }}
               >
                 Réduire

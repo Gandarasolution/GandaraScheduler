@@ -55,7 +55,7 @@ export const CONTROL_PANEL_CATEGORIES: ControlPanelCategoryMeta[] = [
     label: 'Affichage événement',
     categoryTitle: 'Affichage des événements sur PC',
     menuLocation: 'settings',
-    isAllowed: (hasPermission) => hasPermission(230, 3),
+    isAllowed: (hasPermission) => hasPermission(236, 3),
     icon: <Monitor />,
   },
   {

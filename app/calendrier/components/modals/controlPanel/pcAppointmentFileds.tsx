@@ -15,9 +15,9 @@ import { AvailableFieldsPalette } from "./ui/AvailableFieldsPalette";
 import { getAppointmentImageFieldCode } from "@/app/calendrier/utils/appointmentDisplay";
 
 const MAX_PC_DISPLAY_ROWS = 2;
-const MAX_PC_REGULAR_FIELDS_PER_ROW = 3;
+const MAX_PC_REGULAR_FIELDS_PER_ROW = 2;
 const MAX_PC_SPECIAL_FIELDS_PER_ROW = 1;
-const MAX_PC_DISPLAY_POSITIONS = 3;
+const MAX_PC_DISPLAY_POSITIONS = 4;
 
 const isSpecialField = (field: string, options: AppointmentFieldOption[]) =>
   options.find((option) => option.Code === field)?.CaractereSpecial === true;
@@ -43,12 +43,14 @@ const getPcDisplayRows = (config: AppointmentDisplayConfig): string[][] => {
 
 const limitPcDisplayRows = (
   rows: string[][],
-  options: AppointmentFieldOption[]
+  options: AppointmentFieldOption[],
+  imageFieldCode?: string
 ): string[][] =>
   rows.slice(0, MAX_PC_DISPLAY_ROWS).map((row) => {
     let regularCount = 0;
     let specialCount = 0;
     return row.filter((field) => {
+      if (field === imageFieldCode) return true;
       if (isSpecialField(field, options)) {
         if (specialCount >= MAX_PC_SPECIAL_FIELDS_PER_ROW) return false;
         specialCount += 1;
@@ -82,13 +84,13 @@ const normalizePcDisplayRows = (
     }
 
     const primaryImageIndex = primaryRow.indexOf(imageFieldCode);
-    if (primaryImageIndex >= MAX_PC_REGULAR_FIELDS_PER_ROW) {
+    if (primaryImageIndex >= MAX_PC_DISPLAY_POSITIONS) {
       primaryRow.splice(primaryImageIndex, 1);
-      primaryRow.splice(MAX_PC_REGULAR_FIELDS_PER_ROW - 1, 0, imageFieldCode);
+      primaryRow.splice(MAX_PC_DISPLAY_POSITIONS - 1, 0, imageFieldCode);
     }
   }
 
-  return limitPcDisplayRows(normalizedRows, options);
+  return limitPcDisplayRows(normalizedRows, options, imageFieldCode);
 };
 
 const getPcImageSplitIndex = (
@@ -246,8 +248,12 @@ export const PcEventDisplayEditor = ({
         return true;
       }
       const filtered = currentRow.filter((f) => f !== incomingFieldCode);
-      const specialCount = filtered.filter((f) => isSpecialField(f, options)).length;
-      const regularCount = filtered.length - specialCount;
+      const specialCount = filtered.filter(
+        (field) => field !== imageFieldCode && isSpecialField(field, options)
+      ).length;
+      const regularCount = filtered.filter(
+        (field) => field !== imageFieldCode && !isSpecialField(field, options)
+      ).length;
 
       if (!incomingFieldCode) {
         return (
@@ -256,6 +262,7 @@ export const PcEventDisplayEditor = ({
         );
       }
 
+      if (incomingFieldCode === imageFieldCode) return false;
       return isSpecialField(incomingFieldCode, options)
         ? specialCount >= MAX_PC_SPECIAL_FIELDS_PER_ROW
         : regularCount >= MAX_PC_REGULAR_FIELDS_PER_ROW;
@@ -447,7 +454,7 @@ export const PcEventDisplayEditor = ({
                   Concepteur d’affichage
                 </span>
                 <span className="text-[10px] text-secondary">
-                  Max. 3 champs + 1 séparateur par ligne
+                  Max. 2 champs + 1 caractère spécial par ligne (image exclue)
                 </span>
               </div>
 

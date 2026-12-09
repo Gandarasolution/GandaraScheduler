@@ -18,6 +18,7 @@ export function useCalendarConfig({ user, idPlanning, setCurrentCalendarConfig }
   const { currentVueId } = useAuth();
     
   const [configs, setConfigs] = useState<CalendarConfig[]>([]);
+  const [refreshVersion, setRefreshVersion] = useState(0);
   const [isConfigModalOpen, setIsConfigModalOpen] = useState(false);
   const [editingConfig, setEditingConfig] = useState<CalendarConfig | null>(null);
   const configsRequestRef = useRef<Promise<void> | null>(null);
@@ -72,7 +73,18 @@ export function useCalendarConfig({ user, idPlanning, setCurrentCalendarConfig }
     } else if (type === 'update') {
       const response = await calendarConfigService.updateCalendarConfig(config.planningVue.IdPlanningVue, config);
       if (response?.success && (response.data || response.message)) {
-        setConfigs(prev => prev.map(c => c.IdPlanningVue === config.planningVue.IdPlanningVue ? response.data : c));
+        const isCurrentConfig = Number(currentVueId) === Number(config.planningVue.IdPlanningVue);
+        if (response.data) {
+          setConfigs(prev => prev.map(c => c.IdPlanningVue === config.planningVue.IdPlanningVue ? response.data : c));
+          if (isCurrentConfig) {
+            setCurrentCalendarConfig(response.data);
+          }
+        } else {
+          await loadConfigs();
+        }
+        if (isCurrentConfig) {
+          setRefreshVersion(prev => prev + 1);
+        }
         return {success: true};
       } else {
         console.error('Failed to update config:', response?.message);
@@ -82,7 +94,7 @@ export function useCalendarConfig({ user, idPlanning, setCurrentCalendarConfig }
     }
 
     return {success: false, message: "Type d'opération inconnu. Aucune configuration en cours de création ou d'édition."};
-  }, [editingConfig, user.IdPersonnel]);
+  }, [currentVueId, loadConfigs, setCurrentCalendarConfig, user.IdPersonnel]);
 
 
   const deleteConfig = useCallback(async (configId: number): Promise<{success: boolean, message?: string} | void> => {
@@ -108,7 +120,7 @@ export function useCalendarConfig({ user, idPlanning, setCurrentCalendarConfig }
   return {
     isConfigModalOpen,
     editingConfig,
-    configs, setConfigs,
+    configs, setConfigs, refreshVersion,
     openConfigModal,
     saveConfig,
     deleteConfig,

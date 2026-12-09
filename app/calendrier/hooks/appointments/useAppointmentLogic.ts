@@ -1524,7 +1524,13 @@ export const useAppointmentLogic = ({
 
   const pasteAppointment = useCallback(
     async (targetCell?: { employeeId: number; date: number } | null) => {
-      const { selectedCell: currentCell, timelineState: state, employeesMap: empMap, api: currentApi, onUpdate: triggerUpdate } = latestRef.current;
+      const {
+        selectedCell: currentCell,
+        timelineState: state,
+        employeesMap: empMap,
+        api: currentApi,
+        onUpdate: triggerUpdate,
+      } = latestRef.current;
       const cell = targetCell || currentCell;
       const copied = clipboardAppointment.current;
       if (!copied || !cell || !currentApi?.createEvenement) return;
@@ -1539,53 +1545,61 @@ export const useAppointmentLogic = ({
         state.isFullDay ? DAY_INTERVALS : HALF_DAY_INTERVALS,
         state.respectNonWorkingDays,
         state.includeWeekend,
-        state.nonWorkingDates
+        state.nonWorkingDates,
+        false
       );
 
       if (days.length === 0) return;
 
-      const payload = {
-        DebutPlanningEvenement: newStartDate,
-        FinPlanningEvenement: newEndDate,
-        Type: empMap.get(Number(cell.employeeId))?.Type,
-        IdEmploye: cell.employeeId,
-        AnnotationPlanningEvenement: copied.AnnotationPlanningEvenement,
-        IdPlanningRessource: copied.IdPlanningRessource,
-      };
+      const employeeType = empMap.get(Number(cell.employeeId))?.Type;
 
       try {
-        const resp = await currentApi.createEvenement(payload);
-        if (!isApiSuccess(resp)) return;
+        const results = await Promise.all(
+          days.map(async (day) => {
+            const payload = {
+              DebutPlanningEvenement: day.start,
+              FinPlanningEvenement: day.end,
+              Type: employeeType,
+              IdEmploye: cell.employeeId,
+              AnnotationPlanningEvenement: copied.AnnotationPlanningEvenement,
+              IdPlanningRessource: copied.IdPlanningRessource,
+            };
 
-        const apiData = resp?.data;
-        if (Array.isArray(apiData?.ressources)) {
-          addMissingResourcesToCache(apiData.ressources);
-        }
+            const resp = await currentApi.createEvenement(payload);
+            if (!isApiSuccess(resp)) return [];
 
-        const responseAppointments = Array.isArray(apiData?.appointments)
-          ? apiData.appointments
-          : Array.isArray(resp?.data)
-            ? resp.data
-            : apiData
-              ? [apiData]
-              : [];
+            const apiData = resp?.data;
+            if (Array.isArray(apiData?.ressources)) {
+              addMissingResourcesToCache(apiData.ressources);
+            }
 
-        const createdAppointments: Appointment[] = responseAppointments
-          .filter((app: any) => app && typeof app === 'object')
-          .map((app: any) => ({
-            ...app,
-            IdPlanningEvenement: Number(app.IdPlanningEvenement),
-            DebutPlanningEvenement: app.DebutPlanningEvenement ?? payload.DebutPlanningEvenement,
-            FinPlanningEvenement: app.FinPlanningEvenement ?? payload.FinPlanningEvenement,
-            IdEmploye: Number(app.IdEmploye ?? payload.IdEmploye),
-            IdPlanningRessource: Number(app.IdPlanningRessource ?? payload.IdPlanningRessource),
-            AnnotationPlanningEvenement: app.AnnotationPlanningEvenement ?? copied.AnnotationPlanningEvenement,
-          }));
+            const responseAppointments = Array.isArray(apiData?.appointments)
+              ? apiData.appointments
+              : Array.isArray(resp?.data)
+                ? resp.data
+                : apiData
+                  ? [apiData]
+                  : [];
 
+            return responseAppointments
+              .filter((app: any) => app && typeof app === 'object')
+              .map((app: any) => ({
+                ...app,
+                IdPlanningEvenement: Number(app.IdPlanningEvenement),
+                DebutPlanningEvenement: app.DebutPlanningEvenement ?? payload.DebutPlanningEvenement,
+                FinPlanningEvenement: app.FinPlanningEvenement ?? payload.FinPlanningEvenement,
+                IdEmploye: Number(app.IdEmploye ?? payload.IdEmploye),
+                IdPlanningRessource: Number(app.IdPlanningRessource ?? payload.IdPlanningRessource),
+                AnnotationPlanningEvenement: app.AnnotationPlanningEvenement ?? copied.AnnotationPlanningEvenement,
+              }));
+          })
+        );
+
+        const createdAppointments: Appointment[] = results.flat();
         if (createdAppointments.length === 0) return;
 
-        for (let i = 0; i < createdAppointments.length; i++) {
-          saveAppointmentState(createdAppointments[i]!, 'create');
+        for (const appointment of createdAppointments) {
+          saveAppointmentState(appointment, 'create');
         }
 
         appointmentsRef.current = [...appointmentsRef.current, ...createdAppointments];

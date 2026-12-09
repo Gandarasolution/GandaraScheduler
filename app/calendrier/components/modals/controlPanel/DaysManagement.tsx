@@ -1,6 +1,7 @@
 import { format, isBefore, startOfDay } from "date-fns";
 import { Loader, normalizeColorForInput } from "../../ui";
 import { DayType } from "@/app/calendrier/types";
+import { isHoliday } from "../../../utils/dates";
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { SaveAction } from "./ControlPanelModal";
 import {
@@ -306,7 +307,7 @@ const DayTypeSingleEditor = ({
       setError={setError}
       registerSaveAction={registerSaveAction}
     >
-      <div className="flex flex-col gap-1 flex-1 min-w-[180px]">
+      <div className="flex flex-col gap-1 flex-1 min-w-[180px] max-w-[200px]">
         <label htmlFor={`dayTypeLabelInput-${dayType.Id}`} className="text-xs text-secondary font-medium poppins">
           Libellé
         </label>
@@ -547,17 +548,36 @@ const NonWorkingDaysEditor = ({
     }
   }, [selectedYear, setError]);
 
-  const filteredDates = useMemo(() => {
+  const filteredDates = useMemo((): Array<[string, any, boolean]> => {
     const dates = setting.nonWorkingDates || {};
-    return Object.entries(dates).filter(([dateKey, val]: [string, any]) => {
+    const filteredEntries = Object.entries(dates).reduce<Array<[string, any, boolean]>>((entries, [dateKey, val]: [string, any]) => {
       const year = new Date(dateKey).getFullYear();
       const itemObj = typeof val === "object" ? val : { TypeJourCode: val };
-
       const matchYear = year === Number(selectedYear);
-      const matchType = filterType === "all" || String(itemObj.TypeJourCode) === String(filterType);
+      const matchType =
+        filterType === "all" ||
+        String(itemObj.TypeJourCode) === String(filterType) ||
+        (filterType === "ferie" && isHoliday(new Date(dateKey)));
 
-      return matchYear && matchType;
-    });
+      if (matchYear && matchType) entries.push([dateKey, val, false]);
+      return entries;
+    }, []);
+
+    if (filterType === "ferie") {
+      const existingDateKeys = new Set(filteredEntries.map(([dateKey]) => dateKey));
+      for (let month = 0; month < 12; month += 1) {
+        const daysInMonth = new Date(Number(selectedYear), month + 1, 0).getDate();
+        for (let day = 1; day <= daysInMonth; day += 1) {
+          const holidayDate = new Date(Number(selectedYear), month, day);
+          const dateKey = format(holidayDate, "yyyy-MM-dd");
+          if (isHoliday(holidayDate) && !existingDateKeys.has(dateKey)) {
+            filteredEntries.push([dateKey, { TypeJourCode: "ferie" }, true]);
+          }
+        }
+      }
+    }
+
+    return filteredEntries.sort(([dateA], [dateB]) => dateA.localeCompare(dateB));
   }, [setting.nonWorkingDates, selectedYear, filterType]);
 
   const resetForm = () => {
@@ -1036,7 +1056,7 @@ const NonWorkingDaysEditor = ({
         ) : (
           <div className="space-y-2">
             {filteredDates.length > 0 ? (
-              filteredDates.map(([dateKey, val]: [string, any]) => {
+              filteredDates.map(([dateKey, val, isAutomaticHoliday]) => {
                 const itemObj = typeof val === "object" ? val : { id: val, TypeJourCode: selectedDayTypeId };
                 const isEditingThisDate = editingDateKey === dateKey;
 
@@ -1115,7 +1135,11 @@ const NonWorkingDaysEditor = ({
                         title={currentTypeObj?.Libelle || `Type ID: ${itemObj.TypeJourCode}`}
                       />
                       <span className="text-xs font-medium text-primary">{formattedDateStr}</span>
-                      {currentTypeObj && (
+                      {isAutomaticHoliday ? (
+                        <span className="text-[10px] text-secondary/70 bg-secondary px-2 py-0.5 rounded-full border border-ultra-light">
+                          Jour férié
+                        </span>
+                      ) : currentTypeObj && (
                         <span className="text-[10px] text-secondary/70 bg-secondary px-2 py-0.5 rounded-full border border-ultra-light">
                           {currentTypeObj.Libelle}
                         </span>
@@ -1123,7 +1147,7 @@ const NonWorkingDaysEditor = ({
                     </div>
 
                     <div className="flex items-center gap-1 shrink-0">
-                      {canEdit && (
+                      {canEdit && !isAutomaticHoliday && (
                         <button
                           type="button"
                           className={
@@ -1145,7 +1169,7 @@ const NonWorkingDaysEditor = ({
                         </button>
                       )}
 
-                      {canDelete && (
+                      {canDelete && !isAutomaticHoliday && (
                         <button
                           type="button"
                           className={
