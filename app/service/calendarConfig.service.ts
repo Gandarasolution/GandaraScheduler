@@ -10,8 +10,11 @@ async function getCalendarConfigsByUserId(userId: number, idPlanning: number) {
   return await getRequest(`/demo/planning/vue/user/${userId}?idPlanning=${idPlanning}`, 'getCalendarConfigsByUserId');
 }
 
-async function getNonWorkingDates(years: number[]) {
-  return await getRequest(`/demo/planning/non-working-dates?years=${years.join(',')}`, 'getNonWorkingDatesByPlanningId');
+async function getNonWorkingDates(years: number[], idPlanningVue?: number, typeJourCode?: string) {
+  const params = new URLSearchParams({ years: years.join(',') });
+  if (idPlanningVue !== undefined) params.set('idPlanningVue', String(idPlanningVue));
+  if (typeJourCode !== undefined) params.set('typeJourCode', typeJourCode);
+  return await getRequest(`/demo/planning/non-working-dates?${params.toString()}`, 'getNonWorkingDatesByPlanningId');
 }
 
 async function editNonWorkingDate(data: {id: number, date: Date, typeJourCode: string}) {
@@ -199,6 +202,10 @@ async function onCheckDeleteDayType(id: string) {
   return await getRequest(`/demo/planning/day-type/${id}/delete-impact`, 'onCheckDeleteDayType');
 }
 
+async function reorderDayTypes(orderedDayTypes: DayType[]) {
+  return await putRequest(`/demo/planning/day-type/reorder`, { orderedDayTypes }, 'reorderDayTypes');
+}
+
 
 export default {
   getCalendarConfigsByUserId,
@@ -234,4 +241,5 @@ export default {
   getAvailablesYearForNonWorkingDate,
   editNonWorkingDate,
   onCheckDeleteDayType,
+  reorderDayTypes
 };

@@ -1,6 +1,6 @@
 import { format, isBefore, startOfDay } from "date-fns";
 import { Loader, normalizeColorForInput } from "../../ui";
-import { DayType } from "@/app/calendrier/types";
+import { CalendarConfig, DayType } from "@/app/calendrier/types";
 import { isHoliday } from "../../../utils/dates";
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { SaveAction } from "./ControlPanelModal";
@@ -9,27 +9,37 @@ import {
   CollapsibleCreateForm,
   SelectableEntityRow,
   EmptySelectionPlaceholder,
-} from "./ui"; // Adaptez le chemin vers vos composants partagés
+} from "./ui";
 
 const NewDayTypeForm = ({
   onAdd,
   setError,
+  calendarViews,
+  currentViewId,
 }: {
   onAdd?: (newType: any) => Promise<{ success: boolean; message?: string }>;
   setError: (msg: string | null) => void;
+  calendarViews: CalendarConfig[];
+  currentViewId?: number;
 }) => {
   const [Libelle, setLibelle] = useState("");
   const [CouleurFond, setCouleurFond] = useState("#2563eb");
   const [CouleurTexte, setCouleurTexte] = useState("#ffffff");
+  const [selectedViewId, setSelectedViewId] = useState(currentViewId ? String(currentViewId) : "");
   const [isBold, setIsBold] = useState(false);
   const [isItalic, setIsItalic] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
+  useEffect(() => {
+    setSelectedViewId(currentViewId ? String(currentViewId) : "");
+  }, [currentViewId]);
+
   const resetForm = () => {
     setLibelle("");
     setCouleurFond("#2563eb");
     setCouleurTexte("#ffffff");
+    setSelectedViewId(currentViewId ? String(currentViewId) : "");
     setIsBold(false);
     setIsItalic(false);
     setFormError(null);
@@ -38,6 +48,10 @@ const NewDayTypeForm = ({
   const handleCreate = async () => {
     if (!Libelle.trim()) {
       setFormError("Le libellé est obligatoire.");
+      return;
+    }
+    if (!selectedViewId) {
+      setFormError("Veuillez choisir une vue.");
       return;
     }
     setFormError(null);
@@ -52,6 +66,7 @@ const NewDayTypeForm = ({
           CouleurTexte: normalizeColorForInput(CouleurTexte),
           isBold,
           isItalic,
+          IdPlanningVue: Number(selectedViewId),
         });
 
         if (res && res.success) {
@@ -77,126 +92,154 @@ const NewDayTypeForm = ({
       onReset={resetForm}
       onSubmit={handleCreate}
     >
-      <div className="flex flex-col gap-1 flex-1 min-w-[180px]">
-        <label htmlFor="newDayTypeLabel" className="text-xs text-secondary font-medium poppins">
-          Libellé
-        </label>
-        <input
-          id="newDayTypeLabel"
-          type="text"
-          value={Libelle}
-          onChange={(e) => {
-            setLibelle(e.target.value);
-            if (formError) setFormError(null);
-            setError(null);
-          }}
-          placeholder="Ex: Astreinte, Congé..."
-          className="border border-default rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary transition-all duration-200 poppins text-xs bg-primary shadow-sm hover:shadow-md w-full"
-        />
-      </div>
-
-      <div className="flex flex-col gap-1">
-        <label htmlFor="new-color-fond-hex" className="text-xs text-secondary font-medium poppins">
-          Couleur Fond
-        </label>
-        <div className="flex items-center gap-1.5 bg-primary border border-default rounded-xl p-1 shadow-sm">
-          <label
-            htmlFor="new-color-fond"
-            className="w-6 h-6 rounded-lg border border-default cursor-pointer hover:scale-105 transition-transform shrink-0 shadow-sm"
-            style={{ backgroundColor: normalizeColorForInput(CouleurFond) }}
-            title="Choisir couleur de fond"
-          />
+      <div className="grid w-full min-w-0 flex-1 grid-cols-1 gap-x-4 gap-y-2.5 md:grid-cols-[minmax(0,220px)_minmax(0,200px)_auto] md:grid-rows-2">
+        {/* Colonne Gauche Haut : Libellé */}
+        <div className="flex w-full max-w-[200px] flex-col gap-1 md:col-start-1 md:row-start-1">
+          <label htmlFor="newDayTypeLabel" className="text-xs text-secondary font-medium poppins">
+            Libellé
+          </label>
           <input
-            id="new-color-fond"
-            type="color"
-            value={normalizeColorForInput(CouleurFond)}
-            onChange={(e) => setCouleurFond(e.target.value)}
-            className="w-0 h-0 border-0 opacity-0 absolute pointer-events-none"
-          />
-          <input
-            id="new-color-fond-hex"
+            id="newDayTypeLabel"
             type="text"
-            value={CouleurFond}
-            onChange={(e) => setCouleurFond(e.target.value)}
-            placeholder="#2563EB"
-            className="w-20 px-1 py-0.5 text-xs font-mono font-semibold text-primary uppercase focus:outline-none bg-transparent"
-          />
-        </div>
-      </div>
-
-      <div className="flex flex-col gap-1">
-        <label htmlFor="new-color-texte-hex" className="text-xs text-secondary font-medium poppins">
-          Couleur Texte
-        </label>
-        <div className="flex items-center gap-1.5 bg-primary border border-default rounded-xl p-1 shadow-sm">
-          <label
-            htmlFor="new-color-texte"
-            className="w-6 h-6 rounded-lg border border-default cursor-pointer hover:scale-105 transition-transform shrink-0 shadow-sm"
-            style={{ backgroundColor: normalizeColorForInput(CouleurTexte, "#FFFFFF") }}
-            title="Choisir couleur de texte"
-          />
-          <input
-            id="new-color-texte"
-            type="color"
-            value={normalizeColorForInput(CouleurTexte, "#FFFFFF")}
-            onChange={(e) => setCouleurTexte(e.target.value)}
-            className="w-0 h-0 border-0 opacity-0 absolute pointer-events-none"
-          />
-          <input
-            id="new-color-texte-hex"
-            type="text"
-            value={CouleurTexte}
-            onChange={(e) => setCouleurTexte(e.target.value)}
-            placeholder="#FFFFFF"
-            className="w-20 px-1 py-0.5 text-xs font-mono font-semibold text-primary uppercase focus:outline-none bg-transparent"
-          />
-        </div>
-      </div>
-
-      <div className="flex flex-col gap-1">
-        <span className="text-xs text-secondary font-medium poppins">Style</span>
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setIsBold((prev) => !prev)}
-            title="Gras"
-            className={`h-9 px-3.5 rounded-xl border text-sm font-black poppins transition-all duration-150 cursor-pointer flex items-center justify-center active:scale-95 ${
-              isBold
-                ? "bg-primary-500 text-white border-primary shadow-sm"
-                : "bg-primary text-primary border-light hover:bg-secondary/10"
-            }`}
-          >
-            B
-          </button>
-          <button
-            type="button"
-            onClick={() => setIsItalic((prev) => !prev)}
-            title="Italique"
-            className={`h-9 px-3.5 rounded-xl border text-sm italic font-serif transition-all duration-150 cursor-pointer flex items-center justify-center active:scale-95 ${
-              isItalic
-                ? "bg-primary-500 text-white border-primary shadow-sm"
-                : "bg-primary text-primary border-light hover:bg-secondary/10"
-            }`}
-          >
-            I
-          </button>
-        </div>
-      </div>
-
-      <div className="flex flex-col gap-1">
-        <span className="text-xs text-secondary font-medium poppins">Aperçu</span>
-        <div className="w-12 h-12 border border-light rounded-xl overflow-hidden shrink-0 shadow-sm bg-primary">
-          <div
-            className="flex flex-col justify-center items-center h-full w-full text-center relative transition-all p-1"
-            style={{
-              backgroundColor: normalizeColorForInput(CouleurFond, "#2563eb"),
-              color: normalizeColorForInput(CouleurTexte, "#ffffff"),
-              fontWeight: isBold ? "700" : "400",
-              fontStyle: isItalic ? "italic" : "normal",
+            value={Libelle}
+            onChange={(e) => {
+              setLibelle(e.target.value);
+              if (formError) setFormError(null);
+              setError(null);
             }}
+            placeholder="Ex: Astreinte, Congé..."
+            className="w-full max-w-[200px] border border-default rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary transition-all duration-200 poppins text-xs bg-primary shadow-sm hover:shadow-md"
+          />
+        </div>
+
+        {/* Colonne Gauche Bas : Vue associée */}
+        <div className="flex w-full max-w-[200px] flex-col gap-1 md:col-start-1 md:row-start-2">
+          <label htmlFor="new-day-type-view" className="text-xs text-secondary font-medium poppins">
+            Vue associée
+          </label>
+          <select
+            id="new-day-type-view"
+            value={selectedViewId}
+            onChange={(e) => setSelectedViewId(e.target.value)}
+            className="w-full max-w-[200px] border border-default rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary poppins text-xs bg-primary shadow-sm"
           >
-            <span className="block text-sm leading-none font-semibold">14</span>
-            <span className="block text-[9px] opacity-80 uppercase tracking-wider mt-0.5">Lun.</span>
+            <option value="">Choisir une vue</option>
+            {calendarViews.map((view) => (
+              <option key={view.IdPlanningVue} value={view.IdPlanningVue}>
+                {view.LibellePlanningVue}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {/* Colonne Milieu Haut : Couleur Fond */}
+        <div className="flex w-full max-w-[180px] flex-col gap-1 md:col-start-2 md:row-start-1">
+          <label htmlFor="new-color-fond-hex" className="text-xs text-secondary font-medium poppins">
+            Couleur Fond
+          </label>
+          <div className="flex w-full max-w-[180px] items-center gap-1.5 bg-primary border border-default rounded-xl p-1 shadow-sm">
+            <label
+              htmlFor="new-color-fond"
+              className="w-6 h-6 rounded-lg border border-default cursor-pointer hover:scale-105 transition-transform shrink-0 shadow-sm"
+              style={{ backgroundColor: normalizeColorForInput(CouleurFond) }}
+              title="Choisir couleur de fond"
+            />
+            <input
+              id="new-color-fond"
+              type="color"
+              value={normalizeColorForInput(CouleurFond)}
+              onChange={(e) => setCouleurFond(e.target.value)}
+              className="w-0 h-0 border-0 opacity-0 absolute pointer-events-none"
+            />
+            <input
+              id="new-color-fond-hex"
+              type="text"
+              value={CouleurFond}
+              onChange={(e) => setCouleurFond(e.target.value)}
+              placeholder="#2563EB"
+              className="flex-1 min-w-0 px-1 py-0.5 text-xs font-mono font-semibold text-primary uppercase focus:outline-none bg-transparent"
+            />
+          </div>
+        </div>
+
+        {/* Colonne Milieu Bas : Couleur Texte */}
+        <div className="flex w-full max-w-[180px] flex-col gap-1 md:col-start-2 md:row-start-2">
+          <label htmlFor="new-color-texte-hex" className="text-xs text-secondary font-medium poppins">
+            Couleur Texte
+          </label>
+          <div className="flex w-full max-w-[180px] items-center gap-1.5 bg-primary border border-default rounded-xl p-1 shadow-sm">
+            <label
+              htmlFor="new-color-texte"
+              className="w-6 h-6 rounded-lg border border-default cursor-pointer hover:scale-105 transition-transform shrink-0 shadow-sm"
+              style={{ backgroundColor: normalizeColorForInput(CouleurTexte, "#FFFFFF") }}
+              title="Choisir couleur de texte"
+            />
+            <input
+              id="new-color-texte"
+              type="color"
+              value={normalizeColorForInput(CouleurTexte, "#FFFFFF")}
+              onChange={(e) => setCouleurTexte(e.target.value)}
+              className="w-0 h-0 border-0 opacity-0 absolute pointer-events-none"
+            />
+            <input
+              id="new-color-texte-hex"
+              type="text"
+              value={CouleurTexte}
+              onChange={(e) => setCouleurTexte(e.target.value)}
+              placeholder="#FFFFFF"
+              className="flex-1 min-w-0 px-1 py-0.5 text-xs font-mono font-semibold text-primary uppercase focus:outline-none bg-transparent"
+            />
+          </div>
+        </div>
+
+        {/* Colonne Droite : Style et Aperçu centrés verticalement */}
+        <div className="flex flex-wrap items-center gap-4 md:col-start-3 md:row-span-2 md:self-center">
+          <div className="flex flex-col items-center gap-1 text-center">
+            <span className="text-xs text-secondary font-medium poppins">Style</span>
+            <div className="flex items-center justify-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setIsBold((prev) => !prev)}
+                title="Gras"
+                className={`h-9 px-3.5 rounded-xl border text-sm font-black poppins transition-all duration-150 cursor-pointer flex items-center justify-center active:scale-95 ${
+                  isBold
+                    ? "bg-primary-500 text-white border-primary shadow-sm"
+                    : "bg-primary text-primary border-light hover:bg-secondary/10"
+                }`}
+              >
+                B
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsItalic((prev) => !prev)}
+                title="Italique"
+                className={`h-9 px-3.5 rounded-xl border text-sm italic font-serif transition-all duration-150 cursor-pointer flex items-center justify-center active:scale-95 ${
+                  isItalic
+                    ? "bg-primary-500 text-white border-primary shadow-sm"
+                    : "bg-primary text-primary border-light hover:bg-secondary/10"
+                }`}
+              >
+                I
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-col items-center gap-1 text-center">
+            <span className="text-xs text-secondary font-medium poppins">Aperçu</span>
+            <div className="w-12 h-12 border border-light rounded-xl overflow-hidden shrink-0 shadow-sm bg-primary">
+              <div
+                className="flex flex-col justify-center items-center h-full w-full text-center relative transition-all p-1"
+                style={{
+                  backgroundColor: normalizeColorForInput(CouleurFond, "#2563eb"),
+                  color: normalizeColorForInput(CouleurTexte, "#ffffff"),
+                  fontWeight: isBold ? "700" : "400",
+                  fontStyle: isItalic ? "italic" : "normal",
+                }}
+              >
+                <span className="block text-xs leading-none font-semibold">14</span>
+                <span className="block text-[9px] opacity-80 uppercase tracking-wider mt-0.5">Lun.</span>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -206,6 +249,7 @@ const NewDayTypeForm = ({
 
 const DayTypeSingleEditor = ({
   dayType,
+  priorityNumber,
   isSelected,
   onSelect,
   onUpdate,
@@ -215,8 +259,16 @@ const DayTypeSingleEditor = ({
   canDelete,
   canEdit,
   registerSaveAction,
+  calendarViews,
+  isDragging,
+  isDragOver,
+  onDragStart,
+  onDragOver,
+  onDrop,
+  onDragEnd,
 }: {
   dayType: DayType;
+  priorityNumber: number;
   isSelected: boolean;
   onSelect: () => void;
   onUpdate?: (updated: any) => Promise<{ success: boolean; message?: string }>;
@@ -226,6 +278,13 @@ const DayTypeSingleEditor = ({
   canDelete: boolean;
   canEdit: boolean;
   registerSaveAction: (id: string, action: SaveAction | null) => void;
+  calendarViews: CalendarConfig[];
+  isDragging?: boolean;
+  isDragOver?: boolean;
+  onDragStart?: (e: React.DragEvent) => void;
+  onDragOver?: (e: React.DragEvent) => void;
+  onDrop?: (e: React.DragEvent) => void;
+  onDragEnd?: () => void;
 }) => {
   const [localType, setLocalType] = useState(dayType);
 
@@ -238,7 +297,8 @@ const DayTypeSingleEditor = ({
     localType.CouleurFond !== dayType.CouleurFond ||
     localType.CouleurTexte !== dayType.CouleurTexte ||
     localType.isBold !== dayType.isBold ||
-    localType.isItalic !== dayType.isItalic;
+    localType.isItalic !== dayType.isItalic ||
+    Number(localType.IdPlanningVue ?? 0) !== Number(dayType.IdPlanningVue ?? 0);
 
   const handleLabelChange = (value: string) => {
     setLocalType((prev: any) => ({ ...prev, Libelle: value }));
@@ -257,6 +317,10 @@ const DayTypeSingleEditor = ({
 
   const handleSave = async () => {
     if (!onUpdate) return;
+    if (!dayType.isLocked && !localType.IdPlanningVue) {
+      setError("Veuillez choisir une vue.");
+      return;
+    }
     try {
       const res = await onUpdate({
         ...localType,
@@ -284,161 +348,226 @@ const DayTypeSingleEditor = ({
   };
 
   return (
-    <SelectableEntityRow
-      actionId={`day-type-${dayType.Id}`}
-      isSelected={isSelected}
-      isDirty={isDirty}
-      canEdit={canEdit}
-      canDelete={canDelete}
-      isLocked={Boolean(dayType.isLocked)}
-      canView={dayType.viewDay}
-      selectButtonLabel="Voir les jours"
-      deleteModalTitle="Supprimer le type de jour ?"
-      deleteModalDescription={
-        <>
-          Êtes-vous sûr de vouloir supprimer le type de jour{" "}
-          <strong className="text-primary">{dayType.Libelle}</strong> ? Cette action est irréversible.
-        </>
-      }
-      onSelect={onSelect}
-      onSave={handleSave}
-      onCheckDelete={onCheckDelete ? () => onCheckDelete(dayType.Id) : undefined}
-      onDelete={handleDelete}
-      setError={setError}
-      registerSaveAction={registerSaveAction}
+    <div
+      draggable={canEdit}
+      onDragStart={onDragStart}
+      onDragOver={onDragOver}
+      onDrop={onDrop}
+      onDragEnd={onDragEnd}
+      className={`rounded-2xl transition-all duration-150 ${
+        isDragging ? "opacity-40 scale-[0.99]" : ""
+      } ${isDragOver ? "ring-2 ring-primary ring-offset-2" : ""}`}
     >
-      <div className="flex flex-col gap-1 flex-1 min-w-[180px] max-w-[200px]">
-        <label htmlFor={`dayTypeLabelInput-${dayType.Id}`} className="text-xs text-secondary font-medium poppins">
-          Libellé
-        </label>
-        <input
-          id={`dayTypeLabelInput-${dayType.Id}`}
-          type="text"
-          value={localType.Libelle || ""}
-          onChange={(e) => handleLabelChange(e.target.value)}
-          placeholder="Ex: Jour Férié..."
-          className="border border-default rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary transition-all duration-200 poppins text-xs bg-primary shadow-sm hover:shadow-md w-full"
-          disabled={dayType.isLocked || !canEdit}
-        />
-      </div>
-
-      <div className="flex flex-col gap-1">
-        <span className="text-xs text-secondary font-medium poppins">Couleur Fond</span>
-        <div className="flex items-center gap-1.5 bg-primary border border-default rounded-xl p-1 shadow-sm">
-          <label
-            htmlFor={`color-fond-${dayType.Id}`}
-            className="w-6 h-6 rounded-lg border border-default cursor-pointer hover:scale-105 transition-transform shrink-0 shadow-sm"
-            style={{ backgroundColor: normalizeColorForInput(localType.CouleurFond, "#1E40AF") }}
-            title="Changer couleur de fond"
-          />
-          <input
-            id={`color-fond-${dayType.Id}`}
-            type="color"
-            value={normalizeColorForInput(localType.CouleurFond)}
-            onChange={(e) => handleColorChange("CouleurFond", e.target.value)}
-            className="w-0 h-0 border-0 opacity-0 absolute pointer-events-none"
-            disabled={!canEdit}
-          />
-          <input
-            type="text"
-            value={localType.CouleurFond || ""}
-            onChange={(e) => handleColorChange("CouleurFond", e.target.value)}
-            placeholder="#1E40AF"
-            className="w-20 px-1 py-0.5 text-xs font-mono font-semibold text-primary uppercase focus:outline-none bg-transparent"
-            disabled={!canEdit}
-          />
+      <SelectableEntityRow
+        actionId={`day-type-${dayType.Id}`}
+        isSelected={isSelected}
+        isDirty={isDirty}
+        canEdit={canEdit}
+        canDelete={canDelete}
+        isLocked={Boolean(dayType.isLocked)}
+        canView={dayType.viewDay}
+        selectButtonLabel="Voir les jours"
+        deleteModalTitle="Supprimer le type de jour ?"
+        deleteModalDescription={
+          <>
+            Êtes-vous sûr de vouloir supprimer le type de jour{" "}
+            <strong className="text-primary">{dayType.Libelle}</strong> ? Cette action est irréversible.
+          </>
+        }
+        onSelect={onSelect}
+        onSave={handleSave}
+        onCheckDelete={onCheckDelete ? () => onCheckDelete(dayType.Id) : undefined}
+        onDelete={handleDelete}
+        setError={setError}
+        registerSaveAction={registerSaveAction}
+      >
+        {/* Poignée de drag + badge de priorité */}
+        <div
+          title={canEdit ? "Glisser pour réorganiser la priorité" : "Priorité"}
+          className={`flex flex-col items-center justify-center gap-1 pr-2 border-r border-ultra-light select-none shrink-0 self-stretch ${
+            canEdit ? "cursor-grab active:cursor-grabbing text-secondary hover:text-primary" : "text-secondary/50"
+          }`}
+        >
+          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-secondary/15 text-primary poppins">
+            #{priorityNumber}
+          </span>
+          {canEdit && (
+            <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
+              <path d="M7 4a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0zm0 6a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0zm0 6a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0zm6-12a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0zm0 6a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0zm0 6a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0z" />
+            </svg>
+          )}
         </div>
-      </div>
 
-      <div className="flex flex-col gap-1">
-        <span className="text-xs text-secondary font-medium poppins">Couleur Texte</span>
-        <div className="flex items-center gap-1.5 bg-primary border border-default rounded-xl p-1 shadow-sm">
-          <label
-            htmlFor={`color-texte-${dayType.Id}`}
-            className="w-6 h-6 rounded-lg border border-default cursor-pointer hover:scale-105 transition-transform shrink-0 shadow-sm"
-            style={{ backgroundColor: normalizeColorForInput(localType.CouleurTexte, "#FFFFFF") }}
-            title="Changer couleur de texte"
-          />
-          <input
-            id={`color-texte-${dayType.Id}`}
-            type="color"
-            value={normalizeColorForInput(localType.CouleurTexte, "#FFFFFF")}
-            onChange={(e) => handleColorChange("CouleurTexte", e.target.value)}
-            className="w-0 h-0 border-0 opacity-0 absolute pointer-events-none"
-            disabled={!canEdit}
-          />
-          <input
-            type="text"
-            value={localType.CouleurTexte || ""}
-            onChange={(e) => handleColorChange("CouleurTexte", e.target.value)}
-            placeholder="#FFFFFF"
-            className="w-20 px-1 py-0.5 text-xs font-mono font-semibold text-primary uppercase focus:outline-none bg-transparent"
-            disabled={!canEdit}
-          />
-        </div>
-      </div>
-
-      <div className="flex flex-col gap-1">
-        <span className="text-xs text-secondary font-medium poppins">Style</span>
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => handleToggle("isBold")}
-            title="Gras"
-            className={`${
-              !canEdit ? "opacity-50 cursor-not-allowed" : ""
-            } h-9 px-3.5 rounded-xl border text-sm font-black poppins transition-all duration-150 cursor-pointer flex items-center justify-center active:scale-95 ${
-              localType.isBold
-                ? "bg-primary-500 text-white border-primary shadow-sm"
-                : "bg-primary text-primary border-light hover:bg-secondary/10"
-            }`}
-            disabled={!canEdit}
-          >
-            B
-          </button>
-          <button
-            type="button"
-            onClick={() => handleToggle("isItalic")}
-            title="Italique"
-            className={`${
-              !canEdit ? "opacity-50 cursor-not-allowed" : ""
-            } h-9 px-3.5 rounded-xl border text-sm italic font-serif transition-all duration-150 cursor-pointer flex items-center justify-center active:scale-95 ${
-              localType.isItalic
-                ? "bg-primary-500 text-white border-primary shadow-sm"
-                : "bg-primary text-primary border-light hover:bg-secondary/10"
-            }`}
-            disabled={!canEdit}
-          >
-            I
-          </button>
-        </div>
-      </div>
-
-      <div className="flex flex-col gap-1">
-        <span className="text-xs text-secondary font-medium poppins">Aperçu</span>
-        <div className="w-12 h-12 border border-light rounded-xl overflow-hidden shrink-0 shadow-sm bg-primary">
+        <div className="grid w-full min-w-0 flex-1 grid-cols-1 gap-x-4 gap-y-2.5 md:grid-cols-[minmax(0,220px)_minmax(0,200px)_auto] md:grid-rows-2">
           <div
-            className="flex flex-col justify-center items-center h-full w-full text-center relative transition-all p-1"
-            style={{
-              backgroundColor: normalizeColorForInput(localType.CouleurFond, "#1E40AF"),
-              color: normalizeColorForInput(localType.CouleurTexte, "#FFFFFF"),
-              fontWeight: localType.isBold ? "700" : "400",
-              fontStyle: localType.isItalic ? "italic" : "normal",
-            }}
+            className={`flex w-full max-w-[200px] flex-col gap-1 md:col-start-1 ${
+              dayType.isLocked ? "md:row-span-2 md:justify-center" : "md:row-start-1"
+            }`}
           >
-            <span className="block text-xs leading-none font-semibold">14</span>
-            <span className="block text-[9px] opacity-80 uppercase tracking-wider mt-0.5">Lun.</span>
+            <label htmlFor={`dayTypeLabelInput-${dayType.Id}`} className="text-xs text-secondary font-medium poppins">
+              Libellé
+            </label>
+            <input
+              id={`dayTypeLabelInput-${dayType.Id}`}
+              type="text"
+              value={localType.Libelle || ""}
+              onChange={(e) => handleLabelChange(e.target.value)}
+              placeholder="Ex: Jour Férié..."
+              className="w-full max-w-[200px] border border-default rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary transition-all duration-200 poppins text-xs bg-primary shadow-sm hover:shadow-md"
+              disabled={dayType.isLocked || !canEdit}
+            />
+          </div>
+
+          {!dayType.isLocked && (
+            <div className="flex w-full max-w-[200px] flex-col gap-1 md:col-start-1 md:row-start-2">
+              <label htmlFor={`dayTypeView-${dayType.Id}`} className="text-xs text-secondary font-medium poppins">
+                Vue associée
+              </label>
+              <select
+                id={`dayTypeView-${dayType.Id}`}
+                value={localType.IdPlanningVue ?? ""}
+                onChange={(e) =>
+                  setLocalType((prev) => ({
+                    ...prev,
+                    IdPlanningVue: e.target.value ? Number(e.target.value) : null,
+                  }))
+                }
+                className="w-full max-w-[200px] border border-default rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary poppins text-xs bg-primary shadow-sm"
+                disabled={!canEdit}
+              >
+                <option value="">Choisir une vue</option>
+                {calendarViews.map((view) => (
+                  <option key={view.IdPlanningVue} value={view.IdPlanningVue}>
+                    {view.LibellePlanningVue}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {/* Colonne Milieu Haut : Couleur Fond */}
+          <div className="flex w-full max-w-[180px] flex-col gap-1 md:col-start-2 md:row-start-1">
+            <span className="text-xs text-secondary font-medium poppins">Couleur Fond</span>
+            <div className="flex w-full max-w-[180px] items-center gap-1.5 bg-primary border border-default rounded-xl p-1 shadow-sm">
+              <label
+                htmlFor={`color-fond-${dayType.Id}`}
+                className="w-6 h-6 rounded-lg border border-default cursor-pointer hover:scale-105 transition-transform shrink-0 shadow-sm"
+                style={{ backgroundColor: normalizeColorForInput(localType.CouleurFond, "#1E40AF") }}
+                title="Changer couleur de fond"
+              />
+              <input
+                id={`color-fond-${dayType.Id}`}
+                type="color"
+                value={normalizeColorForInput(localType.CouleurFond)}
+                onChange={(e) => handleColorChange("CouleurFond", e.target.value)}
+                className="w-0 h-0 border-0 opacity-0 absolute pointer-events-none"
+                disabled={!canEdit}
+              />
+              <input
+                type="text"
+                value={localType.CouleurFond || ""}
+                onChange={(e) => handleColorChange("CouleurFond", e.target.value)}
+                placeholder="#1E40AF"
+                className="flex-1 min-w-0 px-1 py-0.5 text-xs font-mono font-semibold text-primary uppercase focus:outline-none bg-transparent"
+                disabled={!canEdit}
+              />
+            </div>
+          </div>
+
+          {/* Colonne Milieu Bas : Couleur Texte (180px max) */}
+          <div className="flex w-full max-w-[180px] flex-col gap-1 md:col-start-2 md:row-start-2">
+            <span className="text-xs text-secondary font-medium poppins">Couleur Texte</span>
+            <div className="flex w-full max-w-[180px] items-center gap-1.5 bg-primary border border-default rounded-xl p-1 shadow-sm">
+              <label
+                htmlFor={`color-texte-${dayType.Id}`}
+                className="w-6 h-6 rounded-lg border border-default cursor-pointer hover:scale-105 transition-transform shrink-0 shadow-sm"
+                style={{ backgroundColor: normalizeColorForInput(localType.CouleurTexte, "#FFFFFF") }}
+                title="Changer couleur de texte"
+              />
+              <input
+                id={`color-texte-${dayType.Id}`}
+                type="color"
+                value={normalizeColorForInput(localType.CouleurTexte, "#FFFFFF")}
+                onChange={(e) => handleColorChange("CouleurTexte", e.target.value)}
+                className="w-0 h-0 border-0 opacity-0 absolute pointer-events-none"
+                disabled={!canEdit}
+              />
+              <input
+                type="text"
+                value={localType.CouleurTexte || ""}
+                onChange={(e) => handleColorChange("CouleurTexte", e.target.value)}
+                placeholder="#FFFFFF"
+                className="flex-1 min-w-0 px-1 py-0.5 text-xs font-mono font-semibold text-primary uppercase focus:outline-none bg-transparent"
+                disabled={!canEdit}
+              />
+            </div>
+          </div>
+
+          {/* Colonne Droite : Style et Aperçu centrés verticalement */}
+          <div className="flex flex-wrap items-center gap-4 md:col-start-3 md:row-span-2 md:self-center">
+            <div className="flex flex-col items-center gap-1 text-center">
+              <span className="text-xs text-secondary font-medium poppins">Style</span>
+              <div className="flex items-center justify-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => handleToggle("isBold")}
+                  title="Gras"
+                  className={`${
+                    !canEdit ? "opacity-50 cursor-not-allowed" : ""
+                  } h-9 px-3.5 rounded-xl border text-sm font-black poppins transition-all duration-150 cursor-pointer flex items-center justify-center active:scale-95 ${
+                    localType.isBold
+                      ? "bg-primary-500 text-white border-primary shadow-sm"
+                      : "bg-primary text-primary border-light hover:bg-secondary/10"
+                  }`}
+                  disabled={!canEdit}
+                >
+                  B
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleToggle("isItalic")}
+                  title="Italique"
+                  className={`${
+                    !canEdit ? "opacity-50 cursor-not-allowed" : ""
+                  } h-9 px-3.5 rounded-xl border text-sm italic font-serif transition-all duration-150 cursor-pointer flex items-center justify-center active:scale-95 ${
+                    localType.isItalic
+                      ? "bg-primary-500 text-white border-primary shadow-sm"
+                      : "bg-primary text-primary border-light hover:bg-secondary/10"
+                  }`}
+                  disabled={!canEdit}
+                >
+                  I
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-col items-center gap-1 text-center">
+              <span className="text-xs text-secondary font-medium poppins">Aperçu</span>
+              <div className="w-12 h-12 border border-light rounded-xl overflow-hidden shrink-0 shadow-sm bg-primary">
+                <div
+                  className="flex flex-col justify-center items-center h-full w-full text-center relative transition-all p-1"
+                  style={{
+                    backgroundColor: normalizeColorForInput(localType.CouleurFond, "#1E40AF"),
+                    color: normalizeColorForInput(localType.CouleurTexte, "#FFFFFF"),
+                    fontWeight: localType.isBold ? "700" : "400",
+                    fontStyle: localType.isItalic ? "italic" : "normal",
+                  }}
+                >
+                  <span className="block text-xs leading-none font-semibold">14</span>
+                  <span className="block text-[9px] opacity-80 uppercase tracking-wider mt-0.5">Lun.</span>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
-      </div>
-    </SelectableEntityRow>
+      </SelectableEntityRow>
+    </div>
   );
 };
 
-
-
 const NonWorkingDaysEditor = ({
   setting,
+  dayTypesList,
   selectedDayTypeId,
   setSelectedDayTypeId,
   canEdit,
@@ -446,6 +575,7 @@ const NonWorkingDaysEditor = ({
   canAdd,
 }: {
   setting: any;
+  dayTypesList?: DayType[];
   selectedDayTypeId: string | null;
   setSelectedDayTypeId: (id: string | null) => void;
   canEdit: boolean;
@@ -464,6 +594,33 @@ const NonWorkingDaysEditor = ({
   const [dateErrorMessage, setDateErrorMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const availableDayTypes = useMemo(() => {
+    if (dayTypesList && dayTypesList.length > 0) return dayTypesList;
+    if (setting.dayTypes && setting.dayTypes.length > 0) return setting.dayTypes;
+    return setting.dayTypesOptions || [];
+  }, [dayTypesList, setting.dayTypes, setting.dayTypesOptions]);
+
+  const selectableDayTypes = useMemo(
+    () => availableDayTypes.filter((dt: any) => dt.Id === "nonTravaille" || !Boolean(dt.isLocked)),
+    [availableDayTypes]
+  );
+
+  const extractTypeCode = useCallback((val: any): string => {
+    if (val === null || val === undefined) return "";
+    if (typeof val !== "object") return String(val);
+    const raw =
+      val.TypeJourCode ??
+      val.typeJourCode ??
+      val.IdTypeJour ??
+      val.idTypeJour ??
+      val.TypeJourId ??
+      val.typeJourId ??
+      val.IdType ??
+      val.idType ??
+      "";
+    return raw !== null && raw !== undefined ? String(raw) : "";
+  }, []);
+
   const [pendingDeleteDate, setPendingDeleteDate] = useState<{
     dateKey: string;
     id: number | string;
@@ -471,17 +628,19 @@ const NonWorkingDaysEditor = ({
   } | null>(null);
 
   const [hasInteracted, setHasInteracted] = useState<boolean>(Boolean(selectedDayTypeId));
-  const [filterType, setFilterType] = useState<string>(selectedDayTypeId || "all");
+  const filterType = selectedDayTypeId || "all";
 
   useEffect(() => {
     if (selectedDayTypeId) {
       setHasInteracted(true);
-      setFilterType(selectedDayTypeId);
-      if (selectedDayTypeId !== "all") {
-        setNewTypeId(selectedDayTypeId);
+      const isSelectable = selectableDayTypes.some(
+        (dt: any) => String(dt.Id) === String(selectedDayTypeId)
+      );
+      if (selectedDayTypeId !== "all" && isSelectable) {
+        setNewTypeId(String(selectedDayTypeId));
       }
     }
-  }, [selectedDayTypeId]);
+  }, [selectedDayTypeId, selectableDayTypes]);
 
   const [editingDateKey, setEditingDateKey] = useState<string | null>(null);
   const [editDateValue, setEditDateValue] = useState<string>("");
@@ -526,6 +685,8 @@ const NonWorkingDaysEditor = ({
   }, [availableYearsState, setting.availableYears]);
 
   useEffect(() => {
+    if (!selectedDayTypeId) return;
+
     const currentSetting = settingRef.current;
     const fetchDays = currentSetting.fetchNonWorkingDays || currentSetting.fetchNonWorkingDates;
 
@@ -533,7 +694,7 @@ const NonWorkingDaysEditor = ({
       setIsLoadingYear(true);
       setError(null);
 
-      fetchDays(selectedYear)
+      fetchDays([selectedYear], filterType === "all" ? undefined : filterType)
         .then((res: any) => {
           if (res && !res.success && res.message) {
             setError(res.message);
@@ -546,24 +707,40 @@ const NonWorkingDaysEditor = ({
           setIsLoadingYear(false);
         });
     }
-  }, [selectedYear, setError]);
+  }, [selectedDayTypeId, selectedYear, filterType]);
 
   const filteredDates = useMemo((): Array<[string, any, boolean]> => {
     const dates = setting.nonWorkingDates || {};
-    const filteredEntries = Object.entries(dates).reduce<Array<[string, any, boolean]>>((entries, [dateKey, val]: [string, any]) => {
-      const year = new Date(dateKey).getFullYear();
-      const itemObj = typeof val === "object" ? val : { TypeJourCode: val };
-      const matchYear = year === Number(selectedYear);
-      const matchType =
-        filterType === "all" ||
-        String(itemObj.TypeJourCode) === String(filterType) ||
-        (filterType === "ferie" && isHoliday(new Date(dateKey)));
+    const normalizedFilter = String(filterType).trim().toLowerCase();
 
-      if (matchYear && matchType) entries.push([dateKey, val, false]);
-      return entries;
-    }, []);
+    const filteredEntries = Object.entries(dates).reduce<Array<[string, any, boolean]>>(
+      (entries, [dateKey, val]: [string, any]) => {
+        const year = new Date(dateKey).getFullYear();
+        const matchYear = year === Number(selectedYear);
+        if (!matchYear) return entries;
 
-    if (filterType === "ferie") {
+        const rawTypeCode = extractTypeCode(val);
+        const effectiveTypeCode =
+          rawTypeCode || (filterType !== "all" ? String(filterType) : "");
+
+        const matchType =
+          normalizedFilter === "all" ||
+          effectiveTypeCode.trim().toLowerCase() === normalizedFilter ||
+          (normalizedFilter === "ferie" && isHoliday(new Date(dateKey)));
+
+        if (matchType) {
+          const normalizedVal =
+            typeof val === "object" && val !== null
+              ? { ...val, TypeJourCode: effectiveTypeCode }
+              : { Id: val, TypeJourCode: effectiveTypeCode };
+          entries.push([dateKey, normalizedVal, false]);
+        }
+        return entries;
+      },
+      []
+    );
+
+    if (normalizedFilter === "ferie") {
       const existingDateKeys = new Set(filteredEntries.map(([dateKey]) => dateKey));
       for (let month = 0; month < 12; month += 1) {
         const daysInMonth = new Date(Number(selectedYear), month + 1, 0).getDate();
@@ -578,7 +755,7 @@ const NonWorkingDaysEditor = ({
     }
 
     return filteredEntries.sort(([dateA], [dateB]) => dateA.localeCompare(dateB));
-  }, [setting.nonWorkingDates, selectedYear, filterType]);
+  }, [setting.nonWorkingDates, selectedYear, filterType, extractTypeCode]);
 
   const resetForm = () => {
     setNewDate("");
@@ -635,6 +812,20 @@ const NonWorkingDaysEditor = ({
     }
   };
 
+  const resolvedNewTypeId = useMemo(() => {
+    if (newTypeId && selectableDayTypes.some((dt: any) => String(dt.Id) === String(newTypeId))) {
+      return String(newTypeId);
+    }
+    if (
+      selectedDayTypeId &&
+      selectedDayTypeId !== "all" &&
+      selectableDayTypes.some((dt: any) => String(dt.Id) === String(selectedDayTypeId))
+    ) {
+      return String(selectedDayTypeId);
+    }
+    return selectableDayTypes[0]?.Id ? String(selectableDayTypes[0].Id) : "";
+  }, [newTypeId, selectedDayTypeId, selectableDayTypes]);
+
   const handleAddDate = async () => {
     if (!canAdd) return;
 
@@ -643,10 +834,7 @@ const NonWorkingDaysEditor = ({
       return;
     }
 
-    const selectedTypeForAdd =
-      newTypeId || (selectedDayTypeId !== "all" ? selectedDayTypeId : null) || setting.dayTypesOptions?.[0]?.Id;
-
-    if (!selectedTypeForAdd) {
+    if (!resolvedNewTypeId) {
       setDateErrorMessage("Veuillez choisir un type de jour.");
       return;
     }
@@ -656,8 +844,9 @@ const NonWorkingDaysEditor = ({
     if (setting.nonWorkingDates && setting.nonWorkingDates[formattedInputDate]) {
       setDateErrorMessage(
         `Un jour non travaillé existe déjà à cette date (${
-          setting.dayTypesOptions.find((t: any) => t.Id === setting.nonWorkingDates[formattedInputDate].TypeJourCode)
-            ?.Libelle || "Inconnu"
+          availableDayTypes.find(
+            (t: any) => String(t.Id) === String(setting.nonWorkingDates[formattedInputDate].TypeJourCode)
+          )?.Libelle || "Inconnu"
         }).`
       );
       return;
@@ -670,12 +859,12 @@ const NonWorkingDaysEditor = ({
       setPendingPastDateAction({
         type: "add",
         dateStr: newDate,
-        typeId: String(selectedTypeForAdd),
+        typeId: resolvedNewTypeId,
       });
       return;
     }
 
-    await executeAddDate(newDate, String(selectedTypeForAdd));
+    await executeAddDate(newDate, resolvedNewTypeId);
   };
 
   const handleStartEdit = (dateKey: string, currentVal: any) => {
@@ -684,14 +873,18 @@ const NonWorkingDaysEditor = ({
     const itemObj = typeof currentVal === "object" ? currentVal : { TypeJourCode: currentVal };
     setEditingDateKey(dateKey);
     setEditDateValue(dateKey);
-    setEditTypeIdValue(
-      String(
-        itemObj.TypeJourCode ||
-          (selectedDayTypeId !== "all" ? selectedDayTypeId : null) ||
-          setting.dayTypesOptions?.[0]?.Id ||
-          ""
-      )
-    );
+
+    const isSelectedDayTypeAllowed =
+      selectedDayTypeId &&
+      selectedDayTypeId !== "all" &&
+      selectableDayTypes.some((dt: any) => String(dt.Id) === String(selectedDayTypeId));
+
+    const initialTypeId =
+      itemObj.TypeJourCode ??
+      (isSelectedDayTypeAllowed ? selectedDayTypeId : null) ??
+      selectableDayTypes[0]?.Id ??
+      "";
+    setEditTypeIdValue(String(initialTypeId));
     setError(null);
   };
 
@@ -764,8 +957,9 @@ const NonWorkingDaysEditor = ({
     if (formattedNewDate !== originalDateKey && setting.nonWorkingDates?.[formattedNewDate]) {
       setError(
         `Un jour non travaillé existe déjà à cette date (${
-          setting.dayTypesOptions.find((t: any) => t.Id === setting.nonWorkingDates[formattedNewDate].TypeJourCode)
-            ?.Libelle || "Inconnu"
+          availableDayTypes.find(
+            (t: any) => String(t.Id) === String(setting.nonWorkingDates[formattedNewDate].TypeJourCode)
+          )?.Libelle || "Inconnu"
         }).`
       );
       return;
@@ -825,7 +1019,7 @@ const NonWorkingDaysEditor = ({
   };
 
   const getDayTypeColor = (typeCode: string) => {
-    const dt = setting.dayTypesOptions?.find((item: any) => String(item.Id) === String(typeCode));
+    const dt = availableDayTypes.find((item: any) => String(item.Id) === String(typeCode));
     return normalizeColorForInput(dt?.CouleurFond, "#2563eb");
   };
 
@@ -1006,17 +1200,15 @@ const NonWorkingDaysEditor = ({
               />
 
               <select
-                value={
-                  newTypeId ||
-                  (selectedDayTypeId !== "all" ? selectedDayTypeId : null) ||
-                  setting.dayTypesOptions?.[0]?.Id ||
-                  ""
-                }
+                value={resolvedNewTypeId}
                 onChange={(e) => setNewTypeId(e.target.value)}
                 className="border border-default rounded-lg px-2.5 py-1.5 text-xs bg-primary shadow-sm flex-1 focus:ring-2 focus:ring-primary focus:outline-none truncate"
               >
-                {setting.dayTypesOptions?.map((dt: any) => (
-                  <option key={dt.Id} value={dt.Id}>
+                {selectableDayTypes.length === 0 && (
+                  <option value="">Aucun type de jour disponible</option>
+                )}
+                {selectableDayTypes.map((dt: any) => (
+                  <option key={dt.Id} value={String(dt.Id)}>
                     {dt.Libelle}
                   </option>
                 ))}
@@ -1059,6 +1251,9 @@ const NonWorkingDaysEditor = ({
               filteredDates.map(([dateKey, val, isAutomaticHoliday]) => {
                 const itemObj = typeof val === "object" ? val : { id: val, TypeJourCode: selectedDayTypeId };
                 const isEditingThisDate = editingDateKey === dateKey;
+                const hasEditTypeOption = selectableDayTypes.some(
+                  (dt: any) => String(dt.Id) === String(editTypeIdValue)
+                );
 
                 if (isEditingThisDate) {
                   return (
@@ -1070,17 +1265,22 @@ const NonWorkingDaysEditor = ({
                         <input
                           type="date"
                           value={editDateValue}
+                          disabled={isSavingEdit}
                           onChange={(e) => setEditDateValue(e.target.value)}
-                          className="border border-default rounded-lg px-2 py-1 text-xs bg-primary shadow-sm flex-1 focus:ring-2 focus:ring-primary focus:outline-none"
+                          className="border border-default rounded-lg px-2 py-1 text-xs bg-primary shadow-sm flex-1 focus:ring-2 focus:ring-primary focus:outline-none disabled:opacity-50"
                         />
 
                         <select
                           value={editTypeIdValue}
+                          disabled={isSavingEdit}
                           onChange={(e) => setEditTypeIdValue(e.target.value)}
-                          className="border border-default rounded-lg px-2 py-1 text-xs bg-primary shadow-sm flex-1 focus:ring-2 focus:ring-primary focus:outline-none truncate"
+                          className="border border-default rounded-lg px-2 py-1 text-xs bg-primary shadow-sm flex-1 focus:ring-2 focus:ring-primary focus:outline-none truncate disabled:opacity-50"
                         >
-                          {setting.dayTypesOptions?.map((dt: any) => (
-                            <option key={dt.Id} value={dt.Id}>
+                          {editTypeIdValue && !hasEditTypeOption && (
+                            <option value={editTypeIdValue}>Type actuel ({editTypeIdValue})</option>
+                          )}
+                          {selectableDayTypes.map((dt: any) => (
+                            <option key={dt.Id} value={String(dt.Id)}>
                               {dt.Libelle}
                             </option>
                           ))}
@@ -1095,16 +1295,27 @@ const NonWorkingDaysEditor = ({
                           title="Enregistrer"
                           className="text-white bg-primary-500 p-1.5 rounded-lg transition-all disabled:opacity-50 cursor-pointer shadow-xs"
                         >
-                          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
-                          </svg>
+                          {isSavingEdit ? (
+                            <svg className="animate-spin w-3.5 h-3.5 text-white" fill="none" viewBox="0 0 24 24">
+                              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                              <path
+                                className="opacity-75"
+                                fill="currentColor"
+                                d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                              />
+                            </svg>
+                          ) : (
+                            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
+                            </svg>
+                          )}
                         </button>
                         <button
                           type="button"
                           disabled={isSavingEdit}
                           onClick={handleCancelEdit}
                           title="Annuler"
-                          className="text-secondary bg-primary p-1.5 rounded-lg border border-light transition-all cursor-pointer shadow-xs hover:bg-secondary/10"
+                          className="text-secondary bg-primary p-1.5 rounded-lg border border-light transition-all cursor-pointer shadow-xs hover:bg-secondary/10 disabled:opacity-50"
                         >
                           <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -1118,7 +1329,7 @@ const NonWorkingDaysEditor = ({
                 const dateObj = new Date(dateKey);
                 const isDeletingThisDate = Boolean(deletingDates[dateKey]);
                 const currentTypeColor = getDayTypeColor(itemObj.TypeJourCode);
-                const currentTypeObj = setting.dayTypesOptions?.find(
+                const currentTypeObj = availableDayTypes.find(
                   (dt: any) => String(dt.Id) === String(itemObj.TypeJourCode)
                 );
                 const formattedDateStr = format(dateObj, "dd/MM/yyyy");
@@ -1139,10 +1350,12 @@ const NonWorkingDaysEditor = ({
                         <span className="text-[10px] text-secondary/70 bg-secondary px-2 py-0.5 rounded-full border border-ultra-light">
                           Jour férié
                         </span>
-                      ) : currentTypeObj && (
-                        <span className="text-[10px] text-secondary/70 bg-secondary px-2 py-0.5 rounded-full border border-ultra-light">
-                          {currentTypeObj.Libelle}
-                        </span>
+                      ) : (
+                        currentTypeObj && (
+                          <span className="text-[10px] text-secondary/70 bg-secondary px-2 py-0.5 rounded-full border border-ultra-light">
+                            {currentTypeObj.Libelle}
+                          </span>
+                        )
                       )}
                     </div>
 
@@ -1230,7 +1443,6 @@ const NonWorkingDaysEditor = ({
   );
 };
 
-
 export const DaysManagementCategoryContent: React.FC<{
   categoryObj: any;
   selectedDayTypeId: string | null;
@@ -1248,6 +1460,153 @@ export const DaysManagementCategoryContent: React.FC<{
 
   const dayTypeSetting = categoryObj.items?.find((item: any) => item.type === "day-type-settings");
   const nonWorkingSetting = categoryObj.items?.find((item: any) => item.type === "custom-non-working-dates");
+
+  // État local ordonné pour le drag & drop des priorités
+  const [orderedDayTypes, setOrderedDayTypes] = useState<DayType[]>([]);
+  const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
+  const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
+  const [isSavingPriority, setIsSavingPriority] = useState(false);
+
+  // Référence de l'élément attrapé pour le verrouillage/déverrouillage API
+  const lockedDragItemRef = useRef<DayType | null>(null);
+
+  // Refs pour l'auto-scroll près des bords haut/bas
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const scrollAnimFrameRef = useRef<number | null>(null);
+  const scrollSpeedRef = useRef<number>(0);
+
+  // Tri systématique par priorité croissante
+  const sortedDayTypes = useMemo(() => {
+    const incoming: DayType[] = dayTypeSetting?.dayTypes || [];
+    return [...incoming].sort((a: any, b: any) => {
+      const pA = Number(a.priorite ?? a.Priorite ?? a.Ordre ?? a.priority ?? Number.MAX_SAFE_INTEGER);
+      const pB = Number(b.priorite ?? b.Priorite ?? b.Ordre ?? b.priority ?? Number.MAX_SAFE_INTEGER);
+      return pA - pB;
+    });
+  }, [dayTypeSetting?.dayTypes]);
+
+  useEffect(() => {
+    setOrderedDayTypes(sortedDayTypes);
+  }, [sortedDayTypes]);
+
+  const stopAutoScroll = useCallback(() => {
+    scrollSpeedRef.current = 0;
+    if (scrollAnimFrameRef.current !== null) {
+      cancelAnimationFrame(scrollAnimFrameRef.current);
+      scrollAnimFrameRef.current = null;
+    }
+  }, []);
+
+  const startAutoScrollLoop = useCallback(() => {
+    if (scrollAnimFrameRef.current !== null) return;
+    const step = () => {
+      if (scrollContainerRef.current && scrollSpeedRef.current !== 0) {
+        scrollContainerRef.current.scrollTop += scrollSpeedRef.current;
+        scrollAnimFrameRef.current = requestAnimationFrame(step);
+      } else {
+        scrollAnimFrameRef.current = null;
+      }
+    };
+    scrollAnimFrameRef.current = requestAnimationFrame(step);
+  }, []);
+
+  const notifyLockState = useCallback(
+    async (dayType: DayType, locked: boolean) => {
+      try {
+        if (typeof dayTypeSetting?.onLockDayType === "function") {
+          await dayTypeSetting.onLockDayType(dayType.Id, locked, Boolean(dayType.isLocked));
+        } else if (typeof dayTypeSetting?.onSetDayTypeLock === "function") {
+          await dayTypeSetting.onSetDayTypeLock({
+            id: dayType.Id,
+            isLocked: locked,
+            isSystem: Boolean(dayType.isLocked),
+          });
+        }
+      } catch (err: any) {
+        setApiError(err?.message || "Erreur lors de la mise à jour du verrouillage.");
+      }
+    },
+    [dayTypeSetting, setApiError]
+  );
+
+  useEffect(() => {
+    return () => {
+      stopAutoScroll();
+      if (lockedDragItemRef.current) {
+        notifyLockState(lockedDragItemRef.current, false);
+        lockedDragItemRef.current = null;
+      }
+    };
+  }, [stopAutoScroll, notifyLockState]);
+
+  const handleContainerDragOver = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const container = scrollContainerRef.current;
+    if (!container || draggedIndex === null) return;
+
+    const rect = container.getBoundingClientRect();
+    const edgeThreshold = 60;
+    const maxSpeed = 12;
+
+    if (e.clientY - rect.top < edgeThreshold) {
+      const ratio = 1 - Math.max(0, e.clientY - rect.top) / edgeThreshold;
+      scrollSpeedRef.current = -Math.ceil(ratio * maxSpeed);
+      startAutoScrollLoop();
+    } else if (rect.bottom - e.clientY < edgeThreshold) {
+      const ratio = 1 - Math.max(0, rect.bottom - e.clientY) / edgeThreshold;
+      scrollSpeedRef.current = Math.ceil(ratio * maxSpeed);
+      startAutoScrollLoop();
+    } else {
+      stopAutoScroll();
+    }
+  };
+
+  const handleDropReorder = async (targetIndex: number) => {
+    stopAutoScroll();
+    const sourceIndex = draggedIndex;
+    setDraggedIndex(null);
+    setDragOverIndex(null);
+
+    if (lockedDragItemRef.current) {
+      const itemToUnlock = lockedDragItemRef.current;
+      lockedDragItemRef.current = null;
+      await notifyLockState(itemToUnlock, false);
+    }
+
+    if (sourceIndex === null || sourceIndex === targetIndex) return;
+
+    const previousList = [...orderedDayTypes];
+    const updatedList = [...orderedDayTypes];
+    const [movedItem] = updatedList.splice(sourceIndex, 1);
+    updatedList.splice(targetIndex, 0, movedItem);
+
+    const reindexedList = updatedList.map((dt: any, idx: number) => ({
+      ...dt,
+      priorite: idx + 1,
+      isSystem: Boolean(dt.isLocked),
+    }));
+
+    setOrderedDayTypes(reindexedList);
+
+    if (!dayTypeSetting?.canEdit) return;
+    setIsSavingPriority(true);
+    setApiError(null);
+
+    try {
+      if (typeof dayTypeSetting?.onReorderDayTypes === "function") {
+        const res = await dayTypeSetting.onReorderDayTypes(reindexedList);
+        if (res && !res.success) {
+          setOrderedDayTypes(previousList);
+          setApiError(res.message || "Erreur lors de la mise à jour des priorités.");
+        }
+      }
+    } catch (err: any) {
+      setOrderedDayTypes(previousList);
+      setApiError(err?.message || "Erreur lors de la mise à jour des priorités.");
+    } finally {
+      setIsSavingPriority(false);
+    }
+  };
 
   const dayTypeSettingRef = useRef(dayTypeSetting);
   useEffect(() => {
@@ -1287,12 +1646,42 @@ export const DaysManagementCategoryContent: React.FC<{
           {/* Zone fixe en haut (hors scroll) */}
           {dayTypeSetting?.canAdd && (
             <div className="shrink-0">
-              <NewDayTypeForm onAdd={dayTypeSetting.onAddDayType} setError={setApiError} />
+              <NewDayTypeForm
+                onAdd={dayTypeSetting.onAddDayType}
+                setError={setApiError}
+                calendarViews={dayTypeSetting.calendarViews || []}
+                currentViewId={dayTypeSetting.currentViewId}
+              />
             </div>
           )}
 
-          {/* Zone scrollable contenant uniquement la liste */}
-          <div className="flex-1 min-h-0 overflow-y-auto pr-1">
+          {/* Indicateur de sauvegarde des priorités */}
+          {isSavingPriority && (
+            <div className="flex items-center gap-2 text-xs text-primary font-medium px-2">
+              <svg className="animate-spin w-3.5 h-3.5" fill="none" viewBox="0 0 24 24">
+                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                <path
+                  className="opacity-75"
+                  fill="currentColor"
+                  d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                />
+              </svg>
+              <span>Mise à jour des priorités...</span>
+            </div>
+          )}
+
+          {/* Zone scrollable contenant la liste avec auto-scroll au drag */}
+          <div
+            ref={scrollContainerRef}
+            onDragOver={handleContainerDragOver}
+            onDragLeave={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                stopAutoScroll();
+              }
+            }}
+            onDrop={stopAutoScroll}
+            className="flex-1 min-h-0 overflow-y-auto pr-1"
+          >
             {isLoadingDayTypes ? (
               <div className="py-8">
                 <Loader size="md" message="Chargement des types de jours..." />
@@ -1340,27 +1729,66 @@ export const DaysManagementCategoryContent: React.FC<{
                   </button>
                 </div>
 
-                {dayTypeSetting?.dayTypes?.map((dayType: DayType) => (
-                  <DayTypeSingleEditor
-                    key={dayType.Id}
-                    dayType={dayType}
-                    isSelected={String(dayType.Id) === String(selectedDayTypeId)}
-                    onSelect={() => setSelectedDayTypeId(String(dayType.Id))}
-                    onUpdate={dayTypeSetting.onUpdateDayType}
-                    onCheckDelete={dayTypeSetting.onCheckDeleteDayType}
-                    onDelete={async (id: string | number, count: number) => {
-                      const result = await dayTypeSetting.onDeleteDayType?.(id, count);
-                      if (result?.success) {
-                        setSelectedDayTypeId("all");
-                      }
-                      return result;
-                    }}
-                    setError={setApiError}
-                    canEdit={dayTypeSetting.canEdit}
-                    canDelete={dayTypeSetting.canDelete}
-                    registerSaveAction={registerSaveAction}
-                  />
-                ))}
+                {orderedDayTypes.map((dayType: DayType, index: number) => {
+                  const displayPriority = Number(
+                    (dayType as any).priorite ?? (dayType as any).Priorite ?? index + 1
+                  );
+
+                  return (
+                    <DayTypeSingleEditor
+                      key={dayType.Id}
+                      dayType={dayType}
+                      priorityNumber={displayPriority}
+                      isSelected={String(dayType.Id) === String(selectedDayTypeId)}
+                      onSelect={() => setSelectedDayTypeId(String(dayType.Id))}
+                      onUpdate={dayTypeSetting.onUpdateDayType}
+                      onCheckDelete={dayTypeSetting.onCheckDeleteDayType}
+                      onDelete={async (id: string | number, count: number) => {
+                        const result = await dayTypeSetting.onDeleteDayType?.(id, count);
+                        if (result?.success) {
+                          setSelectedDayTypeId("all");
+                        }
+                        return result;
+                      }}
+                      setError={setApiError}
+                      canEdit={dayTypeSetting.canEdit && !isSavingPriority}
+                      canDelete={dayTypeSetting.canDelete}
+                      registerSaveAction={registerSaveAction}
+                      calendarViews={dayTypeSetting.calendarViews || []}
+                      isDragging={draggedIndex === index}
+                      isDragOver={dragOverIndex === index && draggedIndex !== index}
+                      onDragStart={(e) => {
+                        setDraggedIndex(index);
+                        e.dataTransfer.effectAllowed = "move";
+                        e.dataTransfer.setData("text/plain", String(index));
+
+                        lockedDragItemRef.current = dayType;
+                        notifyLockState(dayType, true);
+                      }}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        if (dragOverIndex !== index) {
+                          setDragOverIndex(index);
+                        }
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        handleDropReorder(index);
+                      }}
+                      onDragEnd={async () => {
+                        stopAutoScroll();
+                        setDraggedIndex(null);
+                        setDragOverIndex(null);
+
+                        if (lockedDragItemRef.current) {
+                          const itemToUnlock = lockedDragItemRef.current;
+                          lockedDragItemRef.current = null;
+                          await notifyLockState(itemToUnlock, false);
+                        }
+                      }}
+                    />
+                  );
+                })}
               </div>
             )}
           </div>
@@ -1370,6 +1798,7 @@ export const DaysManagementCategoryContent: React.FC<{
         nonWorkingSetting && (
           <NonWorkingDaysEditor
             setting={nonWorkingSetting}
+            dayTypesList={orderedDayTypes}
             selectedDayTypeId={selectedDayTypeId}
             setSelectedDayTypeId={setSelectedDayTypeId}
             canAdd={nonWorkingSetting.canAdd}
@@ -1381,4 +1810,3 @@ export const DaysManagementCategoryContent: React.FC<{
     />
   );
 };
-

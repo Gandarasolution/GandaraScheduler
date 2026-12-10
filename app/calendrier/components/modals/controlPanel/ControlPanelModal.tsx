@@ -502,7 +502,7 @@ const ControlPanelModal: React.FC<ControlPanelModalProps> = ({ onClose, isContro
   const modalWidthClass = useMemo(() => {
     switch (currentCategoryObj?.key) {
       case "daysManagement":
-        return "w-[min(98vw,1500px)] max-h-[600px]!";
+        return "w-[min(98vw,1500px)] max-h-[800px]!";
       case "teamsManagement":
         return "w-[min(98vw,1500px)] max-h-[600px]!";
       case "mobileAppointmentFields":

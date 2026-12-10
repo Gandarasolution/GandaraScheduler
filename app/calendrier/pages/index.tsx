@@ -245,6 +245,7 @@ function HomePageContent({
   const hasInitializedEmployeesRef = useRef(false);
   const loadedYearsRef = useRef(new Map<number, Set<number>>());
   const loadingYearsRef = useRef(new Map<number, Set<number>>());
+  const previousNonWorkingViewIdRef = useRef(currentVueId);
   const isFirstRenderRef = useRef(true);
   const [errorPlanning, setErrorPlanning] = useState<{
     code?: string | number;
@@ -723,10 +724,20 @@ function HomePageContent({
   ]);
 
   useEffect(() => {
+    if (previousNonWorkingViewIdRef.current === currentVueId) return;
+    previousNonWorkingViewIdRef.current = currentVueId;
+    loadedYearsRef.current.delete(currentPlanningId);
+    loadingYearsRef.current.delete(currentPlanningId);
+    setNonWorkingDates({});
+  }, [currentPlanningId, currentVueId, setNonWorkingDates]);
+
+  useEffect(() => {
     if (
       effectiveIsMobile ||
       !currentPlanningId ||
       currentPlanningId <= 0 ||
+      currentVueId === null ||
+      currentVueId <= 0 ||
       viewType !== "calendar"
     ) {
       return;
@@ -763,7 +774,7 @@ function HomePageContent({
       yearsToFetch.forEach((year) => loadingYears.add(year));
 
       try {
-        const result = await loadNonWorkingDates(yearsToFetch);
+        const result = await loadNonWorkingDates(yearsToFetch, currentVueId ?? undefined);
 
         if (result?.success) {
           yearsToFetch.forEach((year) => loadedYears.add(year));
@@ -797,6 +808,7 @@ function HomePageContent({
     };
   }, [
     currentPlanningId,
+    currentVueId,
     effectiveIsMobile,
     timeline.days,
     viewType,

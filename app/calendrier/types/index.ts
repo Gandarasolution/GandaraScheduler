@@ -427,4 +427,6 @@ export interface DayType {
   isItalic: boolean;
   isLocked: boolean;
   viewDay: boolean;
+  IdPlanningVue?: number | null;
+  priorite: number;
 }

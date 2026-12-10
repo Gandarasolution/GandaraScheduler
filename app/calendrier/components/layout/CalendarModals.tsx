@@ -100,7 +100,7 @@ export const CalendarModals = memo(({
   handlers,
   data,
 }: CalendarModalsProps) => {
-  const { hasPermission } = useAuth();
+  const { hasPermission, currentVueId } = useAuth();
   const [isFormDirty, setIsFormDirty] = useState(false);
   const [isSubmittingModalAction, setIsSubmittingModalAction] = useState(false);
   const [modalSubmitError, setModalSubmitError] = useState<string | null>(null);
@@ -115,7 +115,8 @@ export const CalendarModals = memo(({
     onCheckDeleteDayType,
     nonWorkingDates,
     setNonWorkingDates,
-    loadNonWorkingDates
+    loadNonWorkingDates,
+    reorderDayTypes
   } = useDayTypesContext();
 
   // Récupération directe des états, configs et handlers depuis useCalendarView
@@ -150,6 +151,18 @@ export const CalendarModals = memo(({
     onCalendarConfigChange,
     availableConfigs,
   } = useCalendarView();
+
+  useEffect(() => {
+    if (
+      !isControlPanelModalOpen ||
+      typeof window === 'undefined' ||
+      window.sessionStorage.getItem('activeSettingsCategory') !== CONTROL_PANEL_META_BY_KEY.daysManagement.key
+    ) {
+      return;
+    }
+
+    void calendarConfigHook.loadConfigs();
+  }, [calendarConfigHook.loadConfigs, isControlPanelModalOpen]);
 
   const {
     initialTeams,
@@ -291,6 +304,8 @@ export const CalendarModals = memo(({
             label: "Styles des types de jours",
             type: "day-type-settings",
             dayTypes: DayTypes || [],
+            calendarViews: availableConfigs,
+            currentViewId: currentCalendarConfig?.IdPlanningVue ?? currentVueId ?? undefined,
             canEdit: hasPermission(224, 3),
             canDelete: hasPermission(224, 3),
             canAdd: hasPermission(224, 3),
@@ -328,6 +343,13 @@ export const CalendarModals = memo(({
               } catch (error: any) {
                 return { success: false, message: error?.message || "Erreur lors de la récupération du nombre de jours affectés" };
               }
+            },
+            onReorderDayTypes: async (orderedDayTypes: DayType[]) => {
+              try {
+                return await reorderDayTypes(orderedDayTypes);
+              } catch (error: any) {
+                return { success: false, message: error?.message || "Erreur lors du réordonnancement des types de jours" };
+              }
             }
           }] : []),
           ...(hasPermission(223, 3) ? [{
@@ -349,8 +371,14 @@ export const CalendarModals = memo(({
                 return [];
               }
             },
-            fetchNonWorkingDays: loadNonWorkingDates,
-            dayTypesOptions: DayTypes || [],
+            fetchNonWorkingDays: (years: number[], typeJourCode?: string) => {
+              return loadNonWorkingDates(years, undefined, typeJourCode);
+            },
+            dayTypesOptions: (DayTypes || []).filter(
+              (dayType) =>
+                !dayType.isLocked &&
+                Number(dayType.IdPlanningVue) === Number(currentCalendarConfig?.IdPlanningVue ?? currentVueId)
+            ),
           }] : [])
         ]
       }
