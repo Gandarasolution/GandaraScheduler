@@ -26,7 +26,7 @@ async function addNonWorkingDatesToPlanning(nonWorkingDate: number, codeType: st
 }
 
 async function removeNonWorkingDatesFromPlanning(idDate: number) {
-  return await deleteRequest(`/demo/planning/${idDate}/non-working-dates`, 'removeNonWorkingDatesFromPlanning');
+  return await deleteRequest(`/demo/planning/${idDate}/non-working-dates`, {}, 'removeNonWorkingDatesFromPlanning');
 }
 
 async function createCalendarConfig(data: any) {
@@ -38,7 +38,7 @@ async function updateCalendarConfig(id: number, data: any) {
 }
 
 async function deleteCalendarConfig(id: number) {
-  return await deleteRequest(`/demo/planning/vue/${id}`, 'deleteCalendarConfig', {});
+  return await deleteRequest(`/demo/planning/vue/${id}`, {}, 'deleteCalendarConfig');
 }
 
 async function lockCalendarConfig(id: number) {
@@ -168,7 +168,7 @@ async function savePcAppointmentDisplayConfig(data: {
 }
 
 async function deleteChantierVue(id: number) {
-  return await deleteRequest(`/demo/planning/chantier/vue/${id}`, 'deleteChantierVue', {});
+  return await deleteRequest(`/demo/planning/chantier/vue/${id}`, {}, 'deleteChantierVue');
 }
 
 
@@ -181,7 +181,7 @@ async function addDayType(dayType: DayType) {
 }
 
 async function removeDayType(dayTypeId: string, numberDayCheck: number) {
-  return await deleteRequest(`/demo/planning/day-type/${dayTypeId}`, 'removeDayType', { numberDayCheck });
+  return await deleteRequest(`/demo/planning/day-type/${dayTypeId}`, { numberDayCheck }, 'removeDayType' );
 }
 
 async function getDayTypes() {

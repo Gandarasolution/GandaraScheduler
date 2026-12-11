@@ -5,6 +5,7 @@ import { fr } from 'date-fns/locale';
 import { CELL_WIDTH, TIMELINE_HEADERGROUPS_CELL_HEIGHT, TIMELINE_HEADERITEMS_CELL_HEIGHT } from '../../utils/constants';
 import FlexibleFrame from '../dnd/FlexibleFrame';
 import { getWeekNumber, isHoliday } from '../../utils/dates';
+import { getPrioritizedDayTypeCode } from '../../utils/dayTypes';
 import { useDayTypesContext } from '../../hooks/data/dayTypesContext';
 import { createPortal } from "react-dom";
 
@@ -215,13 +216,14 @@ const TimelineFrame: React.FC<TimelineFrameProps> = ({
           const dayKey = format(day, 'yyyy-MM-dd');
           const nonWorkingEntry = nonworkingDates?.[dayKey];
 
-          const dayTypeCode = nonWorkingEntry?.TypeJourCode
-            ? String(nonWorkingEntry.TypeJourCode)
-            : holiday
-              ? 'ferie'
-              : isWeekend(day)
-                ? 'weekEnd'
-                : undefined;
+          const dayTypeCode = getPrioritizedDayTypeCode(
+            [
+              nonWorkingEntry?.TypeJourCode ? String(nonWorkingEntry.TypeJourCode) : undefined,
+              holiday ? 'ferie' : undefined,
+              isWeekend(day) ? 'weekEnd' : undefined,
+            ],
+            dayTypesMap
+          );
 
           const dayType = dayTypeCode ? dayTypesMap.get(dayTypeCode) : undefined;
           const hasTooltipInfo = Boolean(dayTypeCode || todayDay);

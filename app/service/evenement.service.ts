@@ -168,11 +168,11 @@ async function updateEvenement(id: string, data: any) {
 }
 
 async function deleteEvenement(id: string) {
-    return await deleteRequest(`/demo/event/${id}`, 'deleteEvenement', {});
+    return await deleteRequest(`/demo/event/${id}`, {}, 'deleteEvenement');
 }
 
 async function deleteEvenements(ids: string[]) {
-    return await deleteRequest(`/demo/event`, 'deleteEvenements', { ids });
+    return await deleteRequest(`/demo/event`, { ids }, 'deleteEvenements' );
 }
 
 async function updateEvenementAndRessource(id: string, data: any) {

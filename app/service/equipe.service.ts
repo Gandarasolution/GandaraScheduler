@@ -13,7 +13,7 @@ async function checkDeleteEquipe(id: number) {
 }
 
 async function deleteEquipe(id: number, numberEmployeeCheck: number = 0) {
-    return await deleteRequest(`/demo/equipes/${id}`, 'deleteEquipe', { numberEmployeeCheck });
+    return await deleteRequest(`/demo/equipes/${id}`,{ numberEmployeeCheck }, 'deleteEquipe', );
 }
 
 async function getPoleActivites() {

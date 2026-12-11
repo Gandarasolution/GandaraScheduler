@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { format, isWeekend } from 'date-fns';
 import { isHoliday } from '../../utils/dates';
+import { getPrioritizedDayTypeCode } from '../../utils/dayTypes';
 import { CELL_WIDTH } from '../../utils/constants';
 import { useDayTypesContext } from '../data/dayTypesContext';
 
@@ -38,14 +39,14 @@ export const useCalendarColumns = ({
       const nonWorkingData = nonWorkingDates[formattedDate];
       
 
-      // 1. Déterminer uniquement le code selon la priorité
-      const dayTypeCode = nonWorkingData?.TypeJourCode
-        ? String(nonWorkingData.TypeJourCode)
-        : isHoliday(day)
-          ? 'ferie'
-          : isWeekend(day)
-            ? 'weekEnd'
-            : undefined;
+      const dayTypeCode = getPrioritizedDayTypeCode(
+        [
+          nonWorkingData?.TypeJourCode ? String(nonWorkingData.TypeJourCode) : undefined,
+          isHoliday(day) ? 'ferie' : undefined,
+          isWeekend(day) ? 'weekEnd' : undefined,
+        ],
+        dayTypesMap
+      );
 
       if (!dayTypeCode) continue;
 
@@ -53,9 +54,11 @@ export const useCalendarColumns = ({
       const className =
         dayTypeCode === 'weekEnd'
           ? 'WEEKEND'
-          : nonWorkingData
-            ? 'NON-WORKING'
-            : undefined;
+          : dayTypeCode === 'ferie'
+            ? 'FERIE'
+            : nonWorkingData
+              ? 'NON-WORKING'
+              : undefined;
 
       columns.push({
         left: index * CELL_WIDTH,

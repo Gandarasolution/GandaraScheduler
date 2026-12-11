@@ -14,6 +14,9 @@ export * from './constants';
 // Utilitaires de gestion des dates
 export * from './dates';
 
+// Utilitaires des types de jour
+export * from './dayTypes';
+
 // IDs des éléments DOM
 export * from './domIds';
 
