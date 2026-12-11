@@ -72,7 +72,9 @@ const EmployeeRow: React.FC<EmployeeRowProps> = ({
 
     for (let i = 0; i < appointments.length; i++) {
       const app = appointments[i]!;
+      const ressource = events[Number(app.IdPlanningRessource)];
       if (
+        ressource?.droits?.canView === true &&
         Number(app.IdEmploye) === Number(employee.IdPersonnel) &&
         app.FinPlanningEvenement > visibleWindowStart &&
         app.DebutPlanningEvenement < visibleWindowEnd &&
@@ -111,7 +113,7 @@ const EmployeeRow: React.FC<EmployeeRowProps> = ({
     }
 
     return groups;
-  }, [appointments, employee.IdPersonnel, visibleWindowEnd, visibleWindowStart]);
+  }, [appointments, employee.IdPersonnel, events, visibleWindowEnd, visibleWindowStart]);
 
   const [expandedGroups, setExpandedGroups] = useState<Record<number, boolean>>({});
   const overlappingGroupsRef = useRef(overlappingGroups);

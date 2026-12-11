@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useEffect } from 'react';
-import { Appointment, Equipe, ImageType, User } from '@/app/calendrier';
+import { Appointment, Equipe, ImageType, Item, User } from '@/app/calendrier';
 import employeeService from '@/app/service/employee.service';
 import { useAuth } from '../utils/AuthContext';
 
@@ -12,6 +12,8 @@ interface InteractionProps {
   setSelectedEmployee: (employee: User | null) => void;
   initialTeams: Record<number, Equipe>;
   updateEmployeeGroup: (employee: User, groupId: number | null) => Promise<{ success: boolean }>;
+  events: Record<number, Item>;
+  clipboardAppointment: Appointment | null;
   
   // Actions provenant de useAppointmentLogic
   copyAppointment: (app: Appointment) => void;
@@ -44,6 +46,7 @@ export const useInteraction = ({
     selectedAppointment, setSelectedAppointment,
     selectedCell, setSelectedCell, setSelectedEmployee,
     initialTeams, updateEmployeeGroup,
+    events, clipboardAppointment,
     copyAppointment, pasteAppointment,
     undoAction, deleteAction, openSearch,
     canUndo,
@@ -128,6 +131,11 @@ export const useInteraction = ({
 
     // 1. Clic Droit sur un RENDEZ-VOUS
     if (origin === 'appointment' && appointment && cell) {
+        const resource = events[Number(appointment.IdPlanningRessource)];
+        if (resource?.droits?.canView !== true) {
+          setContextMenu(null);
+          return;
+        }
         setSelectedAppointment(appointment);
         setSelectedCell(cell);
 
@@ -230,9 +238,30 @@ export const useInteraction = ({
     }
 
     if (items.length > 0) {
-        setContextMenu({ x: e.clientX, y: e.clientY, item: items });
+        const resource = origin === 'appointment' && appointment
+          ? events[Number(appointment.IdPlanningRessource)]
+          : undefined;
+        const rights = resource?.droits;
+        const permittedItems = items.filter(({ label }) => {
+          if (label === 'Supprimer') return rights?.canDelete === true;
+          if (label === 'Répéter') return rights?.canAdd === true;
+          if (['Modifier', 'Répéter', 'Prolonger', 'Diviser', 'Copier'].includes(label)) {
+            return rights?.canEdit === true;
+          }
+          if (label === 'Coller' && clipboardAppointment) {
+            const clipboardResource = events[Number(clipboardAppointment.IdPlanningRessource)];
+            return clipboardResource?.droits?.canAdd === true &&
+              clipboardResource?.droits?.canView === true;
+          }
+          return true;
+        });
+        if (permittedItems.length > 0) {
+          setContextMenu({ x: e.clientX, y: e.clientY, item: permittedItems });
+        } else {
+          setContextMenu(null);
+        }
     }
-  }, [deleteAction, copyAppointment, pasteAppointment, openSearch, handleOpenEditModal, isFullDay, DAY_INTERVALS, HALF_DAY_INTERVALS, setSelectedAppointment, setSelectedCell, handleRepeat, handleExtend, handleDivide, undoAction, canUndo]);
+  }, [deleteAction, copyAppointment, pasteAppointment, openSearch, handleOpenEditModal, isFullDay, DAY_INTERVALS, HALF_DAY_INTERVALS, setSelectedAppointment, setSelectedCell, handleRepeat, handleExtend, handleDivide, undoAction, canUndo, events, clipboardAppointment]);
 
   // --- GESTION CLAVIER GLOBAL ---
 

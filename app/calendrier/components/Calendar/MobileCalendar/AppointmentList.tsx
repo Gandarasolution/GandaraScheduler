@@ -1082,23 +1082,31 @@ export const AppointmentList: React.FC<AppointmentListProps> = memo(({
     return 'full';
   };
   
-  const morningApps = appointments.filter(a => {
+  const hiddenResourceIds = new Set(
+    items
+      .filter((item) => item.droits?.canView !== true)
+      .map((item) => Number(item.IdPlanningRessource))
+  );
+  const visibleAppointments = appointments.filter(
+    (appointment) => !hiddenResourceIds.has(Number(appointment.IdPlanningRessource))
+  );
+  const morningApps = visibleAppointments.filter(a => {
     const period = getAppointmentPeriodForDay(a, selectedDate);
     return period === 'morning';
   });
   
-  const afternoonApps = appointments.filter(a => {
+  const afternoonApps = visibleAppointments.filter(a => {
     const period = getAppointmentPeriodForDay(a, selectedDate);
     return period === 'afternoon';
   });
   
-  const fullDayApps = appointments.filter(a => {
+  const fullDayApps = visibleAppointments.filter(a => {
     const period = getAppointmentPeriodForDay(a, selectedDate);
     return period === 'full';
   });
 
 
-  if (appointments.length === 0) {
+  if (visibleAppointments.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center py-12 px-6 opacity-60">
         <div 

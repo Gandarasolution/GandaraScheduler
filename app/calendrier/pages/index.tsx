@@ -322,6 +322,8 @@ function HomePageContent({
     setSelectedEmployee: appointmentLogic.setSelectedEmployee,
     initialTeams: dataLayer.initialTeams,
     updateEmployeeGroup: dataLayer.updateEmployeeTeam,
+    events: dataLayer.itemsRef.current,
+    clipboardAppointment: appointmentLogic.clipboardAppointment,
     copyAppointment: appointmentLogic.copyAppointmentToClipboard,
     pasteAppointment: appointmentLogic.pasteAppointment,
     undoAction: appointmentLogic.undoLastAction,
@@ -377,15 +379,9 @@ function HomePageContent({
   }, [appointmentLogic.handleOpenEditModal, dataLayer.itemsRef, viewType, hasPermission]);
 
   const handleSearchOverlayItemAction = useCallback((item: SearchableItem) => {
+    if (item.droits?.canAdd !== true || item.droits?.canView !== true) return;
+
     if (effectiveIsMobile) {
-      const canCreate = (item.Type === 'Projet' && hasPermission(231, 3)) || 
-                        (item.Type === 'Paie' && hasPermission(232, 3)) || 
-                        (item.Type === 'Rubrique Perso' && hasPermission(233, 3));
-      
-      if (!canCreate) {
-        return;
-      }
-      
       setSelectedItem(item as unknown as Item);
       setShowSearchModal(false);
       setShowAppointmentForm(true);
@@ -394,9 +390,8 @@ function HomePageContent({
     if (!appointmentLogic.selectedCell) {
       return;
     }
-    
     appointmentLogic.handleSearchItemAction(item as unknown as Item);
-  }, [appointmentLogic.selectedCell, appointmentLogic.handleSearchItemAction, effectiveIsMobile, hasPermission]);
+  }, [appointmentLogic.selectedCell, appointmentLogic.handleSearchItemAction, effectiveIsMobile]);
 
   const searchOverlayItems = useCallback(async (query: string): Promise<{ success: boolean; data: SearchableItem[]; message?: string }> => {
     const trimmedQuery = query.trim();
@@ -411,6 +406,9 @@ function HomePageContent({
 
     const data = (response.data as Item[])
       .filter((item) => {
+        if (item.droits?.canAdd !== true || item.droits?.canView !== true) {
+          return false;
+        }
         if ('Actif' in item) {
           return item.Actif !== false && item.Actif !== null;
         }
@@ -430,14 +428,11 @@ function HomePageContent({
   }, []);
 
   const handleSelectMobileItem = useCallback((item: Item) => {
-    const canCreate = (item.Type === 'Projet' && hasPermission(232, 3)) ||
-      (item.Type === 'Paie' && hasPermission(231, 3)) ||
-      (item.Type === 'Rubrique Perso' && hasPermission(233, 3));
-    if (!canCreate) return;
+    if (item.droits?.canAdd !== true || item.droits?.canView !== true) return;
     setSelectedItem(item);
     setShowSearchModal(false);
     setShowAppointmentForm(true);
-  }, [hasPermission]);
+  }, []);
 
   const handleSaveMobileAppointment = useCallback(async (
     appointment: Appointment,
@@ -1358,6 +1353,12 @@ function HomePageContent({
                     CouleurBordurePlanningRessource: '#1E40AF',
                     CouleurTextePlanningRessource: '#FFFFFF',
                     Actif: true,
+                    droits: {
+                      canAdd: false,
+                      canEdit: false,
+                      canDelete: false,
+                      canView: false
+                    },
                     Etiquettes: [],
                     Type: 'Rubrique Perso',
                     Verrou: false,

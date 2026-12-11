@@ -157,19 +157,7 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
     : appointmentDisplayConfig;
   const imageFieldCode = getAppointmentImageFieldCode(appointmentFieldOptions);
 
-  const canEdit = useMemo(() => {
-    if (event.Type === 'Projet') {
-      return hasPermission(232, 3) || hasPermission(225, 3);
-    }
-    if (event.Type === 'Paie') {
-      return hasPermission(231, 3) || hasPermission(226, 3);
-    }
-    if (event.Type === 'Rubrique Perso') {
-      return hasPermission(234, 3) || hasPermission(226, 3);
-    }
-
-    return false;
-  }, [hasPermission, event.Type]);
+  const canEdit = event.droits?.canEdit === true;
 
   const canDragPerm = useMemo(() => canEdit, [canEdit]);
 
@@ -315,6 +303,7 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
       clearTimeout(clickTimeoutRef.current);
       clickTimeoutRef.current = null;
     }
+    console.log(isLocked, !isInactive)
     if (isLocked) return;
 
     if (!isInactive) {
@@ -935,6 +924,8 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
       resizeObserver?.disconnect();
     };
   }, [mainScrollRef, isGhost, source, appointmentWidthPx, computedLeft]);
+
+  if (event.droits?.canView !== true) return null;
 
   return (
     <div

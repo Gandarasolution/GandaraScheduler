@@ -545,6 +545,8 @@ export const useAppointmentLogic = ({
       const { startDate, endDate, employeeId, ressource, priority } = data;
       const { employeesMap: empMap, api: currentApi, onUpdate: triggerUpdate, onLockedError: handleErr } = latestRef.current;
 
+      if (ressource.droits?.canAdd !== true || ressource.droits?.canView !== true) return null;
+
       const employee = empMap.get(Number(employeeId));
       if (!employee) return null;
 
@@ -677,6 +679,11 @@ export const useAppointmentLogic = ({
 
       const ressource = eventsRef.current[Number(idRessource)];
       if (!ressource) return { success: false, message: 'Ressource introuvable.' };
+      if (
+        ressource.droits?.canEdit !== true
+      ) {
+        return { success: false, message: "Vous n'avez pas les droits pour modifier cet événement." };
+      }
 
       const hasSameBounds =
         appointment.DebutPlanningEvenement === newStartDate &&
@@ -841,6 +848,24 @@ export const useAppointmentLogic = ({
     ): Promise<{ success: boolean; message?: string }> => {
       if ('Actif' in eventUpdate && !eventUpdate.Actif) {
         return { success: false, message: 'Cette rubrique est désactivée.' };
+      }
+      const previousResource = eventsRef.current[Number(appointment.IdPlanningRessource)];
+      if (type === 'create' && (eventUpdate.droits?.canAdd !== true)) {
+        return { success: false, message: "Vous n'avez pas les droits pour ajouter cet événement." };
+      }
+      if (
+        type === 'update' &&
+        (previousResource?.droits?.canEdit !== true ||
+          eventUpdate.droits?.canEdit !== true )
+      ) {
+        return { success: false, message: "Vous n'avez pas les droits pour modifier cet événement." };
+      }
+      if (
+        type === 'update' &&
+        Number(eventUpdate.IdPlanningRessource) !== Number(appointment.IdPlanningRessource) &&
+        (eventUpdate.droits?.canAdd !== true || eventUpdate.droits?.canView !== true)
+      ) {
+        return { success: false, message: "Vous n'avez pas les droits pour ajouter cet événement à cette ressource." };
       }
 
       const { api: currentApi, employeesMap: empMap, timelineState: state, onUpdate: triggerUpdate } = latestRef.current;
@@ -1055,11 +1080,18 @@ export const useAppointmentLogic = ({
       const appointment = appointmentToDelete || latestRef.current.selectedAppointment;
       const id = appointment?.IdPlanningEvenement;
       if (!id) return;
+      const resource = eventsRef.current[Number(appointment.IdPlanningRessource)];
+      if (resource?.droits?.canDelete !== true) return;
 
       setAlertState({
         isVisible: true,
         title: "Êtes-vous sûr de vouloir supprimer ce rendez-vous ?",
         onConfirm: () => {
+          const currentResource = eventsRef.current[Number(appointment.IdPlanningRessource)];
+          if (currentResource?.droits?.canDelete !== true) {
+            setAlertState((prev) => ({ ...prev, isVisible: false }));
+            return;
+          }
           const { api: currentApi, onUpdate: triggerUpdate } = latestRef.current;
           const appointmentInRef = appointmentsRef.current.find((app) => app.IdPlanningEvenement === id);
           if (appointmentInRef) {
@@ -1102,11 +1134,13 @@ export const useAppointmentLogic = ({
         fetchToLockAppointment: () => latestRef.current.api?.lockEvenement(id),
       });
     },
-    [appointmentsRef, saveAppointmentState, normalizePriorities, persistPriorityChanges]
+    [appointmentsRef, eventsRef, saveAppointmentState, normalizePriorities, persistPriorityChanges]
   );
 
   const handleDivideAppointment = useCallback(
     async (appointment: Appointment) => {
+      const resource = eventsRef.current[Number(appointment.IdPlanningRessource)];
+      if (resource?.droits?.canEdit !== true) return;
       const { timelineState: state, employeesMap: empMap, api: currentApi, onUpdate: triggerUpdate } = latestRef.current;
       const id = appointment.IdPlanningEvenement;
       const previousAppointments = cloneAppointments(appointmentsRef.current);
@@ -1205,6 +1239,8 @@ export const useAppointmentLogic = ({
 
   const handleDivideConfirm = useCallback(
     async (appointment: Appointment) => {
+      const resource = eventsRef.current[Number(appointment.IdPlanningRessource)];
+      if (resource?.droits?.canEdit !== true) return;
       setAlertState({
         isVisible: true,
         title: "Êtes-vous sûr de vouloir diviser ce rendez-vous ?",
@@ -1221,7 +1257,7 @@ export const useAppointmentLogic = ({
         fetchToLockAppointment: () => latestRef.current.api?.lockEvenement(appointment.IdPlanningEvenement),
       });
     },
-    [handleDivideAppointment]
+    [eventsRef, handleDivideAppointment]
   );
 
   const createRepeatedAppointments = useCallback(
@@ -1369,6 +1405,10 @@ export const useAppointmentLogic = ({
     if (!rData || !selApp) {
       return { success: false, message: 'Aucun rendez-vous sélectionné pour la répétition.' };
     }
+    const resource = eventsRef.current[Number(selApp.IdPlanningRessource)];
+    if (resource?.droits?.canAdd !== true ) {
+      return { success: false, message: "Vous n'avez pas les droits pour ajouter cet événement." };
+    }
     if (!currentApi?.repeatEvenement) {
       return { success: false, message: 'API de répétition indisponible.' };
     }
@@ -1434,7 +1474,7 @@ export const useAppointmentLogic = ({
       console.error('Erreur réseau repeatEvenement', err);
       return { success: false, message: 'Impossible de créer les rendez-vous répétés sur le serveur' };
     }
-  }, [appointmentsRef, addMissingResourcesToCache]);
+  }, [appointmentsRef, eventsRef, addMissingResourcesToCache]);
 
   const handleExtend = useCallback(async (): Promise<ActionResult> => {
     const { extendData: extDate, selectedAppointment: selApp } = latestRef.current;
@@ -1534,6 +1574,8 @@ export const useAppointmentLogic = ({
       const cell = targetCell || currentCell;
       const copied = clipboardAppointment.current;
       if (!copied || !cell || !currentApi?.createEvenement) return;
+      const resource = eventsRef.current[Number(copied.IdPlanningRessource)];
+      if (resource?.droits?.canAdd !== true) return;
 
       const diff = copied.FinPlanningEvenement - copied.DebutPlanningEvenement;
       const newStartDate = cell.date;
@@ -1608,7 +1650,7 @@ export const useAppointmentLogic = ({
         console.error('Erreur réseau pasteAppointment/createEvenement', err);
       }
     },
-    [appointmentsRef, addMissingResourcesToCache, saveAppointmentState]
+    [appointmentsRef, eventsRef, addMissingResourcesToCache, saveAppointmentState]
   );
 
   // --- GESTION DES RESSOURCES ---
@@ -1628,6 +1670,12 @@ export const useAppointmentLogic = ({
         Verrou: false,
         Category: '',
         Image: null,
+        droits: {
+          canAdd: true,
+          canEdit: true,
+          canDelete: true,
+          canView: true,
+        },
       };
       let item = eventsRef.current[Number(appointment.IdPlanningRessource)] || defaultItem;
 

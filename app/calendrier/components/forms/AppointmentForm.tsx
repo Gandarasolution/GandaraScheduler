@@ -106,7 +106,7 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
   const isEditingAppointment = resourceEditMode === 'editAppointment';
   const isResourceMode = isCreatingResource || isEditingResource;
   const hasPermissionsPanel =
-    isEditingResource && (item?.Type === 'Paie' || item?.Type === 'Rubrique Perso');
+    isEditingResource && ((item?.Type === 'Paie' && hasPermission(236, 3)) || (item?.Type === 'Rubrique Perso' && hasPermission(237, 3)));
 
   const [formDataAppointment, setFormDataAppointment] = useState<Appointment>(appointment);
   const [formStartDate, setFormStartDate] = useState(() => new Date(appointment.DebutPlanningEvenement));
@@ -115,18 +115,17 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
 
 
   const canEdit = useMemo(() => {
-    if (item.Type === 'Projet') {
-        return hasPermission(232, 3);
-      }
-      if (item.Type === 'Paie') {
-        return hasPermission(231, 3);
-      }
-      if (item.Type === 'Rubrique Perso') {
-        return hasPermission(234, 3);
-      }
+    if (isEditingAppointment) return item.droits?.canEdit === true;
+    
+    return false;
+  }, [isEditingAppointment, item.Type, item.droits?.canEdit, hasPermission]);
 
-      return false;
-  }, [item.Type, hasPermission]);
+  const canEditAppearance = useMemo(() => {
+    if (item.Type === 'Projet') return hasPermission(232, 3);
+    if (item.Type === 'Paie') return hasPermission(231, 3);
+    if (item.Type === 'Rubrique Perso') return hasPermission(233, 3);
+    return false;
+  }, [hasPermission, item.Type]);
 
   const [dateValidationError, setDateValidationError] = useState(false);
   const [codeValidationError, setCodeValidationError] = useState(false);
@@ -293,7 +292,7 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
 
   const handleCreateTag = useCallback(
     async (tagData: Partial<Tag>) => {
-      if (!onAddTagToResource) return;
+      if (!canEdit || !onAddTagToResource) return;
 
       setIsCreatingTag(true);
       setTagError(null);
@@ -315,12 +314,12 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
         setIsCreatingTag(false);
       }
     },
-    [onAddTagToResource, item?.IdPlanningRessource]
+    [canEdit, onAddTagToResource, item?.IdPlanningRessource]
   );
 
   const handleDeleteTag = useCallback(
     async (tagId: number) => {
-      if (!onRemoveTagFromAppointments) return;
+      if (!canEdit || !onRemoveTagFromAppointments) return;
       setDeletingTag(tagId);
       setTagError(null);
       try {
@@ -337,7 +336,7 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
         setDeletingTag(null);
       }
     },
-    [onRemoveTagFromAppointments]
+    [canEdit, onRemoveTagFromAppointments]
   );
 
   const [isSaving, setIsSaving] = useState(false);
@@ -386,6 +385,7 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
   }, [registerSaveHandler]);
 
   const handleDateChange = useCallback((dateType: 'start' | 'end', newDate: number) => {
+    if (!canEdit) return;
     setDateValidationError(false);
     const date = new Date(newDate);
 
@@ -398,7 +398,7 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
       ...prev,
       [dateType === 'start' ? 'DebutPlanningEvenement' : 'FinPlanningEvenement']: date.getTime(),
     }));
-  }, []);
+  }, [canEdit]);
 
   const performAppointmentSave = useCallback(async (): Promise<void> => {
     if (isSaving) return;
@@ -505,11 +505,27 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
         return;
       }
 
+      if (isEditingAppointment && !canEdit) {
+        if (!canEditAppearance) return;
+        setIsSaving(true);
+        const result = await handleEditRessource(formDataItemType);
+        if (!result.success) {
+          setSaveError(result.message || 'Erreur lors de la mise à jour de la ressource.');
+        } else {
+          onClose?.();
+        }
+        setIsSaving(false);
+        return;
+      }
+
       await performAppointmentSave();
     },
     [
       isCreatingResource,
       isEditingResource,
+      isEditingAppointment,
+      canEdit,
+      canEditAppearance,
       handleAddManualRessource,
       formDataItemType,
       onClose,
@@ -525,6 +541,7 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
 
   const handleColorChange = useCallback(
     (colorType: 'background' | 'border' | 'text', value: string) => {
+      if (!canEditAppearance) return;
       const colorMap = {
         background: 'CouleurFondPlanningRessource',
         border: 'CouleurBordurePlanningRessource',
@@ -532,7 +549,7 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
       } as const;
       setFormDataItemType((prev) => ({ ...prev, [colorMap[colorType]]: value }));
     },
-    []
+    [canEditAppearance]
   );
 
   const codeCheckSeqRef = useRef(0);
@@ -564,8 +581,9 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
   );
 
   const handleEmployeeChange = useCallback((employeeId: number) => {
+    if (!canEdit) return;
     setFormDataAppointment((prev) => ({ ...prev, IdEmploye: employeeId }));
-  }, []);
+  }, [canEdit]);
 
   const handlePermissionChange = useCallback((IdPersonnel: number, IdDroit: number | string) => {
     setUsersWithPermission((prev) =>
@@ -575,12 +593,14 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
   }, []);
 
   const handleSelectTag = useCallback((tag: Tag | undefined) => {
+    if (!canEdit) return;
     setFormDataAppointment((prev) => ({ ...prev, Etiquette: tag }));
-  }, []);
+  }, [canEdit]);
 
   const handleDescriptionChange = useCallback((value: string) => {
+    if (!canEdit) return;
     setFormDataAppointment((prev) => ({ ...prev, AnnotationPlanningEvenement: value }));
-  }, []);
+  }, [canEdit]);
 
   const colors = useMemo<ColorConfig>(
     () => ({
@@ -678,8 +698,8 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
   );
 
   const handleOpenImageClick = useMemo(
-    () => (canEdit ? () => handleOpenImageModal(formDataItemType?.IdPlanningRessource) : undefined),
-    [canEdit, handleOpenImageModal, formDataItemType?.IdPlanningRessource]
+    () => (canEditAppearance ? () => handleOpenImageModal(formDataItemType?.IdPlanningRessource) : undefined),
+    [canEditAppearance, handleOpenImageModal, formDataItemType?.IdPlanningRessource]
   );
 
   if (isLoading && loadingFallback) {
@@ -703,7 +723,7 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
         <FormHeader
           icon={formDataItemType?.Image?.image || undefined}
           onIconClick={handleOpenImageClick}
-          canEdit={canEdit}
+          canEdit={canEditAppearance}
           colors={colors}
           onColorChange={handleColorChange}
           resourceFields={resourceFields}
@@ -771,7 +791,7 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
           secondaryLabel="Fermé"
           onSecondary={handleCloseWithSave}
           primaryType="submit"
-          disabled={isSaving}
+          disabled={isSaving || (isEditingAppointment && !canEdit && !canEditAppearance)}
         />
 
         {saveError && <p className="text-sm text-red-600 mt-2">{saveError}</p>}

@@ -192,7 +192,7 @@ const RightClickComponent = ({
             key={item.label} 
             className={`
               flex items-center p-2 rounded-xl 
-              ${(item.label === 'Coller' && !clipBoardAppointment) || (item.disabled && !item.control)
+            ${(item.label === 'Coller' && !clipBoardAppointment) || (item.disabled && !item.control) || item.actif === false
                 ? 'opacity-50 cursor-not-allowed pointer-events-none' 
                 : ' cursor-pointer'
               }
@@ -200,7 +200,8 @@ const RightClickComponent = ({
               `
             }
             onClick={() => {
-              if (item.control) return;
+              if (item.control || item.disabled || item.actif === false ||
+                (item.label === 'Coller' && !clipBoardAppointment)) return;
               item.action && item.action();
               onClose();
             }}

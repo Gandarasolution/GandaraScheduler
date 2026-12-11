@@ -36,6 +36,7 @@ export interface ManualEventPayload {
   actif: boolean;
   type: 'autre';
   category: string;
+  droits: Item['droits'];
 }
 
 export interface DataLayerContextType {
@@ -643,6 +644,7 @@ export const DataLayerProvider: React.FC<DataLayerProviderProps> = ({
         Actif: payload.actif,
         Category: payload.category,
         isManual: true,
+        droits: payload.droits,
       } as Item;
 
       itemsRef.current = { [newId]: newItem, ...itemsRef.current };

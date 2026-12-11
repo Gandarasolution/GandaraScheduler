@@ -116,6 +116,13 @@ export interface TagsManagerState {
   };
 }
 
+interface DroitsRessource {
+  canAdd: boolean;
+  canEdit: boolean;
+  canDelete: boolean;
+  canView: boolean;
+}
+
 export interface BaseItemCategory{
   id: number;
   name: string;
@@ -131,6 +138,7 @@ interface BaseItem {
   Image: ImageType | null;
   defaultDescription?: string;
   Etiquettes?: Tag[];
+  droits: DroitsRessource;
 }
 
 export interface ChantierItem extends BaseItem {
