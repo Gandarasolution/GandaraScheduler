@@ -132,6 +132,7 @@ async function appliedEvenementDefaultSettings(visibleEvents: any[]) {
 }
 
 export default {
+  getRessourceById,
   searchRessources,
   getRessourcesProjet,
   getManualEvents,

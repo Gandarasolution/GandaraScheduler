@@ -34,7 +34,11 @@ export interface TableConfigDeps {
     // 1. Renderer pour les images de Chantiers / Paie (Affiche un mini AppointmentItem)
     const imageRendererChantierAndPaie = (value: any, item: any, deps: TableConfigDeps) => {
         ////console.log('Rendering image for item:', item);
-        const Item = { ...item, IdPlanningRessource: Number(item.IdPlanningRessource)}
+        const Item = { 
+            ...item, 
+            IdPlanningRessource: Number(item.IdPlanningRessource), 
+            droits:{canView:true, canAdd:false, canEdit:false, canDelete:false}
+        }
         return (
             <AppointmentItem
                 appointment={{

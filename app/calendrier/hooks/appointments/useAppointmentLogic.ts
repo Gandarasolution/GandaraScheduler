@@ -894,6 +894,7 @@ export const useAppointmentLogic = ({
           Type: employee?.Type,
           IdEmploye: employee?.IdPersonnel,
           IdPlanningRessource: eventUpdate.IdPlanningRessource,
+          IdPlanningEtat: appointment.IdPlanningEtat ?? null,
           AnnotationPlanningEvenement: appointment.AnnotationPlanningEvenement,
           PlanningEvenementPriorite: appointment.PlanningEvenementPriorite,
           IdPlanningEtiquette: appointment.Etiquette?.IdPlanningEtiquette,
@@ -1786,6 +1787,7 @@ export const useAppointmentLogic = ({
           CouleurFondPlanningRessource: dimension.CouleurFondPlanningRessource,
           CouleurBordurePlanningRessource: dimension.CouleurBordurePlanningRessource,
           CouleurTextePlanningRessource: dimension.CouleurTextePlanningRessource,
+          EstPlanifiablePlanningRessource: dimension.EstPlanifiablePlanningRessource,
           ...(dimension.Type === 'Rubrique Perso'
             ? {
                 CodePlanningRessource: dimension.CodePlanningRessource,

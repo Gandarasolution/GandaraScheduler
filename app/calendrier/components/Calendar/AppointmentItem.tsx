@@ -170,7 +170,11 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
 
   const startDate = appointment.DebutPlanningEvenement;
   const endDate = appointment.FinPlanningEvenement;
-  const isLocked = appointment.isLocked === true;
+  const isLocked = appointment.isLocked === true || appointment.EstVerrouillePlanningEtat === true;
+  const isHatched = appointment.EstHachurePlanningEtat === true;
+
+  // Image effective : celle de l'état (appointment.Image) si présente, sinon repli sur celle de la ressource (event.Image)
+  const effectiveImageUrl = appointment.Image?.image || event?.Image?.image || null;
 
   const {
     isResizingLeft,
@@ -303,7 +307,6 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
       clearTimeout(clickTimeoutRef.current);
       clickTimeoutRef.current = null;
     }
-    console.log(isLocked, !isInactive)
     if (isLocked) return;
 
     if (!isInactive) {
@@ -520,9 +523,13 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
     : 0;
   const previewImageColumn = previewImageIndex + 1;
 
-  const appointmentColor = event?.CouleurFondPlanningRessource || '#1E40AF';
-  const appointmentBorderColor = event?.CouleurBordurePlanningRessource || '#1E40AF';
-  const appointmentTextColor = event?.CouleurTextePlanningRessource || '#FFFFFF';
+  // Priorité aux couleurs de l'état si renseignées, sinon celles de la ressource
+  const appointmentColor =
+    appointment.CouleurFondPlanningEtat || event?.CouleurFondPlanningRessource || '#1E40AF';
+  const appointmentBorderColor =
+    appointment.CouleurBordurePlanningEtat || event?.CouleurBordurePlanningRessource || '#1E40AF';
+  const appointmentTextColor =
+    appointment.CouleurTextePlanningEtat || event?.CouleurTextePlanningRessource || '#FFFFFF';
 
   const containerStyle = useMemo<React.CSSProperties>(() => {
     let transitionValue =
@@ -535,6 +542,12 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
         'width 0.08s cubic-bezier(0.2, 0, 0, 1), transform 0.08s cubic-bezier(0.2, 0, 0, 1)';
     }
 
+    // Hachures inclinées dans le sens inverse (-45deg) du mode ghost (45deg)
+    const hatchedBackgroundImage =
+      !isGhost && isHatched
+        ? 'repeating-linear-gradient(-45deg, transparent 0px, transparent 8px, rgba(255, 255, 255, 0.28) 8px, rgba(255, 255, 255, 0.28) 14px)'
+        : undefined;
+
     return {
       width: source === 'demo' ? '100%' : `${appointmentWidthPx}px`,
       height: preview ? 'auto' : `${CELL_HEIGHT}px`,
@@ -546,6 +559,7 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
       top: 0,
       willChange: isDragging || isResizing ? 'transform, width' : 'auto',
       backgroundColor: isGhost ? 'transparent' : appointmentColor,
+      backgroundImage: hatchedBackgroundImage,
       border: isGhost ? 'none' : `2px solid ${appointmentBorderColor}`,
       color: appointmentTextColor,
       transition: transitionValue,
@@ -556,7 +570,7 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
     };
   }, [
     source, appointmentWidthPx, preview, INTERVAL_WIDTH, isDragging, computedLeft, absoluteTop,
-    isResizing, isGhost, appointmentColor, appointmentBorderColor, appointmentTextColor,
+    isResizing, isGhost, isHatched, appointmentColor, appointmentBorderColor, appointmentTextColor,
     appointment.PlanningEvenementPriorite, isInactive, isLocked, canEdit
   ]);
 
@@ -826,9 +840,9 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
               gridRow: '1 / span 2',
             }}
           >
-            {event?.Image?.image ? (
+            {effectiveImageUrl ? (
               <img
-                src={event.Image.image}
+                src={effectiveImageUrl}
                 draggable={false}
                 className="h-6 w-6 rounded-full object-cover"
                 loading="lazy"
@@ -1020,8 +1034,8 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
             opacity: isInactive ? 0.5 : 1,
           }}
         >
-          {event?.Image?.image && !hasConfiguredImageField ? (
-            <img src={event.Image.image} draggable={false} className="w-6 h-6 object-cover flex-shrink-0 rounded-full" loading="lazy" alt="" />
+          {effectiveImageUrl && !hasConfiguredImageField ? (
+            <img src={effectiveImageUrl} draggable={false} className="w-6 h-6 object-cover flex-shrink-0 rounded-full" loading="lazy" alt="" />
           ) : !hasConfiguredImageField ? (
             <div className="w-6 h-6 flex items-center justify-center rounded-full flex-shrink-0" />
           ) : null}
@@ -1095,9 +1109,9 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
                           gridRow: '1 / span 2',
                         }}
                       >
-                        {event?.Image?.image ? (
+                        {effectiveImageUrl ? (
                           <img
-                            src={event.Image.image}
+                            src={effectiveImageUrl}
                             draggable={false}
                             className="h-6 w-6 rounded-full object-cover"
                             loading="lazy"
@@ -1263,6 +1277,14 @@ const arePropsEqual = (prev: AppointmentItemProps, next: AppointmentItemProps) =
     prev.appointment.IdPlanningEvenement === next.appointment.IdPlanningEvenement &&
     prev.isFullDay === next.isFullDay &&
     prev.appointment.isLocked === next.appointment.isLocked &&
+    prev.appointment.EstVerrouillePlanningEtat === next.appointment.EstVerrouillePlanningEtat &&
+    prev.appointment.EstHachurePlanningEtat === next.appointment.EstHachurePlanningEtat &&
+    prev.appointment.IdPlanningEtat === next.appointment.IdPlanningEtat &&
+    prev.appointment.CouleurFondPlanningEtat === next.appointment.CouleurFondPlanningEtat &&
+    prev.appointment.CouleurBordurePlanningEtat === next.appointment.CouleurBordurePlanningEtat &&
+    prev.appointment.CouleurTextePlanningEtat === next.appointment.CouleurTextePlanningEtat &&
+    prev.appointment.Image?.id === next.appointment.Image?.id &&
+    prev.appointment.Image?.image === next.appointment.Image?.image &&
     prev.appointment.EtapeValidation === next.appointment.EtapeValidation &&
     prev.appointment.DebutPlanningEvenement === next.appointment.DebutPlanningEvenement &&
     prev.appointment.FinPlanningEvenement === next.appointment.FinPlanningEvenement &&

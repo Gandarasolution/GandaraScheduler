@@ -106,6 +106,7 @@ function toApiEventPayload(data: any) {
             Date: data.Date,
             AnnotationPlanningEvenement: data?.AnnotationPlanningEvenement ?? null,
             IdPlanningRessource: ressourceId,
+            IdPlanningEtat: data?.IdPlanningEtat ?? null,
         };
     }
 
@@ -117,6 +118,7 @@ function toApiEventPayload(data: any) {
         AnnotationPlanningEvenement: data?.AnnotationPlanningEvenement ?? null,
         IdPlanningRessource: ressourceId,
         IdPlanningEtiquette: etiquetteId,
+        IdPlanningEtat: data?.IdPlanningEtat ?? null,
         PlanningEvenementPriorite: data?.PlanningEvenementPriorite ?? 0,
         DateCoupure: data?.DateCoupure ?? null,
     };
@@ -149,6 +151,14 @@ async function getEvenements(startDate: number, endDate: number, employeeIds?: n
 async function getEvenement(id: number) {
     const response = await getRequest(`/demo/event/${id}`, 'getEvenement');
     return normalizeSingleEventResponse(response);
+}
+
+async function getEvenementEtats(type: string) {
+    return await getRequest(`/demo/event/etat/${encodeURIComponent(type)}`, 'getEvenementEtats');
+}
+
+async function updateEvenementEtat(id: number, etats: unknown[]) {
+    return await putRequest(`/demo/event/etat/${id}`, etats, 'updateEvenementEtat');
 }
 
 async function getEvenementByUser(id: string, type: 'SALARIE' | 'INTERIM') {
@@ -216,6 +226,8 @@ export default {
 
     getEvenements,
     getEvenement,
+    getEvenementEtats,
+    updateEvenementEtat,
     getEvenementByUser,
     createEvenement,
     updateEvenement,

@@ -1227,7 +1227,6 @@ export const CalendarViewProvider: React.FC<CalendarViewProviderProps> = ({
       const result = await calendarConfigService.getPcAppointmentDisplaySettings(type);
       const responseData = result?.data ?? result;
       const settings = normalizePlanningDisplayResponse(responseData, 'PC', type);
-      console.log(result?.success === false, !settings, settings, result?.message);
       if (result?.success === false || !settings) {
         return {
           success: false,
@@ -1320,7 +1319,6 @@ export const CalendarViewProvider: React.FC<CalendarViewProviderProps> = ({
 
   const onCalendarConfigChange = useCallback(
     (config: CalendarConfig) => {
-      console.log('Changement de configuration du calendrier :', config);
       calendarConfigService
         .setLastVueForUser(config.IdPlanningVue || -1)
         .then(() => {

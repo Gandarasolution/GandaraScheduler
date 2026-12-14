@@ -12,6 +12,7 @@ import { RepeatData } from '../../hooks/appointments/useAppointmentLogic';
 import { DeleteScenario } from '../modals/DeleteModal';
 import etiquetteService from '@/app/service/etiquette.service';
 import eventService from '@/app/service/evenement.service';
+import ressourceService from '@/app/service/ressource.service';
 import { useAuth } from '../../hooks/utils/AuthContext';
 import permissionService from '@/app/service/permission.service';
 import { useDayTypesContext } from '../../hooks/data/dayTypesContext';
@@ -235,11 +236,11 @@ export const CalendarModals = memo(({
   };
 
   const [configImageSelectorContext, setConfigImageSelectorContext] = useState<{
-    actualImage?: ImageType;
+    actualImage?: ImageType | null;
     onSelect: (image: ImageType) => void;
   } | null>(null);
 
-  const openImageModalForConfig = (actualImage: ImageType | undefined, onSelect: (image: ImageType) => void) => {
+  const openImageModalForConfig = (actualImage: ImageType | null | undefined, onSelect: (image: ImageType) => void) => {
     setConfigImageSelectorContext({ actualImage, onSelect });
     handlers.openImageModalForEvent();
   };
@@ -716,6 +717,12 @@ export const CalendarModals = memo(({
             onFetchTagsForResource={etiquetteService.getEtiquettes}
             onAddTagToResource={etiquetteService.createEtiquette}
             onFetchEventAndRessource={eventService.getEvenement}
+            onFetchEventStates={eventService.getEvenementEtats}
+            onSaveEventState={eventService.updateEvenementEtat}
+            onOpenStateImageSelector={(actualImage, onSelect) =>
+              openImageModalForConfig(actualImage, onSelect)
+            }
+            onFetchRessourceById={ressourceService.getRessourceById}
             onFetchPermissions={permissionService.getPermissions}
             onSetPermissions={permissionService.setPermissions}
             onLockedError={handlers.onLockedError}

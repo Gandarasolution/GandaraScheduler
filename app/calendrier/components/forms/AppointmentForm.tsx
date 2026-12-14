@@ -1,17 +1,18 @@
 "use client";
 import React, { useState, memo, useMemo, useEffect, useCallback, useRef } from 'react';
-import { HalfDayInterval, Item, CommonPaieAttributs, User, Tag, AutreItem, Appointment } from '../../types';
+import { HalfDayInterval, Item, CommonPaieAttributs, User, Tag, AutreItem, Appointment, AppointmentState, DroitsRessource, ImageType } from '../../types';
 import { format } from 'date-fns';
 import { isHoliday, isWeekend, eachDayOfInterval } from '../../utils/dates';
 import { AppointmentItem } from '../index';
 import FormHeader, { ColorConfig, ResourceField } from './FormHeader';
 import DateTimeSelector, { TimeInterval } from './DateTimeSelector';
-import PermissionsPanel, { Permission, UserWithPermission } from './PermissionsPanel';
+import PermissionsPanel, { UserWithPermission } from './PermissionsPanel';
 import TagsManager from './TagsManager';
 import { FormPreview, EmployeeSelector, AnnotationsField, ExpandButton, ActionButtons, Employee } from './FormComponents';
 import { useModalContext } from '@/app/calendrier/components/modals/Modal';
 import ressourceService from '@/app/service/ressource.service';
 import { useAuth } from '@/app/calendrier/hooks/utils/AuthContext';
+import { ColorHexInput } from '../ui';
 
 interface AppointmentFormProps {
   appointments: Appointment[];
@@ -41,10 +42,23 @@ interface AppointmentFormProps {
   onAddTagToResource?: (tag: any) => Promise<any>;
   onFetchTagsForResource?: (idRessource: number) => Promise<any>;
   onFetchEventAndRessource?: (idEvent: number) => Promise<any>;
-  onFetchRessourceById?: (idRessource: number, typeRessource: 'Projet' | 'Paie' | 'Rubrique Perso') => Promise<any>;
+  onFetchEventStates?: (type: Item['Type']) => Promise<any>;
+  onSaveEventState?: (id: number, states: AppointmentState[]) => Promise<any>;
+  onOpenStateImageSelector?: (
+    actualImage: ImageType | null,
+    onSelect: (image: ImageType) => void
+  ) => void;
+  onFetchRessourceById?: (idRessource: number) => Promise<any>;
   onLockedError?: (message: string) => void;
-  onFetchPermissions?: () => Promise<any>;
-  onSetPermissions?: (data: { IdPersonnel: number; IdDroit: number }[]) => Promise<any>;
+  onFetchPermissions?: (
+    idRessource: number,
+    typeRessource: 'Paie' | 'Rubrique Perso'
+  ) => Promise<any>;
+  onSetPermissions?: (
+    idRessource: number,
+    typeRessource: 'Paie' | 'Rubrique Perso',
+    data: { IdPersonnel: number; droits: DroitsRessource }[]
+  ) => Promise<any>;
   loadingFallback?: React.ReactNode;
   isExpand?: boolean;
 }
@@ -58,7 +72,32 @@ const APPOINTMENT_DIRTY_KEYS = [
   'PlanningEvenementPriorite',
   'DebutPlanningEvenement',
   'FinPlanningEvenement',
+  'IdPlanningEtat',
+  'EstHachurePlanningEtat',
+  'CouleurFondPlanningEtat',
+  'CouleurBordurePlanningEtat',
+  'CouleurTextePlanningEtat',
+  'Image',
 ] as const satisfies readonly (keyof Appointment)[];
+
+const RESOURCE_PERMISSION_KEYS = [
+  'canAdd',
+  'canEdit',
+  'canDelete',
+  'canView',
+] as const satisfies readonly (keyof DroitsRessource)[];
+
+const normalizeResourcePermissions = (
+  droits?: Partial<DroitsRessource>
+): DroitsRessource => ({
+  canAdd: droits?.canAdd === true,
+  canEdit: droits?.canEdit === true,
+  canDelete: droits?.canDelete === true,
+  canView: droits?.canView === true,
+});
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const pickAppointmentKeys = (obj: Appointment) => {
   const result: Partial<Appointment> = {};
@@ -91,6 +130,9 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
   onAddTagToResource,
   onFetchTagsForResource,
   onFetchEventAndRessource,
+  onFetchEventStates,
+  onSaveEventState,
+  onOpenStateImageSelector,
   onFetchRessourceById,
   onFetchPermissions,
   onLockedError,
@@ -112,13 +154,22 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
   const [formStartDate, setFormStartDate] = useState(() => new Date(appointment.DebutPlanningEvenement));
   const [formEndDate, setFormEndDate] = useState(() => new Date(appointment.FinPlanningEvenement));
   const [formDataItemType, setFormDataItemType] = useState<Item>(item);
+  const [eventStates, setEventStates] = useState<AppointmentState[]>([]);
+  const [eventStateError, setEventStateError] = useState<string | null>(null);
 
 
-  const canEdit = useMemo(() => {
+  const canEditAppointment = useMemo(() => {
     if (isEditingAppointment) return item.droits?.canEdit === true;
     
     return false;
   }, [isEditingAppointment, item.Type, item.droits?.canEdit, hasPermission]);
+
+  const canEditRessource = useMemo(() => {
+    if (item.Type === 'Projet') return hasPermission(232, 3);
+    if (item.Type === 'Paie') return hasPermission(231, 3);
+    if (item.Type === 'Rubrique Perso') return hasPermission(233, 3);
+    return false;
+  }, [hasPermission, item.Type]);
 
   const canEditAppearance = useMemo(() => {
     if (item.Type === 'Projet') return hasPermission(232, 3);
@@ -135,12 +186,14 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
   const [isCreatingTag, setIsCreatingTag] = useState(false);
   const [DeletingTag, setDeletingTag] = useState<number | null>(null);
   const [tagError, setTagError] = useState<string | null>(null);
-  const permissions = useRef<Permission[]>([]);
   const [usersWithPermission, setUsersWithPermission] = useState<UserWithPermission[]>([]);
-  const changedEmployeePermissions = useRef<Record<number, number>>({});
+  const changedEmployeePermissions = useRef<Record<number, DroitsRessource>>({});
+  const initialEmployeePermissions = useRef<Record<number, DroitsRessource>>({});
+  const currentEmployeePermissions = useRef<Record<number, DroitsRessource>>({});
 
   const initialAppointmentRef = useRef<Appointment>(appointment);
   const initialItemRef = useRef<Item>(item);
+  const initialEventStatesRef = useRef<AppointmentState[]>([]);
   const [dirtyReady, setDirtyReady] = useState(false);
 
   useEffect(() => {
@@ -153,7 +206,7 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
       initialAppointmentRef.current = appointment;
       initialItemRef.current = item;
 
-      if (!onFetchTagsForResource && !onFetchEventAndRessource && !onFetchRessourceById) {
+      if (!onFetchTagsForResource && !onFetchEventAndRessource && !onFetchEventStates && !onFetchRessourceById) {
         setIsLoading(false);
         setDirtyReady(true);
         return;
@@ -161,6 +214,9 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
 
       setIsLoading(true);
       setTagError(null);
+      setEventStateError(null);
+      setEventStates([]);
+      initialEventStatesRef.current = [];
 
       try {
         const promises: Promise<any>[] = [];
@@ -204,16 +260,81 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
           );
         }
 
-        if (onFetchRessourceById && isEditingResource) {
+        if (onFetchEventStates && isEditingAppointment) {
           promises.push(
-            onFetchRessourceById(item?.IdPlanningRessource, item?.Type)
+            onFetchEventStates(item.Type)
               .then((response) => {
                 if (!isMounted) return;
-                if (response?.success && response?.data) {
-                  const loadedItem = Array.isArray(response.data) ? response.data[0] : response.data;
-                  initialItemRef.current = loadedItem;
-                  setFormDataItemType(loadedItem);
+                const rawStates: unknown[] | null = Array.isArray(response)
+                  ? response
+                  : Array.isArray(response?.data)
+                    ? response.data
+                    : null;
+                if (!rawStates || response?.success === false || response?.error || response?.data?.error) {
+                  setEventStateError(response?.message || "Erreur lors de la récupération des états.");
+                  return;
                 }
+
+                const loadedStates = rawStates.map((value): AppointmentState => {
+                  if (!isRecord(value) || !Number.isFinite(Number(value.id))) {
+                    throw new Error('Format de réponse des états invalide.');
+                  }
+                  const rawState = value;
+                  const rawImage = isRecord(rawState.image) ? rawState.image : null;
+                  const image =
+                    rawImage && typeof rawImage.image === 'string' && Number.isFinite(Number(rawImage.id))
+                      ? {
+                          id: Number(rawImage.id),
+                          image: rawImage.image,
+                        }
+                      : null;
+                  return {
+                    ...rawState,
+                    id: Number(rawState.id),
+                    LibellePlanningEtat: String(rawState.LibellePlanningEtat ?? ''),
+                    image,
+                    CouleurFondPlanningEtat:
+                      typeof rawState.CouleurFondPlanningEtat === 'string'
+                        ? rawState.CouleurFondPlanningEtat
+                        : null,
+                    CouleurBordurePlanningEtat:
+                      typeof rawState.CouleurBordurePlanningEtat === 'string'
+                        ? rawState.CouleurBordurePlanningEtat
+                        : null,
+                    CouleurTextePlanningEtat:
+                      typeof rawState.CouleurTextePlanningEtat === 'string'
+                        ? rawState.CouleurTextePlanningEtat
+                        : null,
+                    EstHachurePlanningEtat: rawState.EstHachurePlanningEtat === true,
+                  };
+                });
+                initialEventStatesRef.current = loadedStates;
+                setEventStates(loadedStates);
+              })
+              .catch((err) => {
+                console.error('Failed to load event states', err);
+                if (isMounted) setEventStateError("Erreur lors de la récupération des états.");
+              })
+          );
+        }
+
+        if (onFetchRessourceById && isEditingResource) {
+          promises.push(
+            onFetchRessourceById(item.IdPlanningRessource)
+              .then((response) => {
+                if (!isMounted) return;
+                if (!response?.success || !response?.data) {
+                  setTagError(response?.message || 'Erreur lors de la récupération de la ressource');
+                  return;
+                }
+
+                const loadedItem = Array.isArray(response.data) ? response.data[0] : response.data;
+                if (!loadedItem) {
+                  setTagError('La ressource demandée est introuvable.');
+                  return;
+                }
+                initialItemRef.current = loadedItem;
+                setFormDataItemType(loadedItem);
               })
               .catch((err) => {
                 console.error('Failed to load resource by ID', err);
@@ -237,15 +358,25 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
 
         if (
           onFetchPermissions &&
-          isResourceMode &&
-          (item?.Type === 'Paie' || item?.Type === 'Rubrique Perso')
+          isEditingResource &&
+          (item.Type === 'Paie' || item.Type === 'Rubrique Perso')
         ) {
           promises.push(
-            onFetchPermissions()
+            onFetchPermissions(item.IdPlanningRessource, item.Type)
               .then((response) => {
                 if (!isMounted) return;
-                permissions.current = response.data?.permissions || response.data || response || [];
-                setUsersWithPermission(response.data?.employees || response.data || response || []);
+                const loadedUsers = response.data?.employees || response.data || response || [];
+                const initialPermissions = loadedUsers.reduce(
+                  (permissions: Record<number, DroitsRessource>, user: UserWithPermission) => {
+                    permissions[user.IdPersonnel] = normalizeResourcePermissions(user.droits);
+                    return permissions;
+                  },
+                  {}
+                );
+                initialEmployeePermissions.current = initialPermissions;
+                currentEmployeePermissions.current = { ...initialPermissions };
+                changedEmployeePermissions.current = {};
+                setUsersWithPermission(loadedUsers);
               })
               .catch((err) => {
                 console.error('Failed to load permissions', err);
@@ -269,7 +400,7 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
     return () => {
       isMounted = false;
     };
-  }, [onFetchTagsForResource, onFetchEventAndRessource, onFetchRessourceById]);
+  }, [onFetchTagsForResource, onFetchEventAndRessource, onFetchEventStates, onFetchRessourceById, item.Type]);
 
   // Synchronisation propre lorsqu'une image est sélectionnée dans ImageSelectorContentModal
   const prevPropImageRef = useRef(item?.Image);
@@ -292,7 +423,7 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
 
   const handleCreateTag = useCallback(
     async (tagData: Partial<Tag>) => {
-      if (!canEdit || !onAddTagToResource) return;
+      if (!canEditRessource || !onAddTagToResource) return;
 
       setIsCreatingTag(true);
       setTagError(null);
@@ -314,12 +445,12 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
         setIsCreatingTag(false);
       }
     },
-    [canEdit, onAddTagToResource, item?.IdPlanningRessource]
+    [canEditRessource, onAddTagToResource, item?.IdPlanningRessource]
   );
 
   const handleDeleteTag = useCallback(
     async (tagId: number) => {
-      if (!canEdit || !onRemoveTagFromAppointments) return;
+      if (!canEditRessource || !onRemoveTagFromAppointments) return;
       setDeletingTag(tagId);
       setTagError(null);
       try {
@@ -336,7 +467,7 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
         setDeletingTag(null);
       }
     },
-    [canEdit, onRemoveTagFromAppointments]
+    [canEditRessource, onRemoveTagFromAppointments]
   );
 
   const [isSaving, setIsSaving] = useState(false);
@@ -373,9 +504,65 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
 
     const isItemDirty =
       JSON.stringify(formDataItemType) !== JSON.stringify(initialItemRef.current);
+    const areEventStatesDirty =
+      JSON.stringify(eventStates) !== JSON.stringify(initialEventStatesRef.current);
 
-    onDirtyChange(isAppDirty || isItemDirty);
-  }, [dirtyReady, formDataAppointment, formDataItemType, onDirtyChange]);
+    onDirtyChange(isAppDirty || isItemDirty || areEventStatesDirty);
+  }, [dirtyReady, eventStates, formDataAppointment, formDataItemType, onDirtyChange]);
+
+  const selectedEventState = useMemo(
+    () =>
+      eventStates.find((state) => state.id === Number(formDataAppointment.IdPlanningEtat)) ?? null,
+    [eventStates, formDataAppointment.IdPlanningEtat]
+  );
+
+  const applyEventStateToAppointment = useCallback((state: AppointmentState | null) => {
+    setFormDataAppointment((prev) => ({
+      ...prev,
+      IdPlanningEtat: state?.id ?? null,
+      EstHachurePlanningEtat: state?.EstHachurePlanningEtat ?? false,
+      CouleurFondPlanningEtat: state?.CouleurFondPlanningEtat ?? null,
+      CouleurBordurePlanningEtat: state?.CouleurBordurePlanningEtat ?? null,
+      CouleurTextePlanningEtat: state?.CouleurTextePlanningEtat ?? null,
+      Image: state?.image ?? null,
+    }));
+  }, []);
+
+  const handleEventStateSelect = useCallback(
+    (value: string) => {
+      if (!canEditAppointment) return;
+      const state = value ? eventStates.find((candidate) => candidate.id === Number(value)) ?? null : null;
+      applyEventStateToAppointment(state);
+    },
+    [applyEventStateToAppointment, canEditAppointment, eventStates]
+  );
+
+  const updateSelectedEventState = useCallback(
+    <K extends keyof AppointmentState>(field: K, value: AppointmentState[K]) => {
+      if (!selectedEventState || !canEditAppearance) return;
+
+      const updatedState = { ...selectedEventState, [field]: value };
+      setEventStates((previous) =>
+        previous.map((state) => (state.id === updatedState.id ? updatedState : state))
+      );
+
+      const appointmentFieldByStateField: Partial<Record<keyof AppointmentState, keyof Appointment>> = {
+        image: 'Image',
+        CouleurFondPlanningEtat: 'CouleurFondPlanningEtat',
+        CouleurBordurePlanningEtat: 'CouleurBordurePlanningEtat',
+        CouleurTextePlanningEtat: 'CouleurTextePlanningEtat',
+        EstHachurePlanningEtat: 'EstHachurePlanningEtat',
+      };
+      const appointmentField = appointmentFieldByStateField[field];
+      if (appointmentField) {
+        setFormDataAppointment((previous) => ({
+          ...previous,
+          [appointmentField]: value,
+        }));
+      }
+    },
+    [canEditAppearance, selectedEventState]
+  );
 
   useEffect(() => {
     registerSaveHandler(() => saveHandlerRef.current?.());
@@ -385,7 +572,7 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
   }, [registerSaveHandler]);
 
   const handleDateChange = useCallback((dateType: 'start' | 'end', newDate: number) => {
-    if (!canEdit) return;
+    if (!canEditAppointment) return;
     setDateValidationError(false);
     const date = new Date(newDate);
 
@@ -398,7 +585,7 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
       ...prev,
       [dateType === 'start' ? 'DebutPlanningEvenement' : 'FinPlanningEvenement']: date.getTime(),
     }));
-  }, [canEdit]);
+  }, [canEditAppointment]);
 
   const performAppointmentSave = useCallback(async (): Promise<void> => {
     if (isSaving) return;
@@ -413,6 +600,29 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
     setIsSaving(true);
 
     try {
+      const changedStates = eventStates.filter((state) => {
+        const initialState = initialEventStatesRef.current.find(
+          (initial) => initial.id === state.id
+        );
+        return initialState && JSON.stringify(state) !== JSON.stringify(initialState);
+      });
+
+      if (changedStates.length > 0) {
+        if (!onSaveEventState) {
+          setSaveError("Impossible d'enregistrer les paramètres de l'état.");
+          return;
+        }
+
+        for (const state of changedStates) {
+          const response = await onSaveEventState(state.id, [state]);
+          if (!response || response.success === false || response.error || response.data?.error) {
+            setSaveError(response?.message || "Erreur lors de l'enregistrement de l'état.");
+            return;
+          }
+        }
+        initialEventStatesRef.current = eventStates;
+      }
+
       const result = await onSave(
         {
           ...formDataAppointment,
@@ -441,8 +651,10 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
     formEndDate,
     onSave,
     formDataAppointment,
+    eventStates,
     formDataItemType,
     includeAllNonWorkingDays,
+    onSaveEventState,
     onClose,
   ]);
 
@@ -468,18 +680,33 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
 
         if (formDataItemType?.Type === 'Paie' || formDataItemType?.Type === 'Rubrique Perso') {
           const updatedPermissions = Object.entries(changedEmployeePermissions.current).map(
-            ([IdPersonnel, IdDroit]) => ({
+            ([IdPersonnel, droits]) => ({
               IdPersonnel: Number(IdPersonnel),
-              IdDroit: Number(IdDroit),
+              droits,
             })
           );
 
-          if (onSetPermissions && updatedPermissions.length > 0) {
+          if (updatedPermissions.length > 0) {
+            if (!onSetPermissions) {
+              setSaveError("Impossible d'enregistrer les permissions.");
+              setIsSaving(false);
+              return;
+            }
+
             try {
-              const permissionResult = await onSetPermissions(updatedPermissions);
-              if (permissionResult?.success === false) {
+              const permissionResult = await onSetPermissions(
+                formDataItemType.IdPlanningRessource,
+                formDataItemType.Type,
+                updatedPermissions
+              );
+              if (
+                !permissionResult ||
+                permissionResult.success === false ||
+                permissionResult.error ||
+                permissionResult.data?.error
+              ) {
                 setSaveError(
-                  permissionResult.message || 'Erreur lors de la mise à jour des permissions.'
+                  permissionResult?.message || 'Erreur lors de la mise à jour des permissions.'
                 );
                 setIsSaving(false);
                 return;
@@ -505,7 +732,7 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
         return;
       }
 
-      if (isEditingAppointment && !canEdit) {
+      if (isEditingAppointment && !canEditAppointment) {
         if (!canEditAppearance) return;
         setIsSaving(true);
         const result = await handleEditRessource(formDataItemType);
@@ -524,7 +751,7 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
       isCreatingResource,
       isEditingResource,
       isEditingAppointment,
-      canEdit,
+      canEditAppointment,
       canEditAppearance,
       handleAddManualRessource,
       formDataItemType,
@@ -581,26 +808,68 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
   );
 
   const handleEmployeeChange = useCallback((employeeId: number) => {
-    if (!canEdit) return;
+    if (!canEditAppointment) return;
     setFormDataAppointment((prev) => ({ ...prev, IdEmploye: employeeId }));
-  }, [canEdit]);
+  }, [canEditAppointment]);
 
-  const handlePermissionChange = useCallback((IdPersonnel: number, IdDroit: number | string) => {
+  const handlePermissionChange = useCallback((
+    IdPersonnel: number,
+    droit: keyof DroitsRessource,
+    enabled: boolean
+  ) => {
+    const initialPermissions = initialEmployeePermissions.current[IdPersonnel];
+    const currentPermissions =
+      currentEmployeePermissions.current[IdPersonnel] ??
+      normalizeResourcePermissions(initialPermissions);
+    const updatedPermissions = { ...currentPermissions, [droit]: enabled };
+    if (droit === 'canView' && !enabled) {
+      updatedPermissions.canAdd = false;
+      updatedPermissions.canEdit = false;
+      updatedPermissions.canDelete = false;
+    } else if (droit !== 'canView' && enabled) {
+      updatedPermissions.canView = true;
+    }
+
+    currentEmployeePermissions.current[IdPersonnel] = updatedPermissions;
+    let hasChanged = false;
+    for (const permissionKey of RESOURCE_PERMISSION_KEYS) {
+      if (updatedPermissions[permissionKey] !== initialPermissions?.[permissionKey]) {
+        hasChanged = true;
+        break;
+      }
+    }
+
+    if (hasChanged) {
+      changedEmployeePermissions.current[IdPersonnel] = updatedPermissions;
+    } else {
+      delete changedEmployeePermissions.current[IdPersonnel];
+    }
+
     setUsersWithPermission((prev) =>
-      prev.map((user) => (user.IdPersonnel === IdPersonnel ? { ...user, IdDroit } : user))
+      prev.map((user) =>
+        user.IdPersonnel === IdPersonnel
+          ? { ...user, droits: updatedPermissions }
+          : user
+      )
     );
-    changedEmployeePermissions.current[IdPersonnel] = Number(IdDroit);
+  }, []);
+
+  const handleResourceAddableChange = useCallback((enabled: boolean) => {
+    setFormDataItemType((prev) => ({
+      ...prev,
+      EstPlanifiablePlanningRessource: enabled,
+    }));
   }, []);
 
   const handleSelectTag = useCallback((tag: Tag | undefined) => {
-    if (!canEdit) return;
+    if (!canEditAppointment) return;
     setFormDataAppointment((prev) => ({ ...prev, Etiquette: tag }));
-  }, [canEdit]);
+  }, [canEditAppointment]);
 
   const handleDescriptionChange = useCallback((value: string) => {
-    if (!canEdit) return;
+    if (!canEditAppointment) return;
     setFormDataAppointment((prev) => ({ ...prev, AnnotationPlanningEvenement: value }));
-  }, [canEdit]);
+  }, [canEditAppointment]);
 
   const colors = useMemo<ColorConfig>(
     () => ({
@@ -677,6 +946,12 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
     [employees]
   );
 
+  const eventStateColorFields = [
+    { field: 'CouleurFondPlanningEtat', label: 'Couleur de fond', fallback: '#1E40AF' },
+    { field: 'CouleurBordurePlanningEtat', label: 'Couleur de bordure', fallback: '#1E40AF' },
+    { field: 'CouleurTextePlanningEtat', label: 'Couleur du texte', fallback: '#FFFFFF' },
+  ] as const;
+
   // Indexation O(1) de l'utilisation des étiquettes
   const tagUsageCountMap = useMemo(() => {
     const map = new Map<number, number>();
@@ -702,99 +977,233 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
     [canEditAppearance, handleOpenImageModal, formDataItemType?.IdPlanningRessource]
   );
 
+  const openEventStateImageSelector = useCallback(() => {
+    if (!selectedEventState || !canEditAppearance || !onOpenStateImageSelector) return;
+    onOpenStateImageSelector(selectedEventState.image, (image) => {
+      updateSelectedEventState('image', image);
+    });
+  }, [canEditAppearance, onOpenStateImageSelector, selectedEventState, updateSelectedEventState]);
+
   if (isLoading && loadingFallback) {
     return <>{loadingFallback}</>;
   }
 
   return (
     <div
-      className={`flex ${isResourceMode ? 'flex-row' : isExpanded ? 'lg:flex-row flex-col' : 'flex-col'} 
-        gap-4 rounded-xl poppins transition-all duration-300 h-full items-stretch`}
+      className={`flex ${
+        hasPermissionsPanel
+          ? 'flex-col lg:flex-row items-stretch'
+          : isResourceMode
+            ? 'flex-row items-stretch'
+            : isExpanded
+              ? 'lg:flex-row flex-col items-stretch'
+              : 'flex-col items-stretch'
+      } gap-4 rounded-xl poppins transition-all duration-300 h-full`}
     >
       <form
         onSubmit={handleSubmit}
-        className="flex flex-col gap-4 w-full max-w-[380px] min-w-[320px] flex-grow"
+        className={`flex flex-col gap-4 w-full ${
+          hasPermissionsPanel
+            ? 'lg:w-[360px] lg:shrink-0 justify-between'
+            : 'max-w-[380px] min-w-[320px] flex-grow'
+        }`}
         noValidate
       >
-        {!isResourceMode && (
-          <ExpandButton isExpanded={isExpanded} onToggle={() => setIsExpanded((prev) => !prev)} />
-        )}
+        <div className="flex flex-col gap-4">
+          {!isResourceMode && (
+            <ExpandButton isExpanded={isExpanded} onToggle={() => setIsExpanded((prev) => !prev)} />
+          )}
 
-        <FormHeader
-          icon={formDataItemType?.Image?.image || undefined}
-          onIconClick={handleOpenImageClick}
-          canEdit={canEditAppearance}
-          colors={colors}
-          onColorChange={handleColorChange}
-          resourceFields={resourceFields}
-          onResourceFieldChange={handleResourceFieldChange}
-          isMobile={isMobile}
-        />
-
-        <FormPreview>
-          <AppointmentItem
-            appointment={formDataAppointment}
-            event={formDataItemType}
-            isFullDay={isFullDay}
-            source="demo"
-            isMobile={false}
-            isDisplayWeekend={false}
-            chargeeAffaire={formDataItemType?.Type === 'Projet' ? formDataItemType.ChargeAffaire : ''}
-            tagPlacement={tagPlacement}
-            mainScrollRef={null}
+          <FormHeader
+            icon={formDataItemType?.Image?.image || undefined}
+            onIconClick={handleOpenImageClick}
+            canEdit={canEditAppearance}
+            colors={colors}
+            onColorChange={handleColorChange}
+            resourceFields={resourceFields}
+            onResourceFieldChange={handleResourceFieldChange}
+            isMobile={isMobile}
           />
-        </FormPreview>
 
-        {!isResourceMode && (
-          <>
-            <DateTimeSelector
-              startDate={formStartDate.getTime()}
-              endDate={formEndDate.getTime()}
-              onDateChange={handleDateChange}
-              intervals={timeIntervals}
+          {isEditingAppointment && (
+            <section className="flex flex-col gap-3 rounded-xl border border-light p-3">
+              <label htmlFor="appointment-state" className="text-sm font-semibold text-primary">
+                État de l’événement
+              </label>
+              <select
+                id="appointment-state"
+                value={formDataAppointment.IdPlanningEtat == null ? '' : String(formDataAppointment.IdPlanningEtat)}
+                onChange={(event) => handleEventStateSelect(event.target.value)}
+                disabled={!canEditAppointment}
+                className="w-full rounded-lg border border-default bg-white p-2 text-sm disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <option value="">Aucun état (hériter)</option>
+                {eventStates.map((state) => (
+                  <option key={state.id} value={state.id}>
+                    {state.LibellePlanningEtat || `État ${state.id}`}
+                  </option>
+                ))}
+              </select>
+
+              {eventStateError && <p className="text-sm text-red-600">{eventStateError}</p>}
+
+              {selectedEventState && (
+                <div className="flex flex-col gap-3 border-t border-light pt-3">
+                  {eventStateColorFields.map(({ field, label, fallback }) => {
+                    const color = selectedEventState[field];
+                    return (
+                      <div key={field} className="flex flex-col gap-2">
+                        <label htmlFor={`state-${field}-inherit`} className="text-xs font-medium text-secondary">
+                          {label}
+                        </label>
+                        <div className="flex items-center gap-3">
+                          <select
+                            id={`state-${field}-inherit`}
+                            value={color === null ? 'inherit' : 'custom'}
+                            onChange={(event) =>
+                              updateSelectedEventState(
+                                field,
+                                event.target.value === 'inherit' ? null : color || fallback
+                              )
+                            }
+                            disabled={!canEditAppearance}
+                            className="rounded-lg border border-default bg-white p-2 text-xs disabled:cursor-not-allowed disabled:opacity-60"
+                          >
+                            <option value="inherit">Hériter</option>
+                            <option value="custom">Couleur personnalisée</option>
+                          </select>
+                          {color !== null && (
+                            <ColorHexInput
+                              id={`state-${field}-color`}
+                              label="Couleur"
+                              value={color}
+                              fallbackColor={fallback}
+                              canEdit={canEditAppearance}
+                              onChange={(value) => updateSelectedEventState(field, value)}
+                            />
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+
+                  <div className="flex flex-col gap-2">
+                    <span className="text-xs font-medium text-secondary">Image</span>
+                    <div className="flex items-center gap-3">
+                      {selectedEventState.image?.image ? (
+                        <img
+                          src={selectedEventState.image.image}
+                          alt={selectedEventState.LibellePlanningEtat}
+                          className="h-10 w-10 rounded border border-default object-cover"
+                        />
+                      ) : (
+                        <span className="text-xs text-secondary">Image héritée de la ressource</span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={openEventStateImageSelector}
+                        disabled={!canEditAppearance || !onOpenStateImageSelector}
+                        className="rounded-lg border border-default px-3 py-2 text-xs disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        Choisir une image
+                      </button>
+                      {selectedEventState.image && (
+                        <button
+                          type="button"
+                          onClick={() => updateSelectedEventState('image', null)}
+                          disabled={!canEditAppearance}
+                          className="text-xs text-primary underline disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                          Hériter
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <label className="flex items-center gap-2 text-sm text-primary">
+                    <input
+                      type="checkbox"
+                      checked={selectedEventState.EstHachurePlanningEtat}
+                      onChange={(event) =>
+                        updateSelectedEventState('EstHachurePlanningEtat', event.target.checked)
+                      }
+                      disabled={!canEditAppearance}
+                      className="h-4 w-4 accent-primary"
+                    />
+                    Hachurer l’événement
+                  </label>
+                </div>
+              )}
+            </section>
+          )}
+
+          <FormPreview>
+            <AppointmentItem
+              appointment={formDataAppointment}
+              event={formDataItemType}
               isFullDay={isFullDay}
-              validationError={
-                dateValidationError
-                  ? 'La date de fin doit être postérieure à la date de début'
-                  : undefined
-              }
-              canEdit={canEdit}
+              source="demo"
+              isMobile={false}
+              isDisplayWeekend={false}
+              chargeeAffaire={formDataItemType?.Type === 'Projet' ? formDataItemType.ChargeAffaire : ''}
+              tagPlacement={tagPlacement}
+              mainScrollRef={null}
             />
+          </FormPreview>
 
-            <EmployeeSelector
-              employees={employeeList}
-              selectedEmployeeId={formDataAppointment.IdEmploye}
-              onEmployeeChange={handleEmployeeChange}
-              label="Affecté"
-              canEdit={canEdit}
-            />
-          </>
-        )}
+          {!isResourceMode && (
+            <>
+              <DateTimeSelector
+                startDate={formStartDate.getTime()}
+                endDate={formEndDate.getTime()}
+                onDateChange={handleDateChange}
+                intervals={timeIntervals}
+                isFullDay={isFullDay}
+                validationError={
+                  dateValidationError
+                    ? 'La date de fin doit être postérieure à la date de début'
+                    : undefined
+                }
+                canEdit={canEditAppointment}
+              />
 
-        <ActionButtons
-          primaryLabel={
-            isSaving ? (
-              <svg className="animate-spin -ml-1 mr-3 h-5 w-5 text-white" fill="none" viewBox="0 0 24 24">
-                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                <path
-                  className="opacity-75"
-                  fill="currentColor"
-                  d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                />
-              </svg>
-            ) : isCreatingResource ? (
-              'Créer'
-            ) : (
-              'Enregistrer'
-            )
-          }
-          secondaryLabel="Fermé"
-          onSecondary={handleCloseWithSave}
-          primaryType="submit"
-          disabled={isSaving || (isEditingAppointment && !canEdit && !canEditAppearance)}
-        />
+              <EmployeeSelector
+                employees={employeeList}
+                selectedEmployeeId={formDataAppointment.IdEmploye}
+                onEmployeeChange={handleEmployeeChange}
+                label="Affecté"
+                canEdit={canEditAppointment}
+              />
+            </>
+          )}
+        </div>
 
-        {saveError && <p className="text-sm text-red-600 mt-2">{saveError}</p>}
+        <div className="flex flex-col gap-2">
+          <ActionButtons
+            primaryLabel={
+              isSaving ? (
+                <svg className="animate-spin -ml-1 mr-3 h-5 w-5 text-white" fill="none" viewBox="0 0 24 24">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                  <path
+                    className="opacity-75"
+                    fill="currentColor"
+                    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                  />
+                </svg>
+              ) : isCreatingResource ? (
+                'Créer'
+              ) : (
+                'Enregistrer'
+              )
+            }
+            secondaryLabel="Fermé"
+            onSecondary={handleCloseWithSave}
+            primaryType="submit"
+            disabledPrimary={isSaving || (isEditingAppointment && !canEditAppointment && !canEditAppearance)}
+          />
+
+          {saveError && <p className="text-sm text-red-600">{saveError}</p>}
+        </div>
       </form>
 
       {isResourceMode && formDataItemType?.Type === 'Projet' && (
@@ -814,23 +1223,31 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
       )}
 
       {isExpanded && (
-        <div className="w-full lg:w-[550px] p-4 flex flex-col gap-6 animate-in slide-in-from-right text-primary duration-300 lg:border-l border-light mt-4 lg:mt-0">
-          <AnnotationsField
-            value={formDataAppointment.AnnotationPlanningEvenement || ''}
-            onChange={handleDescriptionChange}
-            label="Annotations"
-            placeholder="Ajoutez des annotations..."
-            height={96}
-            canEdit={canEdit}
-          />
+        <div
+          className={`flex flex-col text-primary animate-in slide-in-from-right duration-300 ${
+            hasPermissionsPanel
+              ? 'w-full lg:w-[580px] min-w-0 flex-1 border-t pt-4 lg:border-t-0 lg:border-l border-light lg:pl-4 lg:pt-0'
+              : 'w-full lg:w-[550px] p-4 gap-6 lg:border-l border-light mt-4 lg:mt-0'
+          }`}
+        >
+          {!isEditingResource && (
+            <AnnotationsField
+              value={formDataAppointment.AnnotationPlanningEvenement || ''}
+              onChange={handleDescriptionChange}
+              label="Annotations"
+              placeholder="Ajoutez des annotations..."
+              height={96}
+              canEdit={canEditAppointment}
+            />
+          )}
 
           {hasPermissionsPanel && (
             <PermissionsPanel
               usersWithPermission={usersWithPermission}
-              permissions={permissions.current}
               onPermissionChange={handlePermissionChange}
+              resourceAddable={formDataItemType.EstPlanifiablePlanningRessource === true}
+              onResourceAddableChange={handleResourceAddableChange}
               title="Gestion des permissions"
-              defaultOpen={false}
               searchPlaceholder="Rechercher un employé..."
             />
           )}
@@ -856,7 +1273,7 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
               isDeleting={DeletingTag}
               isCreating={isCreatingTag}
               error={tagError}
-              canEdit={canEdit}
+              canEdit={canEditRessource}
             />
           )}
         </div>
