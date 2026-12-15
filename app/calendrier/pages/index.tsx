@@ -405,15 +405,6 @@ function HomePageContent({
     }
 
     const data = (response.data as Item[])
-      .filter((item) => {
-        if (item.droits?.canAdd !== true || item.droits?.canView !== true) {
-          return false;
-        }
-        if ('Actif' in item) {
-          return item.Actif !== false && item.Actif !== null;
-        }
-        return true;
-      })
       .map((item) => ({
         ...item,
         id: item.IdPlanningRessource,
@@ -1318,6 +1309,7 @@ function HomePageContent({
             handlers={{
               closeModal: () => appointmentLogic.setIsModalOpen(false),
               saveAppointment: appointmentLogic.handleSaveAppointment,
+              applyEventStateToAppointments: appointmentLogic.applyEventStateToAppointments,
               handleAddManualRessource: appointmentLogic.handleAddManualRessource,
               handleEditRessource: appointmentLogic.handleEditRessource,
               handleDeleteManualRessource: appointmentLogic.handleDeleteManualRessource,

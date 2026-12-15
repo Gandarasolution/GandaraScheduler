@@ -45,6 +45,7 @@ interface AppointmentFormProps {
   onFetchEventAndRessource?: (idEvent: number) => Promise<any>;
   onFetchEventStates?: (type: Item['Type']) => Promise<any>;
   onSaveEventState?: (id: number, state: AppointmentState) => Promise<any>;
+  onEventStateUpdated?: (state: AppointmentState) => void;
   onOpenStateImageSelector?: (
     actualImage: ImageType | null,
     onSelect: (image: ImageType) => void
@@ -74,6 +75,7 @@ const APPOINTMENT_DIRTY_KEYS = [
   'DebutPlanningEvenement',
   'FinPlanningEvenement',
   'IdPlanningEtat',
+  'EstVerrouillePlanningEtat',
   'EstHachurePlanningEtat',
   'CouleurFondPlanningEtat',
   'CouleurBordurePlanningEtat',
@@ -133,6 +135,7 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
   onFetchEventAndRessource,
   onFetchEventStates,
   onSaveEventState,
+  onEventStateUpdated,
   onOpenStateImageSelector,
   onFetchRessourceById,
   onFetchPermissions,
@@ -557,6 +560,9 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
     setFormDataAppointment((prev) => ({
       ...prev,
       IdPlanningEtat: state ? Number(state.IdPlanningEtat) : null,
+      EstVerrouillePlanningEtat: state
+        ? state.EstVerrouillePlanningEtat === true || Number(state.EstVerrouillePlanningEtat) === 1
+        : false,
       EstHachurePlanningEtat: state ? Number(state.EstHachurePlanningEtat) === 1 : false,
       CouleurFondPlanningEtat: state?.CouleurFondPlanningEtat ?? null,
       CouleurBordurePlanningEtat: state?.CouleurBordurePlanningEtat ?? null,
@@ -591,6 +597,7 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
         CouleurFondPlanningEtat: 'CouleurFondPlanningEtat',
         CouleurBordurePlanningEtat: 'CouleurBordurePlanningEtat',
         CouleurTextePlanningEtat: 'CouleurTextePlanningEtat',
+        EstVerrouillePlanningEtat: 'EstVerrouillePlanningEtat',
         EstHachurePlanningEtat: 'EstHachurePlanningEtat',
       };
       const appointmentField = appointmentFieldByStateField[field];
@@ -598,7 +605,9 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
         setFormDataAppointment((previous) => ({
           ...previous,
           [appointmentField]:
-            field === 'EstHachurePlanningEtat' ? Number(value) === 1 : value,
+            field === 'EstHachurePlanningEtat' || field === 'EstVerrouillePlanningEtat'
+              ? value === true || Number(value) === 1
+              : value,
         }));
       }
     },
@@ -707,6 +716,7 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
             );
             return;
           }
+          onEventStateUpdated?.(state);
         }
         initialEventStatesRef.current = eventStates;
       }
@@ -743,6 +753,7 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
     formDataItemType,
     includeAllNonWorkingDays,
     onSaveEventState,
+    onEventStateUpdated,
     onClose,
   ]);
 

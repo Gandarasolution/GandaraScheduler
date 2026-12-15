@@ -1,6 +1,6 @@
-import { useState, useRef, useCallback, useMemo, useEffect } from 'react';
+import { useState, useRef, useCallback, useMemo } from 'react';
 import { addDays, addMonths, addWeeks, eachDayOfInterval } from "date-fns";
-import { Appointment, User, HistoryAction, Item, Tag, AutreItem, ImageType } from '../../types';
+import { Appointment, User, HistoryAction, Item, Tag, AutreItem, ImageType, AppointmentState } from '../../types';
 import { getNextWorkedDay, getWorkedDayIntervals, isWeekend } from "../../utils/dates";
 import { DAY_INTERVALS, HALF_DAY_INTERVALS } from "../../utils/constants";
 import ressourceService from '@/app/service/ressource.service';
@@ -20,7 +20,7 @@ export interface RepeatAppointmentParams {
   endDate?: number;
   numberCount?: number;
   isFullDay: boolean;
-  nonWorkingDates: Record<string, {Id: number; TypeJourCode: string }>;
+  nonWorkingDates: Record<string, { Id: number; TypeJourCode: string }>;
   includeWeekend: boolean;
   includeNonWorkingDays: boolean;
 }
@@ -78,6 +78,25 @@ const getApiErrorMessage = (resp: any): string => {
 const cloneAppointments = (list: Appointment[]): Appointment[] =>
   list.map((app) => ({ ...app }));
 
+const snapshotPriorities = (list: Appointment[]): Map<number, number> => {
+  const map = new Map<number, number>();
+  for (let i = 0; i < list.length; i++) {
+    const app = list[i]!;
+    map.set(app.IdPlanningEvenement, app.PlanningEvenementPriorite ?? 0);
+  }
+  return map;
+};
+
+const advanceDateByInterval = (
+  baseTimestamp: number,
+  interval: 'day' | 'week' | 'month',
+  step: number
+): number => {
+  if (interval === 'day') return addDays(baseTimestamp, step).getTime();
+  if (interval === 'week') return addWeeks(baseTimestamp, step).getTime();
+  return addMonths(baseTimestamp, step).getTime();
+};
+
 export const useAppointmentLogic = ({
   employees,
   appointmentsRef,
@@ -98,7 +117,6 @@ export const useAppointmentLogic = ({
     }
     return map;
   }, [employees]);
-
 
   // --- Refs pour la persistance hors rendu ---
   const history = useRef<HistoryAction[]>([]);
@@ -243,30 +261,39 @@ export const useAppointmentLogic = ({
     (employeeIds?: number[]) => {
       const employeeFilter = employeeIds ? new Set(employeeIds.map(Number)) : undefined;
       const appointmentsByEmployee = new Map<number, Appointment[]>();
+      const list = appointmentsRef.current;
 
-      for (let i = 0; i < appointmentsRef.current.length; i++) {
-        const app = appointmentsRef.current[i]!;
+      for (let i = 0; i < list.length; i++) {
+        const app = list[i]!;
         const employeeId = Number(app.IdEmploye);
         if (employeeFilter && !employeeFilter.has(employeeId)) continue;
 
-        let list = appointmentsByEmployee.get(employeeId);
-        if (!list) {
-          list = [];
-          appointmentsByEmployee.set(employeeId, list);
+        let empList = appointmentsByEmployee.get(employeeId);
+        if (!empList) {
+          empList = [];
+          appointmentsByEmployee.set(employeeId, empList);
         }
-        list.push(app);
+        empList.push(app);
       }
 
       appointmentsByEmployee.forEach((employeeAppointments) => {
         if (employeeAppointments.length === 0) return;
-        const sorted = [...employeeAppointments].sort(
-          (a, b) => a.DebutPlanningEvenement - b.DebutPlanningEvenement
-        );
+        if (employeeAppointments.length === 1) {
+          employeeAppointments[0]!.PlanningEvenementPriorite = 0;
+          return;
+        }
+
+        employeeAppointments.sort((a, b) => a.DebutPlanningEvenement - b.DebutPlanningEvenement);
 
         let currentGroup: Appointment[] = [];
         let groupEnd = 0;
 
         const flushGroup = (group: Appointment[]) => {
+          // Évite le tri si un seul événement dans le créneau
+          if (group.length === 1) {
+            group[0]!.PlanningEvenementPriorite = 0;
+            return;
+          }
           group.sort(
             (a, b) =>
               (a.PlanningEvenementPriorite ?? 0) - (b.PlanningEvenementPriorite ?? 0) ||
@@ -277,8 +304,8 @@ export const useAppointmentLogic = ({
           }
         };
 
-        for (let i = 0; i < sorted.length; i++) {
-          const app = sorted[i]!;
+        for (let i = 0; i < employeeAppointments.length; i++) {
+          const app = employeeAppointments[i]!;
           if (currentGroup.length > 0 && app.DebutPlanningEvenement >= groupEnd) {
             flushGroup(currentGroup);
             currentGroup = [];
@@ -296,21 +323,21 @@ export const useAppointmentLogic = ({
   );
 
   const persistPriorityChanges = useCallback(
-    async (previousAppointments: Appointment[], excludedId?: number) => {
+    async (previousPriorityById: Map<number, number>, excludedId?: number) => {
       const { api: currentApi, onLockedError: handleErr } = latestRef.current;
       if (!currentApi?.updateEvenement) return;
 
-      const previousPriorityById = new Map<number, number>();
-      for (let i = 0; i < previousAppointments.length; i++) {
-        const prev = previousAppointments[i]!;
-        previousPriorityById.set(prev.IdPlanningEvenement, prev.PlanningEvenementPriorite ?? 0);
-      }
+      const list = appointmentsRef.current;
+      const changedAppointments: Appointment[] = [];
 
-      const changedAppointments = appointmentsRef.current.filter((app) => {
-        if (app.IdPlanningEvenement === excludedId) return false;
+      for (let i = 0; i < list.length; i++) {
+        const app = list[i]!;
+        if (app.IdPlanningEvenement === excludedId) continue;
         const prevPrio = previousPriorityById.get(app.IdPlanningEvenement);
-        return prevPrio !== undefined && (app.PlanningEvenementPriorite ?? 0) !== prevPrio;
-      });
+        if (prevPrio !== undefined && (app.PlanningEvenementPriorite ?? 0) !== prevPrio) {
+          changedAppointments.push(app);
+        }
+      }
 
       if (changedAppointments.length === 0) return;
 
@@ -362,19 +389,49 @@ export const useAppointmentLogic = ({
     ) => {
       if (!appointment) return;
 
+      // Ne plus cloner tout appointmentsRef.current à chaque action : inutilisé par undoLastAction
       history.current.push({
         type,
         timestamp: ++timestampCounter.current,
         appointment: { ...appointment },
         previousAppointment: previousAppointment ? { ...previousAppointment } : undefined,
         createdAppointments: createdAppointments ? cloneAppointments(createdAppointments) : undefined,
-        appointments: cloneAppointments(appointmentsRef.current),
+        appointments: [],
       });
 
       if (history.current.length > 50) {
         history.current.shift();
       }
       setHistoryVersion((version) => version + 1);
+    },
+    []
+  );
+
+  const applyEventStateToAppointments = useCallback(
+    (state: AppointmentState) => {
+      const targetEtatId = Number(state.IdPlanningEtat);
+      const isLocked =
+        state.EstVerrouillePlanningEtat === true || Number(state.EstVerrouillePlanningEtat) === 1;
+      const isHatched = Number(state.EstHachurePlanningEtat) === 1;
+
+      let hasChanges = false;
+      appointmentsRef.current = appointmentsRef.current.map((appointment) => {
+        if (Number(appointment.IdPlanningEtat) !== targetEtatId) return appointment;
+        hasChanges = true;
+        return {
+          ...appointment,
+          EstVerrouillePlanningEtat: isLocked,
+          EstHachurePlanningEtat: isHatched,
+          CouleurFondPlanningEtat: state.CouleurFondPlanningEtat,
+          CouleurBordurePlanningEtat: state.CouleurBordurePlanningEtat,
+          CouleurTextePlanningEtat: state.CouleurTextePlanningEtat,
+          Image: state.image ?? null,
+        };
+      });
+
+      if (hasChanges) {
+        latestRef.current.onUpdate();
+      }
     },
     [appointmentsRef]
   );
@@ -480,7 +537,10 @@ export const useAppointmentLogic = ({
       );
       if (!appointmentToResize) return;
 
-      const previousAppointments = cloneAppointments(appointmentsRef.current);
+      const { api: currentApi, onUpdate: triggerUpdate } = latestRef.current;
+      const shouldSync = syncWithApi && Boolean(currentApi?.updateEvenement);
+      // Ne cloner le tableau entier que si un rollback réseau est possible
+      const previousAppointments = shouldSync ? cloneAppointments(appointmentsRef.current) : null;
 
       if (saveToHistory) {
         saveAppointmentState(appointmentToResize, 'update', { ...appointmentToResize });
@@ -506,8 +566,7 @@ export const useAppointmentLogic = ({
         normalizePriorities([Number(newEmployee.IdPersonnel)]);
       }
 
-      const { api: currentApi, onUpdate: triggerUpdate } = latestRef.current;
-      if (!syncWithApi || !updatedAppointment || !currentApi?.updateEvenement) return;
+      if (!shouldSync || !updatedAppointment) return;
 
       void currentApi
         .updateEvenement(String(id), {
@@ -521,15 +580,17 @@ export const useAppointmentLogic = ({
           IdPlanningEtiquette: updatedAppointment.Etiquette?.IdPlanningEtiquette,
         })
         .then((resp) => {
-          if (!isApiSuccess(resp)) {
+          if (!isApiSuccess(resp) && previousAppointments) {
             appointmentsRef.current = previousAppointments;
             triggerUpdate();
           }
         })
         .catch((err) => {
           console.error('Erreur réseau updateEvenement', err);
-          appointmentsRef.current = previousAppointments;
-          triggerUpdate();
+          if (previousAppointments) {
+            appointmentsRef.current = previousAppointments;
+            triggerUpdate();
+          }
         });
     },
     [appointmentsRef, saveAppointmentState, reorganizePriorities, normalizePriorities]
@@ -551,7 +612,8 @@ export const useAppointmentLogic = ({
       if (!employee) return null;
 
       const idTemp = Date.now() + Math.floor(Math.random() * 1000);
-      const previousAppointments = cloneAppointments(appointmentsRef.current);
+      const shouldSync = syncWithApi && Boolean(currentApi?.createEvenement);
+      const previousAppointments = shouldSync ? cloneAppointments(appointmentsRef.current) : null;
 
       const localAppointment: Appointment = {
         IdPlanningEvenement: idTemp,
@@ -567,7 +629,7 @@ export const useAppointmentLogic = ({
       appointmentsRef.current = [...appointmentsRef.current, localAppointment];
       triggerUpdate();
 
-      if (!syncWithApi || !currentApi?.createEvenement) {
+      if (!shouldSync) {
         if (saveToHistory) {
           saveAppointmentState(localAppointment, 'create');
         }
@@ -621,18 +683,24 @@ export const useAppointmentLogic = ({
             }
 
             handleErr(getApiErrorMessage(resp));
-            appointmentsRef.current = previousAppointments;
-            triggerUpdate();
+            if (previousAppointments) {
+              appointmentsRef.current = previousAppointments;
+              triggerUpdate();
+            }
           } catch (e) {
             console.error('Erreur traitement réponse createEvenement', e);
-            appointmentsRef.current = previousAppointments;
-            triggerUpdate();
+            if (previousAppointments) {
+              appointmentsRef.current = previousAppointments;
+              triggerUpdate();
+            }
           }
         })
         .catch((err) => {
           console.error('Erreur réseau createEvenement', err);
-          appointmentsRef.current = previousAppointments;
-          triggerUpdate();
+          if (previousAppointments) {
+            appointmentsRef.current = previousAppointments;
+            triggerUpdate();
+          }
         });
 
       return localAppointment;
@@ -679,9 +747,7 @@ export const useAppointmentLogic = ({
 
       const ressource = eventsRef.current[Number(idRessource)];
       if (!ressource) return { success: false, message: 'Ressource introuvable.' };
-      if (
-        ressource.droits?.canEdit !== true
-      ) {
+      if (ressource.droits?.canEdit !== true) {
         return { success: false, message: "Vous n'avez pas les droits pour modifier cet événement." };
       }
 
@@ -700,9 +766,6 @@ export const useAppointmentLogic = ({
         return { success: true, message: 'Aucun changement détecté.' };
       }
 
-      const previousAppointment = saveToHistory ? { ...appointment } : undefined;
-      const previousAppointments = cloneAppointments(appointmentsRef.current);
-
       const intervalType = state.isFullDay ? DAY_INTERVALS : HALF_DAY_INTERVALS;
       const days = getWorkedDayIntervals(
         newStartDate,
@@ -716,6 +779,12 @@ export const useAppointmentLogic = ({
       if (days.length === 0) {
         return { success: false, message: 'Aucun créneau valide pour effectuer cette action.' };
       }
+
+      const previousAppointment = saveToHistory ? { ...appointment } : undefined;
+      const previousAppointments = cloneAppointments(appointmentsRef.current)
+      const previousPriorities = !currentApi?.updateEvenement
+        ? snapshotPriorities(appointmentsRef.current)
+        : null;
 
       const newPriority =
         requestedPriority ?? getPriorityForNewAppointment(newEmployeeId, newStartDate, newEndDate, id);
@@ -776,7 +845,9 @@ export const useAppointmentLogic = ({
       triggerUpdate();
 
       if (!currentApi?.updateEvenement) {
-        await persistPriorityChanges(previousAppointments, id);
+        if (previousPriorities) {
+          await persistPriorityChanges(previousPriorities, id);
+        }
         return { success: true };
       }
 
@@ -794,7 +865,7 @@ export const useAppointmentLogic = ({
       try {
         const resp = await currentApi.updateEvenement(String(id), payload);
         if (!isApiSuccess(resp)) {
-          appointmentsRef.current = previousAppointments;
+          if (previousAppointments) appointmentsRef.current = previousAppointments;
           triggerUpdate();
           handleErr(getApiErrorMessage(resp));
           return { success: false, message: resp?.message };
@@ -822,7 +893,7 @@ export const useAppointmentLogic = ({
         return { success: true };
       } catch (error) {
         console.error('Erreur réseau updateEvenement', error);
-        appointmentsRef.current = previousAppointments;
+        if (previousAppointments) appointmentsRef.current = previousAppointments;
         triggerUpdate();
         handleErr("Impossible de mettre à jour l'événement sur le serveur. Veuillez réessayer.");
         return { success: false, message: 'Erreur réseau' };
@@ -850,13 +921,12 @@ export const useAppointmentLogic = ({
         return { success: false, message: 'Cette rubrique est désactivée.' };
       }
       const previousResource = eventsRef.current[Number(appointment.IdPlanningRessource)];
-      if (type === 'create' && (eventUpdate.droits?.canAdd !== true)) {
+      if (type === 'create' && eventUpdate.droits?.canAdd !== true) {
         return { success: false, message: "Vous n'avez pas les droits pour ajouter cet événement." };
       }
       if (
         type === 'update' &&
-        (previousResource?.droits?.canEdit !== true ||
-          eventUpdate.droits?.canEdit !== true )
+        (previousResource?.droits?.canEdit !== true || eventUpdate.droits?.canEdit !== true)
       ) {
         return { success: false, message: "Vous n'avez pas les droits pour modifier cet événement." };
       }
@@ -971,10 +1041,39 @@ export const useAppointmentLogic = ({
             false
           );
 
-          const resId = Number(eventUpdate.IdPlanningRessource);
-          if (eventsRef.current[resId]) {
-            eventsRef.current[resId] = {
-              ...eventsRef.current[resId]!,
+          const targetAppId = Number(appointment.IdPlanningEvenement);
+          const targetResId = Number(eventUpdate.IdPlanningRessource);
+          appointmentsRef.current = appointmentsRef.current.map((currentAppointment) =>
+            Number(currentAppointment.IdPlanningEvenement) === targetAppId
+              ? {
+                  ...currentAppointment,
+                  IdPlanningRessource: targetResId,
+                  ...(appointment.IdPlanningEtat !== undefined
+                    ? { IdPlanningEtat: appointment.IdPlanningEtat }
+                    : {}),
+                  ...(appointment.EstVerrouillePlanningEtat !== undefined
+                    ? { EstVerrouillePlanningEtat: appointment.EstVerrouillePlanningEtat }
+                    : {}),
+                  ...(appointment.EstHachurePlanningEtat !== undefined
+                    ? { EstHachurePlanningEtat: appointment.EstHachurePlanningEtat }
+                    : {}),
+                  ...(appointment.CouleurFondPlanningEtat !== undefined
+                    ? { CouleurFondPlanningEtat: appointment.CouleurFondPlanningEtat }
+                    : {}),
+                  ...(appointment.CouleurBordurePlanningEtat !== undefined
+                    ? { CouleurBordurePlanningEtat: appointment.CouleurBordurePlanningEtat }
+                    : {}),
+                  ...(appointment.CouleurTextePlanningEtat !== undefined
+                    ? { CouleurTextePlanningEtat: appointment.CouleurTextePlanningEtat }
+                    : {}),
+                  ...(appointment.Image !== undefined ? { Image: appointment.Image } : {}),
+                }
+              : currentAppointment
+          );
+
+          if (eventsRef.current[targetResId]) {
+            eventsRef.current[targetResId] = {
+              ...eventsRef.current[targetResId]!,
               CouleurFondPlanningRessource: eventUpdate.CouleurFondPlanningRessource,
               CouleurBordurePlanningRessource: eventUpdate.CouleurBordurePlanningRessource,
               CouleurTextePlanningRessource: eventUpdate.CouleurTextePlanningRessource,
@@ -1028,9 +1127,10 @@ export const useAppointmentLogic = ({
                 : apiResp?.data;
 
             if (apiCreated?.IdPlanningEvenement) {
+              const tempId = createdMain.IdPlanningEvenement;
               createdMain.IdPlanningEvenement = apiCreated.IdPlanningEvenement;
               appointmentsRef.current = appointmentsRef.current.map((app) =>
-                app.IdPlanningEvenement === createdMain.IdPlanningEvenement
+                app.IdPlanningEvenement === tempId
                   ? { ...app, IdPlanningEvenement: apiCreated.IdPlanningEvenement }
                   : app
               );
@@ -1099,25 +1199,28 @@ export const useAppointmentLogic = ({
             saveAppointmentState(appointmentInRef, 'delete');
           }
 
-          const previousAppointments = cloneAppointments(appointmentsRef.current);
+          const hasDeleteApi = Boolean(currentApi?.deleteEvenement);
+          const previousAppointments = hasDeleteApi ? cloneAppointments(appointmentsRef.current) : null;
+          const previousPriorities = hasDeleteApi ? snapshotPriorities(appointmentsRef.current) : null;
+
           appointmentsRef.current = appointmentsRef.current.filter((app) => app.IdPlanningEvenement !== id);
           normalizePriorities(appointmentInRef ? [Number(appointmentInRef.IdEmploye)] : undefined);
           triggerUpdate();
 
-          if (currentApi?.deleteEvenement) {
+          if (hasDeleteApi) {
             void currentApi
               .deleteEvenement(String(id))
               .then((resp) => {
                 if (isApiSuccess(resp)) {
-                  void persistPriorityChanges(previousAppointments, id);
+                  if (previousPriorities) void persistPriorityChanges(previousPriorities, id);
                   return;
                 }
-                appointmentsRef.current = previousAppointments;
+                if (previousAppointments) appointmentsRef.current = previousAppointments;
                 triggerUpdate();
               })
               .catch((err) => {
                 console.error('Erreur réseau deleteEvenement', err);
-                appointmentsRef.current = previousAppointments;
+                if (previousAppointments) appointmentsRef.current = previousAppointments;
                 triggerUpdate();
               });
           }
@@ -1144,8 +1247,6 @@ export const useAppointmentLogic = ({
       if (resource?.droits?.canEdit !== true) return;
       const { timelineState: state, employeesMap: empMap, api: currentApi, onUpdate: triggerUpdate } = latestRef.current;
       const id = appointment.IdPlanningEvenement;
-      const previousAppointments = cloneAppointments(appointmentsRef.current);
-      const originalAppointment = { ...appointment };
       const { DebutPlanningEvenement: startDate, FinPlanningEvenement: endDate, IdEmploye: employeeId } = appointment;
 
       const allDates = eachDayOfInterval({ start: startDate, end: endDate });
@@ -1171,6 +1272,9 @@ export const useAppointmentLogic = ({
       const employee = empMap.get(Number(employeeId));
       const ressource = eventsRef.current[Number(appointment.IdPlanningRessource)];
       if (!employee || !ressource) return;
+
+      const previousAppointments = cloneAppointments(appointmentsRef.current);
+      const originalAppointment = { ...appointment };
 
       updateAppointmentBounds(
         {
@@ -1210,8 +1314,9 @@ export const useAppointmentLogic = ({
         if (isApiSuccess(resp)) {
           const newId = resp?.data?.NouvelIdEvenement;
           if (newId) {
+            const tempId = Number(newAppointment.IdPlanningEvenement);
             appointmentsRef.current = appointmentsRef.current.map((app) =>
-              Number(app.IdPlanningEvenement) === Number(newAppointment.IdPlanningEvenement)
+              Number(app.IdPlanningEvenement) === tempId
                 ? { ...app, IdPlanningEvenement: newId }
                 : app
             );
@@ -1276,24 +1381,18 @@ export const useAppointmentLogic = ({
       } = params;
 
       const startDateOriginal = appointment.DebutPlanningEvenement;
-      const endDateOriginal = appointment.FinPlanningEvenement;
-      const diff = endDateOriginal - startDateOriginal;
+      const diff = appointment.FinPlanningEvenement - startDateOriginal;
+      const intervals = isFullDay ? DAY_INTERVALS : HALF_DAY_INTERVALS;
+      const empId = Number(appointment.IdEmploye);
+      const description = appointment.AnnotationPlanningEvenement || 'Description du rendez-vous répété';
       const newAppointments: Appointment[] = [];
 
       const computePriorityForSlot = (start: number, end: number) => {
-        const basePriority = getPriorityForNewAppointment(
-          Number(appointment.IdEmploye),
-          start,
-          end,
-          -1
-        );
-        // Vérifie aussi les chevauchements avec les occurrences déjà générées dans cette boucle
+        const basePriority = getPriorityForNewAppointment(empId, start, end, -1);
         let maxGeneratedPriority = -1;
-        for (const generated of newAppointments) {
-          if (
-            generated.DebutPlanningEvenement < end &&
-            generated.FinPlanningEvenement > start
-          ) {
+        for (let i = 0; i < newAppointments.length; i++) {
+          const generated = newAppointments[i]!;
+          if (generated.DebutPlanningEvenement < end && generated.FinPlanningEvenement > start) {
             const prio = generated.PlanningEvenementPriorite ?? 0;
             if (prio > maxGeneratedPriority) maxGeneratedPriority = prio;
           }
@@ -1301,12 +1400,24 @@ export const useAppointmentLogic = ({
         return Math.max(basePriority, maxGeneratedPriority + 1);
       };
 
-      const pushIntervals = (days: { start: number; end: number }[]) => {
-        days.forEach((day) => {
+      const processOccurrence = (rawStart: number): number => {
+        const newStartDate = getNextWorkedDay(rawStart, intervals, nonWorkingDates);
+        const newEndDate = newStartDate + diff;
+        const days = getWorkedDayIntervals(
+          newStartDate,
+          newEndDate,
+          intervals,
+          includeNonWorkingDays,
+          includeWeekend,
+          nonWorkingDates,
+          false
+        );
+
+        for (let j = 0; j < days.length; j++) {
+          const day = days[j]!;
           newAppointments.push({
             IdPlanningEvenement: -1,
-            AnnotationPlanningEvenement:
-              appointment.AnnotationPlanningEvenement || 'Description du rendez-vous répété',
+            AnnotationPlanningEvenement: description,
             DebutPlanningEvenement: day.start,
             FinPlanningEvenement: day.end,
             IdEmploye: appointment.IdEmploye,
@@ -1314,77 +1425,24 @@ export const useAppointmentLogic = ({
             PlanningEvenementPriorite: computePriorityForSlot(day.start, day.end),
             isLocked: false,
           });
-        });
+        }
+
+        return advanceDateByInterval(newStartDate, repeatInterval, numberCount || 1);
       };
 
-      let currentStartDate =
-        repeatInterval === 'day'
-          ? addDays(startDateOriginal, numberCount || 0).getTime()
-          : repeatInterval === 'week'
-            ? addWeeks(startDateOriginal, numberCount || 0).getTime()
-            : addMonths(startDateOriginal, numberCount || 0).getTime();
-
-      currentStartDate = getNextWorkedDay(
-        currentStartDate,
-        isFullDay ? DAY_INTERVALS : HALF_DAY_INTERVALS,
+      let currentStartDate = getNextWorkedDay(
+        advanceDateByInterval(startDateOriginal, repeatInterval, numberCount || 0),
+        intervals,
         nonWorkingDates
       );
 
       if (repeatCount) {
         for (let i = 0; i < repeatCount; i++) {
-          const newStartDate = getNextWorkedDay(
-            currentStartDate,
-            isFullDay ? DAY_INTERVALS : HALF_DAY_INTERVALS,
-            nonWorkingDates
-          );
-          const newEndDate = newStartDate + diff;
-
-          const days = getWorkedDayIntervals(
-            newStartDate,
-            newEndDate,
-            isFullDay ? DAY_INTERVALS : HALF_DAY_INTERVALS,
-            includeNonWorkingDays,
-            includeWeekend,
-            nonWorkingDates,
-            false
-          );
-
-          pushIntervals(days);
-
-          currentStartDate =
-            repeatInterval === 'day'
-              ? addDays(newStartDate, numberCount || 1).getTime()
-              : repeatInterval === 'week'
-                ? addWeeks(newStartDate, numberCount || 1).getTime()
-                : addMonths(newStartDate, numberCount || 1).getTime();
+          currentStartDate = processOccurrence(currentStartDate);
         }
       } else if (endDate) {
         while (currentStartDate <= endDate) {
-          const newStartDate = getNextWorkedDay(
-            currentStartDate,
-            isFullDay ? DAY_INTERVALS : HALF_DAY_INTERVALS,
-            nonWorkingDates
-          );
-          const newEndDate = newStartDate + diff;
-
-          const days = getWorkedDayIntervals(
-            newStartDate,
-            newEndDate,
-            isFullDay ? DAY_INTERVALS : HALF_DAY_INTERVALS,
-            includeNonWorkingDays,
-            includeWeekend,
-            nonWorkingDates,
-            false
-          );
-
-          pushIntervals(days);
-
-          currentStartDate =
-            repeatInterval === 'day'
-              ? addDays(newStartDate, numberCount || 1).getTime()
-              : repeatInterval === 'week'
-                ? addWeeks(newStartDate, numberCount || 1).getTime()
-                : addMonths(newStartDate, numberCount || 1).getTime();
+          currentStartDate = processOccurrence(currentStartDate);
         }
       }
 
@@ -1407,7 +1465,7 @@ export const useAppointmentLogic = ({
       return { success: false, message: 'Aucun rendez-vous sélectionné pour la répétition.' };
     }
     const resource = eventsRef.current[Number(selApp.IdPlanningRessource)];
-    if (resource?.droits?.canAdd !== true ) {
+    if (resource?.droits?.canAdd !== true) {
       return { success: false, message: "Vous n'avez pas les droits pour ajouter cet événement." };
     }
     if (!currentApi?.repeatEvenement) {
@@ -1475,7 +1533,7 @@ export const useAppointmentLogic = ({
       console.error('Erreur réseau repeatEvenement', err);
       return { success: false, message: 'Impossible de créer les rendez-vous répétés sur le serveur' };
     }
-  }, [appointmentsRef, eventsRef, addMissingResourcesToCache]);
+  }, [appointmentsRef, eventsRef, addMissingResourcesToCache, createRepeatedAppointments]);
 
   const handleExtend = useCallback(async (): Promise<ActionResult> => {
     const { extendData: extDate, selectedAppointment: selApp } = latestRef.current;
@@ -1641,8 +1699,8 @@ export const useAppointmentLogic = ({
         const createdAppointments: Appointment[] = results.flat();
         if (createdAppointments.length === 0) return;
 
-        for (const appointment of createdAppointments) {
-          saveAppointmentState(appointment, 'create');
+        for (let i = 0; i < createdAppointments.length; i++) {
+          saveAppointmentState(createdAppointments[i]!, 'create');
         }
 
         appointmentsRef.current = [...appointmentsRef.current, ...createdAppointments];
@@ -1917,50 +1975,85 @@ export const useAppointmentLogic = ({
     [eventsRef]
   );
 
-  return {
-    // États exposés
-    selectedAppointment,
-    setSelectedAppointment,
-    selectedCell,
-    setSelectedCell,
-    isModalOpen,
-    setIsModalOpen,
-    repeatData,
-    setRepeatData,
-    extendData,
-    setExtendData,
-    alertState,
-    setAlertState,
-    newAppointmentInfo,
-    setNewAppointmentInfo,
-    selectedItem,
-    setSelectedItem,
-    selectedEmployee,
-    setSelectedEmployee,
-    clipboardAppointment: clipboardAppointment.current,
+  const canUndo = historyVersion > 0;
 
-    // Méthodes principales
-    handleSaveAppointment,
-    moveAppointment,
-    createAppointmentFromDrag,
-    handleOpenEditModal,
-    handleAddManualRessource,
-    handleEditRessource,
-    handleDeleteManualRessource,
-    handleDeactivateDimension,
-    applyDisplaySettingsToAllEvents,
+  return useMemo(
+    () => ({
+      // États exposés
+      selectedAppointment,
+      setSelectedAppointment,
+      selectedCell,
+      setSelectedCell,
+      isModalOpen,
+      setIsModalOpen,
+      repeatData,
+      setRepeatData,
+      extendData,
+      setExtendData,
+      alertState,
+      setAlertState,
+      newAppointmentInfo,
+      setNewAppointmentInfo,
+      selectedItem,
+      setSelectedItem,
+      selectedEmployee,
+      setSelectedEmployee,
+      clipboardAppointment: clipboardAppointment.current,
 
-    // Actions Spécifiques
-    handleDeleteAppointmentConfirm,
-    handleDivideConfirm,
-    handleRepeat,
-    handleExtend,
-    handleSearchItemAction,
+      // Méthodes principales
+      handleSaveAppointment,
+      applyEventStateToAppointments,
+      moveAppointment,
+      createAppointmentFromDrag,
+      handleOpenEditModal,
+      handleAddManualRessource,
+      handleEditRessource,
+      handleDeleteManualRessource,
+      handleDeactivateDimension,
+      applyDisplaySettingsToAllEvents,
 
-    // Utils
-    undoLastAction,
-    canUndo: historyVersion > 0,
-    copyAppointmentToClipboard,
-    pasteAppointment,
-  };
+      // Actions Spécifiques
+      handleDeleteAppointmentConfirm,
+      handleDivideConfirm,
+      handleRepeat,
+      handleExtend,
+      handleSearchItemAction,
+
+      // Utils
+      undoLastAction,
+      canUndo,
+      copyAppointmentToClipboard,
+      pasteAppointment,
+    }),
+    [
+      selectedAppointment,
+      selectedCell,
+      isModalOpen,
+      repeatData,
+      extendData,
+      alertState,
+      newAppointmentInfo,
+      selectedItem,
+      selectedEmployee,
+      canUndo,
+      handleSaveAppointment,
+      applyEventStateToAppointments,
+      moveAppointment,
+      createAppointmentFromDrag,
+      handleOpenEditModal,
+      handleAddManualRessource,
+      handleEditRessource,
+      handleDeleteManualRessource,
+      handleDeactivateDimension,
+      applyDisplaySettingsToAllEvents,
+      handleDeleteAppointmentConfirm,
+      handleDivideConfirm,
+      handleRepeat,
+      handleExtend,
+      handleSearchItemAction,
+      undoLastAction,
+      copyAppointmentToClipboard,
+      pasteAppointment,
+    ]
+  );
 };

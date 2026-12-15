@@ -6,7 +6,7 @@ import {
   Modal, 
 } from '@/app/calendrier/components';
 import Loader from '../ui/Loader';
-import { Appointment, Item, ImageType, User, AutreItem, DayType, Equipe } from '../../types';
+import { Appointment, AppointmentState, Item, ImageType, User, AutreItem, DayType, Equipe } from '../../types';
 import { ActiveFilters, FilterType } from '../../utils/searchAndFilterUtils';
 import { RepeatData } from '../../hooks/appointments/useAppointmentLogic';
 import { DeleteScenario } from '../modals/DeleteModal';
@@ -54,6 +54,7 @@ interface CalendarModalsProps {
       includeNonWork: boolean,
       type: 'create' | 'update'
     ) => Promise<{ success: boolean; message?: string }>;
+    applyEventStateToAppointments: (state: AppointmentState) => void;
     handleAddManualRessource: (dimension: AutreItem) => Promise<{ success: boolean; message?: string }>;
     handleEditRessource: (dimension: Item) => Promise<{ success: boolean; message?: string }>;
     handleDeleteManualRessource?: (dimensionId: number, forceDelete?: boolean) => any;
@@ -719,6 +720,7 @@ export const CalendarModals = memo(({
             onFetchEventAndRessource={eventService.getEvenement}
             onFetchEventStates={eventService.getEvenementEtats}
             onSaveEventState={eventService.updateEvenementEtat}
+            onEventStateUpdated={handlers.applyEventStateToAppointments}
             onOpenStateImageSelector={(actualImage, onSelect) =>
               openImageModalForConfig(actualImage, onSelect)
             }
