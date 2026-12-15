@@ -180,8 +180,8 @@ export const createSearchAndFilterUtils = (): SearchAndFilterUtils => {
     keyOfFilter: { [key: string]: { label: string; type: FilterType; badgeColors?: Record<string, string> } }
   ): FilterConfig => {
     const eventsToProcess = viewtype === 'chantier'
-      ? events.filter(e => e.Type === 'Projet') as ChantierItem[]
-      : events.filter(e => e.Type !== 'Projet') as SocialItem[];
+      ? events.filter(e => e.Type === 'Chantier') as ChantierItem[]
+      : events.filter(e => e.Type !== 'Chantier') as SocialItem[];
     
     // Initialiser la structure avec label, type et options vides
     const result: FilterConfig = Object.entries(keyOfFilter).reduce((acc, [key, config]) => {

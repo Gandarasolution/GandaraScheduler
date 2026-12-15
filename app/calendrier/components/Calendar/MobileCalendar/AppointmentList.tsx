@@ -87,7 +87,7 @@ export const AppointmentCard: React.FC<AppointmentCardProps> = ({
   const touchStartY = useRef<number | null>(null);
 
   const item = items.find(i => i.IdPlanningRessource === app.IdPlanningRessource);
-  const isProjectAppointment = item?.Type === 'Projet';
+  const isProjectAppointment = item?.Type === 'Chantier';
   const employee = employees.find(e => e.IdPersonnel === app.IdEmploye);
   const startDate = new Date(app.DebutPlanningEvenement);
   const endDate = new Date(app.FinPlanningEvenement);
@@ -99,8 +99,8 @@ export const AppointmentCard: React.FC<AppointmentCardProps> = ({
     FinPlanningEvenement: () => formatDate(endDate),
     IdEmploye: () => (employee ? `${employee.Nom} ${employee.Prenom}`.trim() : ''),
     Etiquette: () => app.Etiquette?.LibelleLongPlanningEtiquette || '',
-    ChefChantier: () => (item?.Type === 'Projet' ? item.ChefChantier || '' : ''),
-    ChargeAffaire: () => (item?.Type === 'Projet' ? item.ChargeAffaire || '' : ''),
+    ChefChantier: () => (item?.Type === 'Chantier' ? item.ChefChantier || '' : ''),
+    ChargeAffaire: () => (item?.Type === 'Chantier' ? item.ChargeAffaire || '' : ''),
   };
 
   const renderRowInsertionZone = (
@@ -1037,8 +1037,8 @@ export const AppointmentList: React.FC<AppointmentListProps> = memo(({
   const getDisplayConfigForAppointment = (appointment: Appointment) => {
     const item = items.find((resource) => resource.IdPlanningRessource === appointment.IdPlanningRessource);
     if (!item) return displayConfig;
-    const type = item.Type === 'Projet'
-      ? 'Projet'
+    const type = item.Type === 'Chantier'
+      ? 'Chantier'
       : item.Type === 'Paie'
         ? 'SocialRubriquePaie'
         : 'PlanningRubriquePersonnalise';

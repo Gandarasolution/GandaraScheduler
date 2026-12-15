@@ -143,7 +143,7 @@ interface BaseItem {
 }
 
 export interface ChantierItem extends BaseItem {
-  Type: "Projet";
+  Type: "Chantier";
   Identifiant: number;
   PoleActivite: string;
   Etat: string;
@@ -188,13 +188,16 @@ export type ImageType = {
 };
 
 export interface AppointmentState {
-  id: number;
+  IdPlanningEtat: number | string;
+  IdTypeDocument: number | string;
+  EstVerrouillePlanningEtat: number | string | boolean;
+  IdImagePlanningEtat: number | string | null;
+  EstHachurePlanningEtat: number | string | boolean;
   LibellePlanningEtat: string;
-  image: ImageType | null;
   CouleurFondPlanningEtat: string | null;
   CouleurBordurePlanningEtat: string | null;
   CouleurTextePlanningEtat: string | null;
-  EstHachurePlanningEtat: boolean;
+  image?: ImageType | null;
 }
 
 /**
@@ -257,7 +260,7 @@ export interface AppointmentDisplayConfig {
 export type AppointmentDisplayConfigByType = Record<TypeEvenement, AppointmentDisplayConfig>;
 
 export const APPOINTMENT_DISPLAY_TYPES = [
-  { value: 'Projet', label: 'Projet' },
+  { value: 'Chantier', label: 'Chantier' },
   { value: 'SocialRubriquePaie', label: 'Rubrique sociale' },
   { value: 'PlanningRubriquePersonnalise', label: 'Rubrique personnalisée' },
 ] as const;

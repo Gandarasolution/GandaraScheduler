@@ -147,8 +147,8 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
   } = useCalendarView();
   const appointmentFieldOptions = propFieldOptions ?? contextFieldOptions;
   const appointmentDisplayType =
-    event.Type === 'Projet'
-      ? 'Projet'
+    event.Type === 'Chantier'
+      ? 'Chantier'
       : event.Type === 'Paie'
         ? 'SocialRubriquePaie'
         : 'PlanningRubriquePersonnalise';
@@ -395,7 +395,7 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
         const values: Record<string, unknown> = {
           LibellePlanningRessource: event.LibellePlanningRessource,
           CodePlanningRessource: event.CodePlanningRessource,
-          Type: event.Type === 'Projet' ? 'Chantier' : event.Type,
+          Type: event.Type === 'Chantier' ? 'Chantier' : event.Type,
           DebutPlanningEvenement: format(new Date(appointment.DebutPlanningEvenement), 'dd/MM HH:mm'),
           FinPlanningEvenement: format(new Date(appointment.FinPlanningEvenement), 'dd/MM HH:mm'),
           AnnotationPlanningEvenement: appointment.AnnotationPlanningEvenement,
@@ -403,7 +403,7 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
           EtapeValidation: appointment.EtapeValidation,
           Etiquette: appointment.Etiquette?.LibelleLongPlanningEtiquette,
         };
-        if (event.Type === 'Projet') {
+        if (event.Type === 'Chantier') {
           Object.assign(values, {
             Identifiant: event.Identifiant,
             PoleActivite: event.PoleActivite,
@@ -452,7 +452,7 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
       };
     }
 
-    if (event.Type === 'Projet') {
+    if (event.Type === 'Chantier') {
       const codeAndId = [event.CodePlanningRessource, event.Identifiant]
         .filter((v) => v !== undefined && v !== null && v !== '')
         .join(' - ');

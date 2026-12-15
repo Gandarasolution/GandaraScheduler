@@ -138,7 +138,7 @@ export const PcEventDisplayEditor = ({
   const [areOptionsLoaded, setAreOptionsLoaded] = useState(typeof setting.fetchFieldOptions !== "function");
   const [optionsError, setOptionsError] = useState<string | null>(null);
   const hasFetchedOptions = useRef(false);
-  const [selectedType, setSelectedType] = useState<AppointmentDisplayType>("Projet");
+  const [selectedType, setSelectedType] = useState<AppointmentDisplayType>("Chantier");
   const previewItemForType = useMemo(() => getPreviewItem(selectedType), [selectedType]);
 
   useEffect(() => {
@@ -471,7 +471,7 @@ export const PcEventDisplayEditor = ({
                   isDisplayWeekend={false}
                   absoluteLeft={0}
                   absoluteTop={0}
-                  chargeeAffaire={previewItemForType.Type === "Projet" ? previewItemForType.ChargeAffaire : ""}
+                  chargeeAffaire={previewItemForType.Type === "Chantier" ? previewItemForType.ChargeAffaire : ""}
                   employeeName={`${previewEmployee.Prenom} ${previewEmployee.Nom}`.trim()}
                   draggedFieldCode={draggedField || undefined}
                   dragOverInfo={dragOverInfo}
@@ -518,7 +518,7 @@ export const PcEventDisplayEditor = ({
                   isDisplayWeekend={false}
                   absoluteLeft={0}
                   absoluteTop={0}
-                  chargeeAffaire={previewItemForType.Type === "Projet" ? previewItemForType.ChargeAffaire : ""}
+                  chargeeAffaire={previewItemForType.Type === "Chantier" ? previewItemForType.ChargeAffaire : ""}
                   employeeName={`${previewEmployee.Prenom} ${previewEmployee.Nom}`.trim()}
                   onDoubleClick={() => {}}
                   onAppointmentResize={() => {}}

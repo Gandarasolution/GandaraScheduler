@@ -354,7 +354,7 @@ function HomePageContent({
   const handleTableRowClick = useCallback((item: any) => {
     if (viewType === 'employee-table') return;
 
-    if (item.Type === 'Projet' && !hasPermission(232, 3)) return;
+    if (item.Type === 'Chantier' && !hasPermission(232, 3)) return;
     if (item.Type === 'Paie' && !hasPermission(231, 3)) return;
     if (item.Type === 'Rubrique Perso' && !hasPermission(233, 3)) return;
 
@@ -1448,7 +1448,7 @@ function HomePageContent({
             renderItem={(event: any, index: number) => {
               if (effectiveIsMobile) {
                 const itemData = event as any as Item;
-                const isChantier = itemData.Type === 'Projet';
+                const isChantier = itemData.Type === 'Chantier';
                 const chantierData = isChantier ? itemData as any : null;
                 
                 return (
@@ -1482,12 +1482,12 @@ function HomePageContent({
                 <DraggableSource
                   key={`${event.label}-${event.id}-${index}`}
                   id={event.id as number}
-                  IdentifiantProjet={(event as any).Identifiant}
+                  IdentifiantChantier={(event as any).Identifiant}
                   item={event as Item}
                   imageUrl={event.Image}
                   title={event.label}
                   codeItem={(event as any).CodePlanningRessource || (event as any).identifiant || ""}
-                  type={(event as any).Type as "Projet" | "Paie" | "Rubrique Perso"}
+                  type={(event as any).Type as "Chantier" | "Paie" | "Rubrique Perso"}
                   className="w-full"
                 />
               );

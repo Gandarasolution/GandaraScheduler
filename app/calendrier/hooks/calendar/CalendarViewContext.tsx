@@ -71,7 +71,7 @@ const DEFAULT_APPOINTMENT_DISPLAY: AppointmentDisplayConfig = {
 };
 
 const createDefaultAppointmentDisplays = (): AppointmentDisplayConfigByType => ({
-  Projet: DEFAULT_APPOINTMENT_DISPLAY,
+  Chantier: DEFAULT_APPOINTMENT_DISPLAY,
   SocialRubriquePaie: DEFAULT_APPOINTMENT_DISPLAY,
   PlanningRubriquePersonnalise: DEFAULT_APPOINTMENT_DISPLAY,
 });
@@ -1153,7 +1153,7 @@ export const CalendarViewProvider: React.FC<CalendarViewProviderProps> = ({
           ...previous,
           ...getRuntimeAppointmentDisplays(settings.configs),
         }));
-        setMobileAppointmentDisplayState(settings.configs.Projet ?? DEFAULT_APPOINTMENT_DISPLAY);
+        setMobileAppointmentDisplayState(settings.configs.Chantier ?? DEFAULT_APPOINTMENT_DISPLAY);
       } else if (result?.success && isRecord(responseData)) {
         const config = responseData.config ?? responseData.displayConfig ?? responseData;
         if (
@@ -1164,7 +1164,7 @@ export const CalendarViewProvider: React.FC<CalendarViewProviderProps> = ({
           setMobileAppointmentDisplayState(normalizeAppointmentDisplayConfig(config));
           setMobileAppointmentDisplays((previous) => ({
             ...previous,
-            Projet: getRuntimeAppointmentDisplayConfig(normalizeAppointmentDisplayConfig(config)),
+            Chantier: getRuntimeAppointmentDisplayConfig(normalizeAppointmentDisplayConfig(config)),
           }));
         } else {
           setMobileAppointmentDisplayState(DEFAULT_APPOINTMENT_DISPLAY);
@@ -1241,7 +1241,7 @@ export const CalendarViewProvider: React.FC<CalendarViewProviderProps> = ({
       }));
       const displayConfig = type
         ? settings.configs[type]
-        : settings.configs.Projet;
+        : settings.configs.Chantier;
       if (displayConfig) {
         setEventAppointmentDisplayState(displayConfig);
         setStoredValue('eventAppointmentDisplay', displayConfig);

@@ -613,13 +613,13 @@ export const CalendarModals = memo(({
       if (resourceEditMode === 'createRessource') return "Création de la ressource";
       if (resourceEditMode === 'editRessource') {
         return `Modification  ${
-          data.items[Number(modalsState.selectedAppointmentForm?.IdPlanningRessource)]?.Type === 'Projet'
+          data.items[Number(modalsState.selectedAppointmentForm?.IdPlanningRessource)]?.Type === 'Chantier'
             ? `du chantier - ${data.items[Number(modalsState.selectedAppointmentForm?.IdPlanningRessource)]?.CodePlanningRessource}`
             : 'de la ressource'
         }`;
       }
       return `Modifier l'Évènement ${
-        data.items[Number(modalsState.selectedAppointmentForm?.IdPlanningRessource)]?.Type === 'Projet'
+        data.items[Number(modalsState.selectedAppointmentForm?.IdPlanningRessource)]?.Type === 'Chantier'
           ? `- ${data.items[Number(modalsState.selectedAppointmentForm?.IdPlanningRessource)]?.CodePlanningRessource || 'Chantier inconnue'}`
           : ''
       }`;

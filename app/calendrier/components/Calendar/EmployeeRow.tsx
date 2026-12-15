@@ -378,7 +378,7 @@ const EmployeeRow: React.FC<EmployeeRowProps> = ({
                   employeeName={`${employee.Prenom} ${employee.Nom}`.trim()}
                   timelineStart={timelineStart}
                   timelineEnd={timelineEnd}
-                  chargeeAffaire={ressource.Type === 'Projet' ? ressource.ChargeAffaire : ''}
+                  chargeeAffaire={ressource.Type === 'Chantier' ? ressource.ChargeAffaire : ''}
                   absoluteLeft={app.left}
                   absoluteWidth={app.width}
                   absoluteTop={app.topPx}

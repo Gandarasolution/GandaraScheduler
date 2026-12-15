@@ -56,6 +56,12 @@ export const previewItem = {
   PoleActivite: "TRAVAUX CVC2",
   NumeroChargeAffaire: "07 06 05 04 02",
   NumeroChefChantier: "07 06 05 04 02",
+  droits: {
+    canView: true,
+    canEdit: false,
+    canDelete: false,
+    canAdd: false,
+  },
 } as unknown as Item;
 
 export const getPreviewItem = (type: AppointmentDisplayType): Item => {

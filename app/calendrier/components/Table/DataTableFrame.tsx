@@ -465,8 +465,8 @@ const DataTableFrame = <T extends GenericDataItem = GenericDataItem>({
       const nested = responseObject.data
         ?? responseObject.rows
         ?? responseObject.items
-        ?? responseObject.projets
-        ?? responseObject.Projets
+        ?? responseObject.Chantiers
+        ?? responseObject.Chantiers
         ?? responseObject.ressources
         ?? responseObject.Ressources
         ?? responseObject.results
@@ -478,8 +478,8 @@ const DataTableFrame = <T extends GenericDataItem = GenericDataItem>({
         const nestedData = nestedObject.data
           ?? nestedObject.rows
           ?? nestedObject.items
-          ?? nestedObject.projets
-          ?? nestedObject.Projets
+          ?? nestedObject.Chantiers
+          ?? nestedObject.Chantiers
           ?? nestedObject.ressources
           ?? nestedObject.Ressources
           ?? nestedObject.results

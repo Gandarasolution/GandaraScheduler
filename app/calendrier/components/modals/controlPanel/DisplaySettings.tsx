@@ -250,7 +250,7 @@ const DefaultDisplaySettingsEditor = ({
         source={"demo"}
         isMobile={false}
         isDisplayWeekend={false}
-        chargeeAffaire={previewItem && previewItem?.Type === "Projet" ? previewItem?.ChargeAffaire : ""}
+        chargeeAffaire={previewItem && previewItem?.Type === "Chantier" ? previewItem?.ChargeAffaire : ""}
         onDoubleClick={() => {}}
         onAppointmentResize={() => {}}
         handleContextMenu={() => {}}

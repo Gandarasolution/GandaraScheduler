@@ -157,8 +157,8 @@ async function getEvenementEtats(type: string) {
     return await getRequest(`/demo/event/etat/${encodeURIComponent(type)}`, 'getEvenementEtats');
 }
 
-async function updateEvenementEtat(id: number, etats: unknown[]) {
-    return await putRequest(`/demo/event/etat/${id}`, etats, 'updateEvenementEtat');
+async function updateEvenementEtat(id: number, etat: unknown) {
+    return await putRequest(`/demo/event/etat/${id}`, etat, 'updateEvenementEtat');
 }
 
 async function getEvenementByUser(id: string, type: 'SALARIE' | 'INTERIM') {

@@ -106,7 +106,7 @@ const MobileDisplayEditor = ({
   const [isLoadingOptions, setIsLoadingOptions] = useState(typeof setting.fetchFieldOptions === "function");
   const [optionsError, setOptionsError] = useState<string | null>(null);
   const hasFetchedOptions = useRef(false);
-  const [selectedType, setSelectedType] = useState<AppointmentDisplayType>("Projet");
+  const [selectedType, setSelectedType] = useState<AppointmentDisplayType>("Chantier");
   const previewItemForType = useMemo(() => getPreviewItem(selectedType), [selectedType]);
 
   useEffect(() => {

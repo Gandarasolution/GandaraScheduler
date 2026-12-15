@@ -172,7 +172,7 @@ export const MobileCalendar: React.FC<MobileCalendarGridProps> = ({
   
   const createEmptyItem = useCallback(() => selectedItem || ({
     IdPlanningRessource: 0,
-    Type: 'Projet',
+    Type: 'Chantier',
     LibellePlanningRessource: '',
     CouleurFondPlanningRessource: '#3953aaff',
     CouleurBordurePlanningRessource: '#2c4086',
@@ -325,7 +325,7 @@ export const MobileCalendar: React.FC<MobileCalendarGridProps> = ({
             }}
             renderItem={(item) => {
               const itemData = item as any as Item;
-              const isChantier = itemData.Type === 'Projet';
+              const isChantier = itemData.Type === 'Chantier';
               const chantierData = isChantier ? itemData as any : null;
               
               return (

@@ -11,9 +11,9 @@ interface DraggableSourceProps {
   id: number; // ID unique de la source
   item: Item;
   title: string;
-  IdentifiantProjet?: string;
+  IdentifiantChantier?: string;
   imageUrl?: string | undefined; // URL de l'image associée à la source, optionnelle
-  type: "Projet" | "Paie" | "Rubrique Perso"; // Type de l'élément, pour catégoriser les sources
+  type: "Chantier" | "Paie" | "Rubrique Perso"; // Type de l'élément, pour catégoriser les sources
   codeItem?: string; // Code de l'élément, optionnel
   className?: string; // Classes CSS additionnelles
 }
@@ -22,7 +22,7 @@ interface DraggableSourceProps {
  * Composant DraggableSource
  * Utilisé pour rendre un élément draggable depuis une source externe.
  */
-const DraggableSource: React.FC<DraggableSourceProps> = ({ id, item, title, IdentifiantProjet, imageUrl = null, type, codeItem, className,  }) => {
+const DraggableSource: React.FC<DraggableSourceProps> = ({ id, item, title, IdentifiantChantier, imageUrl = null, type, codeItem, className,  }) => {
   const [{ isDragging }, drag] = useDrag({
     type: 'external-item',
     item: { id, item, title, sourceType: 'external', imageUrl, typeEvent: type },
@@ -99,7 +99,7 @@ const DraggableSource: React.FC<DraggableSourceProps> = ({ id, item, title, Iden
         )}
       </div>
 
-      {type === "Projet" ? (
+      {type === "Chantier" ? (
         <div className="flex flex-1 min-w-0 items-center">
 
           <div className="flex-1 min-w-0">
@@ -122,13 +122,13 @@ const DraggableSource: React.FC<DraggableSourceProps> = ({ id, item, title, Iden
                 </span>
               )}
 
-              {codeItem && IdentifiantProjet && (
+              {codeItem && IdentifiantChantier && (
                 <span className="shrink-0 text-gray-300">
                   -
                 </span>
               )}
 
-              {IdentifiantProjet && (
+              {IdentifiantChantier && (
                 <span
                   className="
                     min-w-0
@@ -139,9 +139,9 @@ const DraggableSource: React.FC<DraggableSourceProps> = ({ id, item, title, Iden
                     break-words
                     leading-5
                   "
-                  title={IdentifiantProjet}
+                  title={IdentifiantChantier}
                 >
-                  {IdentifiantProjet}
+                  {IdentifiantChantier}
                 </span>
               )}
             </div>
