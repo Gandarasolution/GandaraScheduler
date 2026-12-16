@@ -24,7 +24,13 @@ export type SaveAction = {
   save: () => Promise<void>;
 };
 
-export const previewAppointment: Appointment = {
+const PREVIEW_STATE_LABELS: Record<AppointmentDisplayType, string> = {
+  Chantier: "Provisoire",
+  SocialRubriquePaie: "Validé",
+  PlanningRubriquePersonnalise: "Confirmé",
+};
+
+export const getPreviewAppointment = (type: AppointmentDisplayType): Appointment => ({
   IdPlanningEvenement: -1,
   AnnotationPlanningEvenement: "Prévoir le matériel nécessaire",
   DebutPlanningEvenement: new Date(2026, 8, 7).getTime(),
@@ -37,15 +43,28 @@ export const previewAppointment: Appointment = {
     LibelleLongPlanningEtiquette: "Urgent",
   },
   isLocked: false,
-};
+  Etat: {
+    IdPlanningEtat: 1,
+    LibellePlanningEtat: PREVIEW_STATE_LABELS[type] ?? "Provisoire",
+    CouleurFondPlanningEtat: null,
+    CouleurBordurePlanningEtat: null,
+    CouleurTextePlanningEtat: null,
+    Image: null,
+    IdTypeDocument: 0,
+    EstHachurePlanningEtat: false,
+    EstVerrouillePlanningEtat: false,
+  },
+});
+
+export const previewAppointment: Appointment = getPreviewAppointment("Chantier");
 
 export const previewItem = {
   IdPlanningRessource: 1,
   LibellePlanningRessource:
     "Construction de deux immeubles regroupant 41 logements : 19 en accession et 22 en location",
-  CouleurFondPlanningRessource: "#d92e25",
-  CouleurBordurePlanningRessource: "#841c17",
-  CouleurTextePlanningRessource: "#2f0a08",
+  CouleurFondPlanningRessource: "#87C6F7",
+  CouleurBordurePlanningRessource: "#01B2FE",
+  CouleurTextePlanningRessource: "#0d1a0d",
   CodePlanningRessource: "16894",
   Type: "Projet",
   Image: {image: "/demo/images/5", id: "5"},
@@ -69,8 +88,8 @@ export const getPreviewItem = (type: AppointmentDisplayType): Item => {
     return {
       ...previewItem,
       Type: "Paie",
-      LibellePlanningRessource: "Exemple de rubrique sociale",
-      CodePlanningRessource: "SOC-001",
+      LibellePlanningRessource: "Congés payés",
+      CodePlanningRessource: "",
       CouleurFondPlanningRessource: "#1f766e",
       CouleurBordurePlanningRessource: "#155e56",
       CouleurTextePlanningRessource: "#ffffff",

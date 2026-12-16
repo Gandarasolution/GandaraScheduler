@@ -167,6 +167,17 @@ export const MobileCalendar: React.FC<MobileCalendarGridProps> = ({
       IdPlanningRessource: 0,
       PlanningEvenementPriorite: 0,
       isLocked: false,
+      Etat: {
+        IdPlanningEtat: 0,
+        IdTypeDocument: 0,
+        EstVerrouillePlanningEtat: false,
+        EstHachurePlanningEtat: false,
+        LibellePlanningEtat: '',
+        CouleurFondPlanningEtat: '#3953aaff',
+        CouleurBordurePlanningEtat: '#2c4086',
+        CouleurTextePlanningEtat: '#ffffff',
+        Image: null,
+      },
     };
   }, [selectedEmployee, selectedDate]);
   

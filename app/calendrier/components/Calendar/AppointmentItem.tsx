@@ -170,11 +170,12 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
 
   const startDate = appointment.DebutPlanningEvenement;
   const endDate = appointment.FinPlanningEvenement;
-  const isLocked = appointment.isLocked === true || appointment.EstVerrouillePlanningEtat === true;
-  const isHatched = appointment.EstHachurePlanningEtat === true;
+  const isLocked = appointment.isLocked === true;
+  const isHatched = appointment.Etat?.EstHachurePlanningEtat === true;
+  console.log('isHatched', isHatched, appointment.Etat?.EstHachurePlanningEtat, appointment.Etat);
 
   // Image effective : celle de l'état (appointment.Image) si présente, sinon repli sur celle de la ressource (event.Image)
-  const effectiveImageUrl = appointment.Image?.image || event?.Image?.image || null;
+  const effectiveImageUrl = appointment.Etat?.Image?.image || event?.Image?.image || null;
 
   const {
     isResizingLeft,
@@ -425,8 +426,9 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
           });
         }
         const dynamicValue = [event, appointment]
-          .map((src) => Object.entries(src).find(([key]) => key === field)?.[1])
+          .map((src) => field.split('.').reduce((acc: any, part) => (acc != null ? acc[part] : undefined), src))
           .find((candidate) => candidate !== undefined && candidate !== null && candidate !== '');
+
         const value = values[field] ?? dynamicValue;
         return typeof value === 'string' || typeof value === 'number' ? String(value) : '';
       };
@@ -525,11 +527,11 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
 
   // Priorité aux couleurs de l'état si renseignées, sinon celles de la ressource
   const appointmentColor =
-    appointment.CouleurFondPlanningEtat || event?.CouleurFondPlanningRessource || '#1E40AF';
+    appointment.Etat?.CouleurFondPlanningEtat || event?.CouleurFondPlanningRessource || '#1E40AF';
   const appointmentBorderColor =
-    appointment.CouleurBordurePlanningEtat || event?.CouleurBordurePlanningRessource || '#1E40AF';
+    appointment.Etat?.CouleurBordurePlanningEtat || event?.CouleurBordurePlanningRessource || '#1E40AF';
   const appointmentTextColor =
-    appointment.CouleurTextePlanningEtat || event?.CouleurTextePlanningRessource || '#FFFFFF';
+    appointment.Etat?.CouleurTextePlanningEtat || event?.CouleurTextePlanningRessource || '#FFFFFF';
 
   const containerStyle = useMemo<React.CSSProperties>(() => {
     let transitionValue =
@@ -1277,14 +1279,14 @@ const arePropsEqual = (prev: AppointmentItemProps, next: AppointmentItemProps) =
     prev.appointment.IdPlanningEvenement === next.appointment.IdPlanningEvenement &&
     prev.isFullDay === next.isFullDay &&
     prev.appointment.isLocked === next.appointment.isLocked &&
-    prev.appointment.EstVerrouillePlanningEtat === next.appointment.EstVerrouillePlanningEtat &&
-    prev.appointment.EstHachurePlanningEtat === next.appointment.EstHachurePlanningEtat &&
-    prev.appointment.IdPlanningEtat === next.appointment.IdPlanningEtat &&
-    prev.appointment.CouleurFondPlanningEtat === next.appointment.CouleurFondPlanningEtat &&
-    prev.appointment.CouleurBordurePlanningEtat === next.appointment.CouleurBordurePlanningEtat &&
-    prev.appointment.CouleurTextePlanningEtat === next.appointment.CouleurTextePlanningEtat &&
-    prev.appointment.Image?.id === next.appointment.Image?.id &&
-    prev.appointment.Image?.image === next.appointment.Image?.image &&
+    prev.appointment.Etat?.EstVerrouillePlanningEtat === next.appointment.Etat?.EstVerrouillePlanningEtat &&
+    prev.appointment.Etat?.EstHachurePlanningEtat === next.appointment.Etat?.EstHachurePlanningEtat &&
+    prev.appointment.Etat?.IdPlanningEtat === next.appointment.Etat?.IdPlanningEtat &&
+    prev.appointment.Etat?.CouleurFondPlanningEtat === next.appointment.Etat?.CouleurFondPlanningEtat &&
+    prev.appointment.Etat?.CouleurBordurePlanningEtat === next.appointment.Etat?.CouleurBordurePlanningEtat &&
+    prev.appointment.Etat?.CouleurTextePlanningEtat === next.appointment.Etat?.CouleurTextePlanningEtat &&
+    prev.appointment.Etat?.Image?.id === next.appointment.Etat?.Image?.id &&
+    prev.appointment.Etat?.Image?.image === next.appointment.Etat?.Image?.image &&
     prev.appointment.EtapeValidation === next.appointment.EtapeValidation &&
     prev.appointment.DebutPlanningEvenement === next.appointment.DebutPlanningEvenement &&
     prev.appointment.FinPlanningEvenement === next.appointment.FinPlanningEvenement &&

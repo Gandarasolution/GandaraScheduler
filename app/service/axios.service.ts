@@ -115,12 +115,14 @@ function handleError(serviceName: string, err: any) {
             data: responseData && typeof responseData === 'object'
                 ? {
                     ...responseData,
+                    httpStatus: err.response.status,
                     ...(err.response.status >= 500 && !responseData.message
                         ? { message: 'Une erreur interne est survenue sur le serveur.' }
                         : {}),
                 }
                 : {
                     error: 1,
+                    httpStatus: err.response.status,
                     message: err.response.status >= 500
                         ? 'Une erreur interne est survenue sur le serveur.'
                         : responseData,

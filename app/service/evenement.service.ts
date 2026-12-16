@@ -161,6 +161,22 @@ async function updateEvenementEtat(id: number, etat: unknown) {
     return await putRequest(`/demo/event/etat/${id}`, etat, 'updateEvenementEtat');
 }
 
+async function createEvenementEtat(etat: unknown) {
+    return await postRequest('/demo/event/etat', etat, 'createEvenementEtat');
+}
+
+async function deleteEvenementEtat(id: number) {
+    return await deleteRequest(`/demo/event/etat/${id}`, {}, 'deleteEvenementEtat');
+}
+
+async function getEvenementEtatDeleteImpact(id: number) {
+    return await getRequest(`/demo/event/etat/${id}/delete-impact`, 'getEvenementEtatDeleteImpact');
+}
+
+async function deactivateEvenementEtat(id: number) {
+    return await postRequest(`/demo/event/etat/${id}/desactivate`, {}, 'deactivateEvenementEtat');
+}
+
 async function getEvenementByUser(id: string, type: 'SALARIE' | 'INTERIM') {
     const response = await getRequest(`/demo/event?employee=${id}&type=${type}`, 'getEvenementByUser');
     return normalizeEventListResponse(response);
@@ -228,6 +244,10 @@ export default {
     getEvenement,
     getEvenementEtats,
     updateEvenementEtat,
+    createEvenementEtat,
+    deleteEvenementEtat,
+    getEvenementEtatDeleteImpact,
+    deactivateEvenementEtat,
     getEvenementByUser,
     createEvenement,
     updateEvenement,

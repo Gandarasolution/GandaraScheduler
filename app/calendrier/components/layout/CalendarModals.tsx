@@ -720,6 +720,10 @@ export const CalendarModals = memo(({
             onFetchEventAndRessource={eventService.getEvenement}
             onFetchEventStates={eventService.getEvenementEtats}
             onSaveEventState={eventService.updateEvenementEtat}
+            onCreateEventState={eventService.createEvenementEtat}
+            onDeleteEventState={eventService.deleteEvenementEtat}
+            onCheckEventStateDeleteImpact={eventService.getEvenementEtatDeleteImpact}
+            onDeactivateEventState={eventService.deactivateEvenementEtat}
             onEventStateUpdated={handlers.applyEventStateToAppointments}
             onOpenStateImageSelector={(actualImage, onSelect) =>
               openImageModalForConfig(actualImage, onSelect)

@@ -416,7 +416,7 @@ export const useAppointmentLogic = ({
 
       let hasChanges = false;
       appointmentsRef.current = appointmentsRef.current.map((appointment) => {
-        if (Number(appointment.IdPlanningEtat) !== targetEtatId) return appointment;
+        if (Number(appointment.Etat?.IdPlanningEtat) !== targetEtatId) return appointment;
         hasChanges = true;
         return {
           ...appointment,
@@ -425,7 +425,7 @@ export const useAppointmentLogic = ({
           CouleurFondPlanningEtat: state.CouleurFondPlanningEtat,
           CouleurBordurePlanningEtat: state.CouleurBordurePlanningEtat,
           CouleurTextePlanningEtat: state.CouleurTextePlanningEtat,
-          Image: state.image ?? null,
+          Image: state.Image ?? null,
         };
       });
 
@@ -624,6 +624,17 @@ export const useAppointmentLogic = ({
         IdPlanningRessource: ressource.IdPlanningRessource,
         PlanningEvenementPriorite: priority,
         isLocked: false,
+        Etat:{
+          IdPlanningEtat: 0,
+          EstVerrouillePlanningEtat: false,
+          EstHachurePlanningEtat: false,
+          CouleurFondPlanningEtat: '',
+          CouleurBordurePlanningEtat: '',
+          CouleurTextePlanningEtat: '',
+          Image: null,
+          LibellePlanningEtat: '',
+          IdTypeDocument: 0,
+        }
       };
 
       appointmentsRef.current = [...appointmentsRef.current, localAppointment];
@@ -964,7 +975,7 @@ export const useAppointmentLogic = ({
           Type: employee?.Type,
           IdEmploye: employee?.IdPersonnel,
           IdPlanningRessource: eventUpdate.IdPlanningRessource,
-          IdPlanningEtat: appointment.IdPlanningEtat ?? null,
+          IdPlanningEtat: appointment.Etat?.IdPlanningEtat ?? null,
           AnnotationPlanningEvenement: appointment.AnnotationPlanningEvenement,
           PlanningEvenementPriorite: appointment.PlanningEvenementPriorite,
           IdPlanningEtiquette: appointment.Etiquette?.IdPlanningEtiquette,
@@ -1048,25 +1059,14 @@ export const useAppointmentLogic = ({
               ? {
                   ...currentAppointment,
                   IdPlanningRessource: targetResId,
-                  ...(appointment.IdPlanningEtat !== undefined
-                    ? { IdPlanningEtat: appointment.IdPlanningEtat }
+                  ...(appointment.Etat
+                    ? {
+                        Etat: {
+                          ...currentAppointment.Etat,
+                          ...appointment.Etat,
+                        },
+                      }
                     : {}),
-                  ...(appointment.EstVerrouillePlanningEtat !== undefined
-                    ? { EstVerrouillePlanningEtat: appointment.EstVerrouillePlanningEtat }
-                    : {}),
-                  ...(appointment.EstHachurePlanningEtat !== undefined
-                    ? { EstHachurePlanningEtat: appointment.EstHachurePlanningEtat }
-                    : {}),
-                  ...(appointment.CouleurFondPlanningEtat !== undefined
-                    ? { CouleurFondPlanningEtat: appointment.CouleurFondPlanningEtat }
-                    : {}),
-                  ...(appointment.CouleurBordurePlanningEtat !== undefined
-                    ? { CouleurBordurePlanningEtat: appointment.CouleurBordurePlanningEtat }
-                    : {}),
-                  ...(appointment.CouleurTextePlanningEtat !== undefined
-                    ? { CouleurTextePlanningEtat: appointment.CouleurTextePlanningEtat }
-                    : {}),
-                  ...(appointment.Image !== undefined ? { Image: appointment.Image } : {}),
                 }
               : currentAppointment
           );
@@ -1423,7 +1423,7 @@ export const useAppointmentLogic = ({
             IdEmploye: appointment.IdEmploye,
             IdPlanningRessource: appointment.IdPlanningRessource,
             PlanningEvenementPriorite: computePriorityForSlot(day.start, day.end),
-            isLocked: false,
+            isLocked: false
           });
         }
 

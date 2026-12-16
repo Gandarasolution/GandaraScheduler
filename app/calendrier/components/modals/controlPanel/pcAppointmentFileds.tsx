@@ -9,7 +9,7 @@ import {
 } from "@/app/calendrier/types";
 import { AppointmentItem } from "../../Calendar";
 import { DragOverTarget } from "../../Calendar/MobileCalendar/AppointmentList";
-import { SaveAction, getPreviewItem, previewAppointment, previewEmployee } from "./ControlPanelModal";
+import { SaveAction, getPreviewItem, getPreviewAppointment, previewEmployee } from "./ControlPanelModal";
 import { Loader } from "../..";
 import { AvailableFieldsPalette } from "./ui/AvailableFieldsPalette";
 import { getAppointmentImageFieldCode } from "@/app/calendrier/utils/appointmentDisplay";
@@ -140,6 +140,7 @@ export const PcEventDisplayEditor = ({
   const hasFetchedOptions = useRef(false);
   const [selectedType, setSelectedType] = useState<AppointmentDisplayType>("Chantier");
   const previewItemForType = useMemo(() => getPreviewItem(selectedType), [selectedType]);
+  const previewAppointmentForType = useMemo(() => getPreviewAppointment(selectedType), [selectedType]);
 
   useEffect(() => {
     setRows(normalizePcDisplayRows(getPcDisplayRows(setting.value), options));
@@ -460,7 +461,7 @@ export const PcEventDisplayEditor = ({
 
               <div className="flex min-h-24 items-center rounded-xl bg-page p-4">
                 <AppointmentItem
-                  appointment={previewAppointment}
+                  appointment={previewAppointmentForType}
                   event={previewItemForType}
                   appointmentDisplayConfig={displayConfig}
                   appointmentFieldOptions={options}
@@ -508,7 +509,7 @@ export const PcEventDisplayEditor = ({
 
               <div className="flex min-h-24 items-center rounded-xl bg-page p-4">
                 <AppointmentItem
-                  appointment={previewAppointment}
+                  appointment={previewAppointmentForType}
                   event={previewItemForType}
                   appointmentDisplayConfig={displayConfig}
                   appointmentFieldOptions={options}

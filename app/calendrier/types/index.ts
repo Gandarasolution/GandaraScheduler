@@ -191,13 +191,13 @@ export interface AppointmentState {
   IdPlanningEtat: number | string;
   IdTypeDocument: number | string;
   EstVerrouillePlanningEtat: number | string | boolean;
-  IdImagePlanningEtat: number | string | null;
   EstHachurePlanningEtat: number | string | boolean;
   LibellePlanningEtat: string;
+  ActifPlanningEtat?: number | string | boolean | null;
   CouleurFondPlanningEtat: string | null;
   CouleurBordurePlanningEtat: string | null;
   CouleurTextePlanningEtat: string | null;
-  image?: ImageType | null;
+  Image?: ImageType | null;
 }
 
 /**
@@ -226,23 +226,7 @@ export interface Appointment {
 
   isLocked: boolean; // Indique si le rendez-vous est verrouillé (non modifiable)
 
-  /** Identifiant de l'état associé au rendez-vous */
-  IdPlanningEtat?: number | null;
-  /** Indique si l'affichage du rendez-vous doit être hachuré */
-  EstHachurePlanningEtat?: boolean;
-  /** Indique si l'état verrouille le rendez-vous */
-  EstVerrouillePlanningEtat?: boolean;
-  /** Surcharge de couleur de bordure issue de l'état */
-  CouleurBordurePlanningEtat?: string | null;
-  /** Surcharge de couleur de fond issue de l'état */
-  CouleurFondPlanningEtat?: string | null;
-  /** Surcharge de couleur de texte issue de l'état */
-  CouleurTextePlanningEtat?: string | null;
-  /** Image effective du rendez-vous (état ou ressource par défaut) */
-  Image?: {
-    id: number | string;
-    image: string;
-  } | null;
+  Etat?: AppointmentState;
 }
 
 
