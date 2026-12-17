@@ -173,7 +173,7 @@ async function deleteChantierVue(id: number) {
 
 
 async function updateDayType(dayType: DayType) {
-  return await putRequest(`/demo/planning/day-type/${dayType.Id}`, dayType, 'updateDayType');
+  return await putRequest(`/demo/planning/day-type/${dayType.Code}`, dayType, 'updateDayType');
 }
 
 async function addDayType(dayType: DayType) {
@@ -184,8 +184,12 @@ async function removeDayType(dayTypeId: string, numberDayCheck: number) {
   return await deleteRequest(`/demo/planning/day-type/${dayTypeId}`, { numberDayCheck }, 'removeDayType' );
 }
 
-async function getDayTypes() {
-  return await getRequest(`/demo/planning/day-type`, 'getDayTypes');
+async function getDayTypes(idPlanningVue?: number | null ) {
+  const params = new URLSearchParams();
+  if (idPlanningVue !== undefined && idPlanningVue !== null) {
+    params.set('idPlanningVue', idPlanningVue.toString());
+  }
+  return await getRequest(`/demo/planning/day-type?${params.toString()}`, 'getDayTypes');
 }
 
 async function getAvailableColumns(viewType: string, timeoutMs: number = 5000) {
@@ -202,8 +206,12 @@ async function onCheckDeleteDayType(id: string) {
   return await getRequest(`/demo/planning/day-type/${id}/delete-impact`, 'onCheckDeleteDayType');
 }
 
-async function reorderDayTypes(orderedDayTypes: DayType[]) {
-  return await putRequest(`/demo/planning/day-type/reorder`, { orderedDayTypes }, 'reorderDayTypes');
+async function reorderDayTypes(orderedDayTypes: DayType[], idPlanningVue?: number | null) {
+  const params = new URLSearchParams();
+  if (idPlanningVue !== undefined && idPlanningVue !== null) {
+    params.set('idPlanningVue', idPlanningVue.toString());
+  }
+  return await putRequest(`/demo/planning/day-type/reorder?${params.toString()}`, { orderedDayTypes }, 'reorderDayTypes');
 }
 
 

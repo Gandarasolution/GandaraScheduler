@@ -443,7 +443,7 @@ export interface Notification {
 
 
 export interface DayType {
-  Id: string;
+  Code: string;
   Libelle: string;
   CouleurFond: string;
   CouleurTexte: string;
@@ -452,5 +452,5 @@ export interface DayType {
   isLocked: boolean;
   viewDay: boolean;
   IdPlanningVue?: number | null;
-  priorite: number;
+  priorite: number | null;
 }

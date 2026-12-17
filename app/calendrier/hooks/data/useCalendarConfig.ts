@@ -21,7 +21,7 @@ export function useCalendarConfig({ user, idPlanning, setCurrentCalendarConfig }
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [isConfigModalOpen, setIsConfigModalOpen] = useState(false);
   const [editingConfig, setEditingConfig] = useState<CalendarConfig | null>(null);
-  const configsRequestRef = useRef<Promise<void> | null>(null);
+  const configsRequestRef = useRef<Promise<{ success: boolean; data: CalendarConfig[] }> | null>(null);
 
   const loadConfigs = useCallback(async () => {
     if (configsRequestRef.current) {
@@ -29,27 +29,43 @@ export function useCalendarConfig({ user, idPlanning, setCurrentCalendarConfig }
     }
 
     const request = (async () => {
-      const response = await calendarConfigService.getCalendarConfigsByUserId(user.IdPersonnel, idPlanning);
+      const response = await calendarConfigService.getCalendarConfigsByUserId(
+        user.IdPersonnel,
+        idPlanning
+      );
 
-      if (response?.success && Array.isArray(response.data.Configs)) {
-        setConfigs(response.data.Configs);
-        setCurrentCalendarConfig(response.data.Configs.find((config: { IdPlanningVue: number | null }) =>
-          Number(config.IdPlanningVue) === Number(currentVueId)
-        ) || null);
-      } else {
-        setConfigs([]);
+      if (response?.success && Array.isArray(response.data?.Configs)) {
+        const loadedConfigs = response.data.Configs;
+        setConfigs(loadedConfigs);
+        setCurrentCalendarConfig(
+          loadedConfigs.find(
+            (config: { IdPlanningVue: number | null }) =>
+              Number(config.IdPlanningVue) === Number(currentVueId)
+          ) ||
+            loadedConfigs[0] ||
+            null
+        );
+        return { success: true, data: loadedConfigs };
       }
+
+      setConfigs([]);
+      return {
+        success: false,
+        data: [],
+        message: response?.message || "Impossible de charger les vues du planning.",
+      };
     })();
 
     configsRequestRef.current = request;
     try {
-      await request;
+      return await request;
     } finally {
       if (configsRequestRef.current === request) {
         configsRequestRef.current = null;
       }
     }
   }, [currentVueId, idPlanning, setCurrentCalendarConfig, user.IdPersonnel]);
+
 
   const openConfigModal = useCallback(() => {
     setIsConfigModalOpen(true);

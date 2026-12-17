@@ -56,7 +56,7 @@ const TimelineFrame: React.FC<TimelineFrameProps> = ({
 
   const dayTypesMap = useMemo(() => {
     const map = new Map<string, NonNullable<typeof DayTypes>[number]>();
-    DayTypes?.forEach((dt) => map.set(dt.Id, dt));
+    DayTypes?.forEach((dt) => map.set(dt.Code, dt));
     return map;
   }, [DayTypes]);
 

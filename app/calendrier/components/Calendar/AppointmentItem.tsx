@@ -172,7 +172,6 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
   const endDate = appointment.FinPlanningEvenement;
   const isLocked = appointment.isLocked === true;
   const isHatched = appointment.Etat?.EstHachurePlanningEtat === true;
-  console.log('isHatched', isHatched, appointment.Etat?.EstHachurePlanningEtat, appointment.Etat);
 
   // Image effective : celle de l'état (appointment.Image) si présente, sinon repli sur celle de la ressource (event.Image)
   const effectiveImageUrl = appointment.Etat?.Image?.image || event?.Image?.image || null;

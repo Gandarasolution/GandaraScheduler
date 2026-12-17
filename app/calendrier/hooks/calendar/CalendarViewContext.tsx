@@ -611,7 +611,7 @@ type CalendarViewContextValue = {
   onCalendarConfigChange: (config: CalendarConfig) => void;
   availableConfigs: CalendarConfig[];
   setAvailableConfigs: React.Dispatch<React.SetStateAction<CalendarConfig[]>>;
-  loadConfigs: () => Promise<void>;
+  loadConfigs: () => Promise<{success: boolean; data: CalendarConfig[] }>;
 
   // Constantes calculées
   constants: {

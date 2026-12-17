@@ -10,11 +10,12 @@ export interface SelectableEntityRowProps {
   canDelete: boolean;
   canView?: boolean;
   isLocked?: boolean;
-  selectButtonLabel: string;
+  selectButtonLabel?: string;
   deleteModalTitle: string;
   deleteModalDescription: React.ReactNode;
   confirmCountLabel?: string;
   onSelect: () => void;
+  onCardClick?: () => void;
   onSave: () => Promise<unknown> | void;
   onCheckDelete?: () => Promise<{ checkRequired: boolean; message?: string }>;
   onDelete?: (count: number) => Promise<unknown> | void;
@@ -36,6 +37,7 @@ export const SelectableEntityRow: React.FC<SelectableEntityRowProps> = ({
   deleteModalDescription,
   confirmCountLabel,
   onSelect,
+  onCardClick,
   onSave,
   onCheckDelete,
   onDelete,
@@ -136,7 +138,20 @@ export const SelectableEntityRow: React.FC<SelectableEntityRowProps> = ({
 
   return (
     <div
+      onClick={(event) => {
+        if (!onCardClick) return;
+        const target = event.target;
+        if (
+          target instanceof Element &&
+          target.closest("button, input, select, textarea, label, a")
+        ) {
+          return;
+        }
+        onCardClick();
+      }}
       className={`p-3.5 rounded-2xl border transition-all duration-200 flex flex-wrap items-center justify-between gap-3 shadow-sm relative ${
+        onCardClick ? "cursor-pointer" : ""
+      } ${
         isSelected ? "border-primary bg-primary-500/10" : "border-light bg-secondary/10 hover:border-primary/30"
       }`}
     >
@@ -268,7 +283,7 @@ export const SelectableEntityRow: React.FC<SelectableEntityRowProps> = ({
                   : "bg-primary border border-light hover:bg-primary-500/5 text-primary"
               }`}
             >
-              <span>{selectButtonLabel}</span>
+              <span>{selectButtonLabel || "Ouvrir"}</span>
               <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
               </svg>

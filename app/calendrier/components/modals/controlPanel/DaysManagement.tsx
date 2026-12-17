@@ -20,7 +20,7 @@ const NewDayTypeForm = ({
   onAdd?: (newType: any) => Promise<{ success: boolean; message?: string }>;
   setError: (msg: string | null) => void;
   calendarViews: CalendarConfig[];
-  currentViewId?: number;
+  currentViewId?: number | null;
 }) => {
   const [Libelle, setLibelle] = useState("");
   const [CouleurFond, setCouleurFond] = useState("#2563eb");
@@ -338,7 +338,7 @@ const DayTypeSingleEditor = ({
   const handleDelete = async (count: number) => {
     if (!onDelete) return;
     try {
-      const res = await onDelete(dayType.Id, count);
+      const res = await onDelete(dayType.Code, count);
       if (res && !res.success) {
         setError(res?.message || "Erreur lors de la suppression.");
       }
@@ -359,7 +359,7 @@ const DayTypeSingleEditor = ({
       } ${isDragOver ? "ring-2 ring-primary ring-offset-2" : ""}`}
     >
       <SelectableEntityRow
-        actionId={`day-type-${dayType.Id}`}
+        actionId={`day-type-${dayType.Code}`}
         isSelected={isSelected}
         isDirty={isDirty}
         canEdit={canEdit}
@@ -376,7 +376,7 @@ const DayTypeSingleEditor = ({
         }
         onSelect={onSelect}
         onSave={handleSave}
-        onCheckDelete={onCheckDelete ? () => onCheckDelete(dayType.Id) : undefined}
+        onCheckDelete={onCheckDelete ? () => onCheckDelete(dayType.Code) : undefined}
         onDelete={handleDelete}
         setError={setError}
         registerSaveAction={registerSaveAction}
@@ -404,11 +404,11 @@ const DayTypeSingleEditor = ({
               dayType.isLocked ? "md:row-span-2 md:justify-center" : "md:row-start-1"
             }`}
           >
-            <label htmlFor={`dayTypeLabelInput-${dayType.Id}`} className="text-xs text-secondary font-medium poppins">
+            <label htmlFor={`dayTypeLabelInput-${dayType.Code}`} className="text-xs text-secondary font-medium poppins">
               Libellé
             </label>
             <input
-              id={`dayTypeLabelInput-${dayType.Id}`}
+              id={`dayTypeLabelInput-${dayType.Code}`}
               type="text"
               value={localType.Libelle || ""}
               onChange={(e) => handleLabelChange(e.target.value)}
@@ -420,11 +420,11 @@ const DayTypeSingleEditor = ({
 
           {!dayType.isLocked && (
             <div className="flex w-full max-w-[200px] flex-col gap-1 md:col-start-1 md:row-start-2">
-              <label htmlFor={`dayTypeView-${dayType.Id}`} className="text-xs text-secondary font-medium poppins">
+              <label htmlFor={`dayTypeView-${dayType.Code}`} className="text-xs text-secondary font-medium poppins">
                 Vue associée
               </label>
               <select
-                id={`dayTypeView-${dayType.Id}`}
+                id={`dayTypeView-${dayType.Code}`}
                 value={localType.IdPlanningVue ?? ""}
                 onChange={(e) =>
                   setLocalType((prev) => ({
@@ -450,13 +450,13 @@ const DayTypeSingleEditor = ({
             <span className="text-xs text-secondary font-medium poppins">Couleur Fond</span>
             <div className="flex w-full max-w-[180px] items-center gap-1.5 bg-primary border border-default rounded-xl p-1 shadow-sm">
               <label
-                htmlFor={`color-fond-${dayType.Id}`}
+                htmlFor={`color-fond-${dayType.Code}`}
                 className="w-6 h-6 rounded-lg border border-default cursor-pointer hover:scale-105 transition-transform shrink-0 shadow-sm"
                 style={{ backgroundColor: normalizeColorForInput(localType.CouleurFond, "#1E40AF") }}
                 title="Changer couleur de fond"
               />
               <input
-                id={`color-fond-${dayType.Id}`}
+                id={`color-fond-${dayType.Code}`}
                 type="color"
                 value={normalizeColorForInput(localType.CouleurFond)}
                 onChange={(e) => handleColorChange("CouleurFond", e.target.value)}
@@ -479,13 +479,13 @@ const DayTypeSingleEditor = ({
             <span className="text-xs text-secondary font-medium poppins">Couleur Texte</span>
             <div className="flex w-full max-w-[180px] items-center gap-1.5 bg-primary border border-default rounded-xl p-1 shadow-sm">
               <label
-                htmlFor={`color-texte-${dayType.Id}`}
+                htmlFor={`color-texte-${dayType.Code}`}
                 className="w-6 h-6 rounded-lg border border-default cursor-pointer hover:scale-105 transition-transform shrink-0 shadow-sm"
                 style={{ backgroundColor: normalizeColorForInput(localType.CouleurTexte, "#FFFFFF") }}
                 title="Changer couleur de texte"
               />
               <input
-                id={`color-texte-${dayType.Id}`}
+                id={`color-texte-${dayType.Code}`}
                 type="color"
                 value={normalizeColorForInput(localType.CouleurTexte, "#FFFFFF")}
                 onChange={(e) => handleColorChange("CouleurTexte", e.target.value)}
@@ -1456,10 +1456,27 @@ export const DaysManagementCategoryContent: React.FC<{
   setApiError,
   registerSaveAction,
 }) => {
-  const [isLoadingDayTypes, setIsLoadingDayTypes] = useState(false);
 
   const dayTypeSetting = categoryObj.items?.find((item: any) => item.type === "day-type-settings");
   const nonWorkingSetting = categoryObj.items?.find((item: any) => item.type === "custom-non-working-dates");
+
+ const [calendarViews, setCalendarViews] = useState<CalendarConfig[]>([]);
+  const [viewsLoaded, setViewsLoaded] = useState(false);
+  const [isLoadingDayTypes, setIsLoadingDayTypes] = useState(true);
+  const [activeViewId, setActiveViewId] = useState<number | null>(null);
+  const dayTypeSettingRef = useRef(dayTypeSetting);
+  useEffect(() => {
+    dayTypeSettingRef.current = dayTypeSetting;
+  }, [dayTypeSetting]);
+
+
+  
+  const activeViewLabel = useMemo(() => {
+    const found = calendarViews.find(
+      (v) => Number(v.IdPlanningVue) === Number(activeViewId)
+    );
+    return found?.LibellePlanningVue;
+  }, [calendarViews, activeViewId]);
 
   // État local ordonné pour le drag & drop des priorités
   const [orderedDayTypes, setOrderedDayTypes] = useState<DayType[]>([]);
@@ -1514,10 +1531,10 @@ export const DaysManagementCategoryContent: React.FC<{
     async (dayType: DayType, locked: boolean) => {
       try {
         if (typeof dayTypeSetting?.onLockDayType === "function") {
-          await dayTypeSetting.onLockDayType(dayType.Id, locked, Boolean(dayType.isLocked));
+          await dayTypeSetting.onLockDayType(dayType.Code, locked, Boolean(dayType.isLocked));
         } else if (typeof dayTypeSetting?.onSetDayTypeLock === "function") {
           await dayTypeSetting.onSetDayTypeLock({
-            id: dayType.Id,
+            id: dayType.Code,
             isLocked: locked,
             isSystem: Boolean(dayType.isLocked),
           });
@@ -1594,7 +1611,7 @@ export const DaysManagementCategoryContent: React.FC<{
 
     try {
       if (typeof dayTypeSetting?.onReorderDayTypes === "function") {
-        const res = await dayTypeSetting.onReorderDayTypes(reindexedList);
+        const res = await dayTypeSetting.onReorderDayTypes(reindexedList, activeViewId);
         if (res && !res.success) {
           setOrderedDayTypes(previousList);
           setApiError(res.message || "Erreur lors de la mise à jour des priorités.");
@@ -1608,12 +1625,72 @@ export const DaysManagementCategoryContent: React.FC<{
     }
   };
 
-  const dayTypeSettingRef = useRef(dayTypeSetting);
-  useEffect(() => {
-    dayTypeSettingRef.current = dayTypeSetting;
-  }, [dayTypeSetting]);
+  
 
   useEffect(() => {
+    const loadViewsFn = dayTypeSettingRef.current?.fetchCalendarViews;
+    if (typeof loadViewsFn !== "function") {
+      // Fallback si la fonction n'est pas fournie
+      const fallbackViews: CalendarConfig[] = dayTypeSettingRef.current?.calendarViews || [];
+      if (fallbackViews.length > 0) {
+        setCalendarViews(fallbackViews);
+        const preferredId = Number(dayTypeSettingRef.current?.currentViewId);
+        const validId =
+          preferredId > 0 && fallbackViews.some((v) => Number(v.IdPlanningVue) === preferredId)
+            ? preferredId
+            : Number(fallbackViews[0].IdPlanningVue);
+        setActiveViewId(validId);
+        setViewsLoaded(true);
+      }
+      setIsLoadingDayTypes(false);
+      return;
+    }
+
+    let isMounted = true;
+    setViewsLoaded(false);
+    setApiError(null);
+
+    Promise.resolve(loadViewsFn())
+      .then((res: any) => {
+        if (!isMounted) return;
+
+        // S'adapte si loadConfigs() renvoie soit un tableau direct, soit { success: true, data: [...] }
+        const isSuccess = Array.isArray(res) ? res.length > 0 : Boolean(res?.success);
+        const views: CalendarConfig[] = Array.isArray(res)
+          ? res
+          : Array.isArray(res?.data)
+            ? res.data
+            : dayTypeSettingRef.current?.calendarViews || [];
+
+        if (!isSuccess || views.length === 0) {
+          setApiError(res?.message || "Impossible de charger les vues du planning.");
+          return; // viewsLoaded reste false -> fetchDayTypes ne sera JAMAIS appelé
+        }
+
+        setCalendarViews(views);
+
+        const preferredId = Number(dayTypeSettingRef.current?.currentViewId);
+        const existsInViews =
+          preferredId > 0 && views.some((v) => Number(v.IdPlanningVue) === preferredId);
+
+        setActiveViewId(existsInViews ? preferredId : Number(views[0].IdPlanningVue));
+        setViewsLoaded(true);
+      })
+      .catch((err: any) => {
+        if (isMounted) {
+          setApiError(err?.message || "Erreur lors du chargement des vues.");
+        }
+      })
+
+    return () => {
+      isMounted = false;
+    };
+  }, [setApiError]);
+
+  // ÉTAPE 2 : Ne s'exécute QUE si viewsLoaded === true ET activeViewId est un vrai ID (> 0)
+  useEffect(() => {
+    if (!viewsLoaded || !activeViewId || activeViewId <= 0) return;
+
     const fetchFn = dayTypeSettingRef.current?.fetchDayTypes;
     if (typeof fetchFn !== "function") return;
 
@@ -1621,7 +1698,7 @@ export const DaysManagementCategoryContent: React.FC<{
     setIsLoadingDayTypes(true);
     setApiError(null);
 
-    Promise.resolve(fetchFn())
+    Promise.resolve(fetchFn(activeViewId))
       .catch((err: any) => {
         if (isMounted) {
           setApiError(err?.message || "Erreur lors du chargement des types de jours.");
@@ -1636,21 +1713,49 @@ export const DaysManagementCategoryContent: React.FC<{
     return () => {
       isMounted = false;
     };
-  }, [setApiError]);
+  }, [viewsLoaded, activeViewId, setApiError]);
 
   return (
     <MasterDetailSplitLayout
       leftTitle="Types de jours"
       leftContent={
         <div className="flex flex-col h-full min-h-0 gap-3">
+          {/* Sélecteur de la vue chargée */}
+          <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 bg-primary p-3 rounded-xl border border-light shadow-sm">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="text-xs text-secondary font-medium poppins whitespace-nowrap">
+                Vue chargée :
+              </span>
+              <span className="text-xs font-semibold text-primary poppins truncate">
+                {activeViewLabel}
+              </span>
+            </div>
+            <select
+              id="loaded-view-select"
+              value={activeViewId ?? ""}
+              disabled={isLoadingDayTypes}
+              onChange={(e) => {
+                const nextId = e.target.value ? Number(e.target.value) : null;
+                setActiveViewId(nextId);
+              }}
+              className="border border-default rounded-xl px-3 py-1.5 text-xs bg-primary font-medium focus:outline-none focus:ring-2 focus:ring-primary shadow-sm disabled:opacity-50"
+            >
+              {calendarViews.map((view) => (
+                <option key={view.IdPlanningVue} value={view.IdPlanningVue}>
+                  {view.LibellePlanningVue}
+                </option>
+              ))}
+            </select>
+          </div>
+
           {/* Zone fixe en haut (hors scroll) */}
           {dayTypeSetting?.canAdd && (
             <div className="shrink-0">
               <NewDayTypeForm
                 onAdd={dayTypeSetting.onAddDayType}
                 setError={setApiError}
-                calendarViews={dayTypeSetting.calendarViews || []}
-                currentViewId={dayTypeSetting.currentViewId}
+                calendarViews={calendarViews}
+                currentViewId={activeViewId}
               />
             </div>
           )}
@@ -1730,17 +1835,15 @@ export const DaysManagementCategoryContent: React.FC<{
                 </div>
 
                 {orderedDayTypes.map((dayType: DayType, index: number) => {
-                  const displayPriority = Number(
-                    (dayType as any).priorite ?? (dayType as any).Priorite ?? index + 1
-                  );
+                  const displayPriority = index + 1;
 
                   return (
                     <DayTypeSingleEditor
-                      key={dayType.Id}
+                      key={dayType.Code}
                       dayType={dayType}
                       priorityNumber={displayPriority}
-                      isSelected={String(dayType.Id) === String(selectedDayTypeId)}
-                      onSelect={() => setSelectedDayTypeId(String(dayType.Id))}
+                      isSelected={String(dayType.Code) === String(selectedDayTypeId)}
+                      onSelect={() => setSelectedDayTypeId(String(dayType.Code))}
                       onUpdate={dayTypeSetting.onUpdateDayType}
                       onCheckDelete={dayTypeSetting.onCheckDeleteDayType}
                       onDelete={async (id: string | number, count: number) => {
@@ -1754,7 +1857,7 @@ export const DaysManagementCategoryContent: React.FC<{
                       canEdit={dayTypeSetting.canEdit && !isSavingPriority}
                       canDelete={dayTypeSetting.canDelete}
                       registerSaveAction={registerSaveAction}
-                      calendarViews={dayTypeSetting.calendarViews || []}
+                      calendarViews={calendarViews}
                       isDragging={draggedIndex === index}
                       isDragOver={dragOverIndex === index && draggedIndex !== index}
                       onDragStart={(e) => {

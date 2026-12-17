@@ -26,7 +26,7 @@ export const useCalendarColumns = ({
 
   const dayTypesMap = useMemo(() => {
     const map = new Map<string, NonNullable<typeof DayTypes>[number]>();
-    DayTypes?.forEach((dt) => map.set(String(dt.Id), dt));
+    DayTypes?.forEach((dt) => map.set(String(dt.Code), dt));
     return map;
   }, [DayTypes]);
 

@@ -154,17 +154,6 @@ export const CalendarModals = memo(({
     availableConfigs,
   } = useCalendarView();
 
-  useEffect(() => {
-    if (
-      !isControlPanelModalOpen ||
-      typeof window === 'undefined' ||
-      window.sessionStorage.getItem('activeSettingsCategory') !== CONTROL_PANEL_META_BY_KEY.daysManagement.key
-    ) {
-      return;
-    }
-
-    void calendarConfigHook.loadConfigs();
-  }, [calendarConfigHook.loadConfigs, isControlPanelModalOpen]);
 
   const {
     initialTeams,
@@ -307,13 +296,22 @@ export const CalendarModals = memo(({
             type: "day-type-settings",
             dayTypes: DayTypes || [],
             calendarViews: availableConfigs,
-            currentViewId: currentCalendarConfig?.IdPlanningVue ?? currentVueId ?? undefined,
+            currentViewId: currentCalendarConfig?.IdPlanningVue || currentVueId || null,
             canEdit: hasPermission(224, 3),
             canDelete: hasPermission(224, 3),
             canAdd: hasPermission(224, 3),
-            fetchDayTypes: async () => {
+            fetchCalendarViews: async () => {
               try {
-                return await fetchDayTypes();
+                return await calendarConfigHook.loadConfigs();
+              } catch (error: any) {
+                return { success: false, message: error?.message || "Erreur lors du chargement des vues." };
+              }
+            },
+            fetchDayTypes: async (planningVueId?: number | null) => {
+              try {
+                // Si viewId === null => l'utilisateur a choisi "Toutes les vues" => on envoie undefined (sans paramètre)
+                const idToFetch = planningVueId === null ? undefined : (planningVueId ?? currentVueId ?? undefined);
+                return await fetchDayTypes(idToFetch);
               } catch (error: any) {
                 return { success: false, message: error?.message || "Erreur lors du chargement des types de jours" };
               }
@@ -346,9 +344,9 @@ export const CalendarModals = memo(({
                 return { success: false, message: error?.message || "Erreur lors de la récupération du nombre de jours affectés" };
               }
             },
-            onReorderDayTypes: async (orderedDayTypes: DayType[]) => {
+            onReorderDayTypes: async (orderedDayTypes: DayType[], idPlanningVue?: number | null) => {
               try {
-                return await reorderDayTypes(orderedDayTypes);
+                return await reorderDayTypes(orderedDayTypes, idPlanningVue);
               } catch (error: any) {
                 return { success: false, message: error?.message || "Erreur lors du réordonnancement des types de jours" };
               }
