@@ -11,6 +11,9 @@ import {
   EmptySelectionPlaceholder,
 } from "./ui";
 
+const getDayTypeId = (dayType: { Code?: string; Id?: string }) =>
+  String(dayType.Code ?? dayType.Id ?? "");
+
 const NewDayTypeForm = ({
   onAdd,
   setError,
@@ -375,6 +378,7 @@ const DayTypeSingleEditor = ({
           </>
         }
         onSelect={onSelect}
+        onCardClick={onSelect}
         onSave={handleSave}
         onCheckDelete={onCheckDelete ? () => onCheckDelete(dayType.Code) : undefined}
         onDelete={handleDelete}
@@ -601,7 +605,10 @@ const NonWorkingDaysEditor = ({
   }, [dayTypesList, setting.dayTypes, setting.dayTypesOptions]);
 
   const selectableDayTypes = useMemo(
-    () => availableDayTypes.filter((dt: any) => dt.Id === "nonTravaille" || !Boolean(dt.isLocked)),
+    () =>
+      availableDayTypes.filter(
+        (dayType: any) => getDayTypeId(dayType) === "nonTravaille" || !Boolean(dayType.isLocked)
+      ),
     [availableDayTypes]
   );
 
@@ -627,14 +634,12 @@ const NonWorkingDaysEditor = ({
     formattedDate: string;
   } | null>(null);
 
-  const [hasInteracted, setHasInteracted] = useState<boolean>(Boolean(selectedDayTypeId));
   const filterType = selectedDayTypeId || "all";
 
   useEffect(() => {
     if (selectedDayTypeId) {
-      setHasInteracted(true);
       const isSelectable = selectableDayTypes.some(
-        (dt: any) => String(dt.Id) === String(selectedDayTypeId)
+        (dayType: any) => getDayTypeId(dayType) === String(selectedDayTypeId)
       );
       if (selectedDayTypeId !== "all" && isSelectable) {
         setNewTypeId(String(selectedDayTypeId));
@@ -813,17 +818,17 @@ const NonWorkingDaysEditor = ({
   };
 
   const resolvedNewTypeId = useMemo(() => {
-    if (newTypeId && selectableDayTypes.some((dt: any) => String(dt.Id) === String(newTypeId))) {
+    if (newTypeId && selectableDayTypes.some((dayType: any) => getDayTypeId(dayType) === String(newTypeId))) {
       return String(newTypeId);
     }
     if (
       selectedDayTypeId &&
       selectedDayTypeId !== "all" &&
-      selectableDayTypes.some((dt: any) => String(dt.Id) === String(selectedDayTypeId))
+      selectableDayTypes.some((dayType: any) => getDayTypeId(dayType) === String(selectedDayTypeId))
     ) {
       return String(selectedDayTypeId);
     }
-    return selectableDayTypes[0]?.Id ? String(selectableDayTypes[0].Id) : "";
+    return selectableDayTypes[0] ? getDayTypeId(selectableDayTypes[0]) : "";
   }, [newTypeId, selectedDayTypeId, selectableDayTypes]);
 
   const handleAddDate = async () => {
@@ -845,7 +850,8 @@ const NonWorkingDaysEditor = ({
       setDateErrorMessage(
         `Un jour non travaillé existe déjà à cette date (${
           availableDayTypes.find(
-            (t: any) => String(t.Id) === String(setting.nonWorkingDates[formattedInputDate].TypeJourCode)
+            (dayType: any) =>
+              getDayTypeId(dayType) === String(setting.nonWorkingDates[formattedInputDate].TypeJourCode)
           )?.Libelle || "Inconnu"
         }).`
       );
@@ -877,12 +883,12 @@ const NonWorkingDaysEditor = ({
     const isSelectedDayTypeAllowed =
       selectedDayTypeId &&
       selectedDayTypeId !== "all" &&
-      selectableDayTypes.some((dt: any) => String(dt.Id) === String(selectedDayTypeId));
+      selectableDayTypes.some((dayType: any) => getDayTypeId(dayType) === String(selectedDayTypeId));
 
     const initialTypeId =
       itemObj.TypeJourCode ??
       (isSelectedDayTypeAllowed ? selectedDayTypeId : null) ??
-      selectableDayTypes[0]?.Id ??
+      (selectableDayTypes[0] ? getDayTypeId(selectableDayTypes[0]) : null) ??
       "";
     setEditTypeIdValue(String(initialTypeId));
     setError(null);
@@ -958,7 +964,8 @@ const NonWorkingDaysEditor = ({
       setError(
         `Un jour non travaillé existe déjà à cette date (${
           availableDayTypes.find(
-            (t: any) => String(t.Id) === String(setting.nonWorkingDates[formattedNewDate].TypeJourCode)
+            (dayType: any) =>
+              getDayTypeId(dayType) === String(setting.nonWorkingDates[formattedNewDate].TypeJourCode)
           )?.Libelle || "Inconnu"
         }).`
       );
@@ -1019,11 +1026,11 @@ const NonWorkingDaysEditor = ({
   };
 
   const getDayTypeColor = (typeCode: string) => {
-    const dt = availableDayTypes.find((item: any) => String(item.Id) === String(typeCode));
+    const dt = availableDayTypes.find((item: any) => getDayTypeId(item) === String(typeCode));
     return normalizeColorForInput(dt?.CouleurFond, "#2563eb");
   };
 
-  if (!hasInteracted) {
+  if (!selectedDayTypeId) {
     return (
       <EmptySelectionPlaceholder
         icon={
@@ -1208,7 +1215,7 @@ const NonWorkingDaysEditor = ({
                   <option value="">Aucun type de jour disponible</option>
                 )}
                 {selectableDayTypes.map((dt: any) => (
-                  <option key={dt.Id} value={String(dt.Id)}>
+                  <option key={getDayTypeId(dt)} value={getDayTypeId(dt)}>
                     {dt.Libelle}
                   </option>
                 ))}
@@ -1252,7 +1259,7 @@ const NonWorkingDaysEditor = ({
                 const itemObj = typeof val === "object" ? val : { id: val, TypeJourCode: selectedDayTypeId };
                 const isEditingThisDate = editingDateKey === dateKey;
                 const hasEditTypeOption = selectableDayTypes.some(
-                  (dt: any) => String(dt.Id) === String(editTypeIdValue)
+                  (dayType: any) => getDayTypeId(dayType) === String(editTypeIdValue)
                 );
 
                 if (isEditingThisDate) {
@@ -1280,7 +1287,7 @@ const NonWorkingDaysEditor = ({
                             <option value={editTypeIdValue}>Type actuel ({editTypeIdValue})</option>
                           )}
                           {selectableDayTypes.map((dt: any) => (
-                            <option key={dt.Id} value={String(dt.Id)}>
+                            <option key={getDayTypeId(dt)} value={getDayTypeId(dt)}>
                               {dt.Libelle}
                             </option>
                           ))}
@@ -1330,7 +1337,7 @@ const NonWorkingDaysEditor = ({
                 const isDeletingThisDate = Boolean(deletingDates[dateKey]);
                 const currentTypeColor = getDayTypeColor(itemObj.TypeJourCode);
                 const currentTypeObj = availableDayTypes.find(
-                  (dt: any) => String(dt.Id) === String(itemObj.TypeJourCode)
+                  (dt: any) => getDayTypeId(dt) === String(itemObj.TypeJourCode)
                 );
                 const formattedDateStr = format(dateObj, "dd/MM/yyyy");
 
@@ -1737,6 +1744,7 @@ export const DaysManagementCategoryContent: React.FC<{
               onChange={(e) => {
                 const nextId = e.target.value ? Number(e.target.value) : null;
                 setActiveViewId(nextId);
+                setSelectedDayTypeId(null);
               }}
               className="border border-default rounded-xl px-3 py-1.5 text-xs bg-primary font-medium focus:outline-none focus:ring-2 focus:ring-primary shadow-sm disabled:opacity-50"
             >
