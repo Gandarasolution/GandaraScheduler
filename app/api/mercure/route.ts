@@ -1,9 +1,6 @@
-// api/mercure.ts (Edge Runtime pour supporter le streaming SSE)
-export const config = {
-  runtime: 'edge',
-};
+export const runtime = 'edge';
 
-export default async function handler(req: Request): Promise<Response> {
+export async function GET(req: Request): Promise<Response> {
   const url = new URL(req.url);
   const cookieHeader = req.headers.get('cookie') || '';
 
@@ -15,11 +12,6 @@ export default async function handler(req: Request): Promise<Response> {
 
   const targetBaseUrl = decodeURIComponent(match[1]).replace(/\/$/, '');
   const targetUrl = `${targetBaseUrl}/.well-known/mercure${url.search}`;
-
-  const parsedTarget = new URL(targetBaseUrl);
-    if (!parsedTarget.hostname.endsWith('.palissot.fr') && parsedTarget.hostname !== 'palissot.fr') {
-    return new Response('Domaine Mercure non autorisé', { status: 403 });
-    }
 
   // 2. Relayer la requête vers le bon serveur Mercure avec les cookies
   const upstreamResponse = await fetch(targetUrl, {
