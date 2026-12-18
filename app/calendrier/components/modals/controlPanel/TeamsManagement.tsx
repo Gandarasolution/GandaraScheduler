@@ -58,16 +58,6 @@ const getTeamAssignmentId = (value: unknown): string | null => {
 const parseTeamManagementEmployee = (value: unknown): TeamManagementEmployee | null => {
   if (!isRecord(value)) return null;
   const id = Number(value.IdPersonnel);
-  if (
-    !Number.isFinite(id) ||
-    typeof value.Nom !== "string" ||
-    typeof value.Prenom !== "string" ||
-    (value.Type !== "SALARIE" && value.Type !== "INTERIM") ||
-    (value.PoleActivite !== null && typeof value.PoleActivite !== "number")
-  ) {
-    return null;
-  }
-
   const teamAssignment =
     value.Equipe ??
     value.IdEquipe ??
@@ -92,10 +82,10 @@ const parseTeamManagementEmployee = (value: unknown): TeamManagementEmployee | n
 
   return {
     IdPersonnel: id,
-    Nom: value.Nom,
-    Prenom: value.Prenom,
-    Type: value.Type,
-    PoleActivite: value.PoleActivite,
+    Nom: (value.Nom ?? value.nom ?? "") as string,
+    Prenom: (value.Prenom ?? value.prenom ?? "") as string,
+    Type: value.Type as "SALARIE" | "INTERIM",
+    PoleActivite: value.PoleActivite as number | null,
     Equipe: normalizedTeamId,
     IdEquipe: normalizedTeamId,
     EquipeId: getTeamAssignmentId(value.EquipeId) ?? undefined,
