@@ -26,7 +26,7 @@ export const useMercureSync = (
     }
 
     
-    const mercureHubUrl = `${mercureBaseUrl.replace(/\/$/, '')}/.well-known/mercure?topic=${MERCURE_TOPIC}`;
+    const mercureHubUrl = `/api/mercure?topic=${MERCURE_TOPIC}`;
 
     const eventSource = new EventSource(mercureHubUrl, {
       withCredentials: true
