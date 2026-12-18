@@ -43,32 +43,97 @@ interface LogicProps {
   setDimensionsSearchInput: React.Dispatch<React.SetStateAction<string>>;
   onLockedError: (message: string) => void;
   api: {
-    createEvenement: (data: any) => Promise<any>;
-    updateEvenement: (id: string, data: any) => Promise<any>;
-    deleteEvenement: (id: string) => Promise<any>;
-    updateEvenementAndRessource: (id: string, data: any) => Promise<any>;
-    divideEvenement: (id: string, data: any) => Promise<any>;
-    repeatEvenement: (data: any) => Promise<any>;
-    deleteEvenements: (ids: string[]) => Promise<any>;
-    unlockEvenement: (id: number | null | undefined) => Promise<any>;
-    lockEvenement: (id: number | null | undefined) => Promise<any>;
+    createEvenement: (data: Record<string, unknown>) => Promise<unknown>;
+    updateEvenement: (id: string, data: Record<string, unknown>) => Promise<unknown>;
+    deleteEvenement: (id: string) => Promise<unknown>;
+    updateEvenementAndRessource: (id: string, data: Record<string, unknown>) => Promise<unknown>;
+    divideEvenement: (id: string, data: Record<string, unknown>) => Promise<unknown>;
+    repeatEvenement: (data: Record<string, unknown>) => Promise<unknown>;
+    deleteEvenements: (ids: string[]) => Promise<unknown>;
+    unlockEvenement: (id: number | null | undefined) => Promise<unknown>;
+    lockEvenement: (id: number | null | undefined) => Promise<unknown>;
     addImage: (base64: string) => Promise<{ success: boolean; id?: number; message?: string }>;
   };
 }
 
-const isApiSuccess = (resp: any): boolean => {
-  if (!resp || resp.success === false) return false;
-  if (typeof resp.error !== 'undefined') return !resp.error;
-  if (typeof resp.data?.error !== 'undefined') return !resp.data.error;
-  return resp.success === true || typeof resp.error === 'undefined';
+type ApiResponse = {
+  success?: unknown;
+  error?: unknown;
+  message?: unknown;
+  data?: unknown;
 };
 
-const getApiErrorMessage = (resp: any): string => {
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const isItem = (value: unknown): value is Item => {
+  if (!isRecord(value)) return false;
+  const rights = value.droits;
+  const image = value.Image;
+  const hasSharedFields =
+    typeof value.IdPlanningRessource === "number" &&
+    typeof value.LibellePlanningRessource === "string" &&
+    typeof value.CouleurFondPlanningRessource === "string" &&
+    typeof value.CouleurBordurePlanningRessource === "string" &&
+    typeof value.CouleurTextePlanningRessource === "string" &&
+    typeof value.CodePlanningRessource === "string" &&
+    (image === null ||
+      (isRecord(image) && typeof image.id === "number" && typeof image.image === "string")) &&
+    isRecord(rights) &&
+    typeof rights.canAdd === "boolean" &&
+    typeof rights.canEdit === "boolean" &&
+    typeof rights.canDelete === "boolean" &&
+    typeof rights.canView === "boolean";
+
+  if (!hasSharedFields) return false;
+  if (value.Type === "Chantier") {
+    return (
+      typeof value.Identifiant === "number" &&
+      typeof value.PoleActivite === "string" &&
+      typeof value.Etat === "string" &&
+      typeof value.AdresseChantier === "string" &&
+      typeof value.ChargeAffaire === "string" &&
+      typeof value.ChefChantier === "string" &&
+      typeof value.NumeroChargeAffaire === "string" &&
+      typeof value.NumeroChefChantier === "string" &&
+      typeof value.DateOS === "string" &&
+      typeof value.DateFin === "string" &&
+      typeof value.TM === "number" &&
+      typeof value.HR === "number" &&
+      typeof value.SH === "number" &&
+      typeof value.DPF === "number" &&
+      typeof value.RPF === "number" &&
+      typeof value.AP === "number" &&
+      typeof value.SP === "number"
+    );
+  }
+  return (
+    (value.Type === "Paie" || value.Type === "Rubrique Perso") &&
+    typeof value.Verrou === "boolean" &&
+    typeof value.Actif === "boolean" &&
+    typeof value.Category === "string"
+  );
+};
+
+const getApiDataRecord = (response: ApiResponse): Record<string, unknown> | null =>
+  isRecord(response.data) ? response.data : null;
+
+const isApiSuccess = (resp: unknown): resp is ApiResponse => {
+  if (!isRecord(resp) || resp.success === false) return false;
+  if (typeof resp.error !== "undefined") return !resp.error;
+  const data = isRecord(resp.data) ? resp.data : null;
+  if (data && typeof data.error !== "undefined") return !data.error;
+  return resp.success === true || typeof resp.error === "undefined";
+};
+
+const getApiErrorMessage = (resp: unknown): string => {
+  const response = isRecord(resp) ? resp : null;
+  const data = response && isRecord(response.data) ? response.data : null;
   const message =
-    resp?.message ??
-    resp?.data?.message ??
-    resp?.data?.data ??
-    (typeof resp?.data === 'string' ? resp.data : undefined);
+    response?.message ??
+    data?.message ??
+    data?.data ??
+    (response && typeof response.data === "string" ? response.data : undefined);
 
   return typeof message === 'string' && message.trim()
     ? message
@@ -139,7 +204,7 @@ export const useAppointmentLogic = ({
     title: string;
     onConfirm: () => void;
     onCancel: () => void;
-    fetchToLockAppointment?: () => Promise<any>;
+    fetchToLockAppointment?: () => Promise<void>;
   }>({
     isVisible: false,
     title: "",
@@ -662,25 +727,30 @@ export const useAppointmentLogic = ({
         .then((resp) => {
           try {
             if (isApiSuccess(resp)) {
-              const apiData = resp?.data;
-              if (Array.isArray(apiData?.ressources)) {
-                addMissingResourcesToCache(apiData.ressources);
+              const apiData = getApiDataRecord(resp);
+              const resources = apiData?.ressources;
+              if (Array.isArray(resources)) {
+                addMissingResourcesToCache(resources.filter(isItem));
               }
 
-              const apiCreated = Array.isArray(apiData?.appointments)
-                ? apiData.appointments[0]
+              const responseAppointments = apiData?.appointments;
+              const apiCreated = Array.isArray(responseAppointments)
+                ? responseAppointments[0]
                 : Array.isArray(resp.data)
                   ? resp.data[0]
                   : resp.data;
 
-              if (!apiCreated) return;
+              if (!isRecord(apiCreated)) return;
 
               appointmentsRef.current = appointmentsRef.current.map((app) => {
                 if (Number(app.IdPlanningEvenement) === Number(idTemp)) {
                   const finalized: Appointment = {
                     ...app,
-                    IdPlanningEvenement: apiCreated.IdPlanningEvenement,
-                    PlanningEvenementPriorite: apiCreated.PlanningEvenementPriorite ?? app.PlanningEvenementPriorite,
+                    IdPlanningEvenement: Number(apiCreated.IdPlanningEvenement),
+                    PlanningEvenementPriorite:
+                      typeof apiCreated.PlanningEvenementPriorite === "number"
+                        ? apiCreated.PlanningEvenementPriorite
+                        : app.PlanningEvenementPriorite,
                   };
                   if (saveToHistory) {
                     saveAppointmentState(finalized, 'create');
@@ -879,7 +949,10 @@ export const useAppointmentLogic = ({
           if (previousAppointments) appointmentsRef.current = previousAppointments;
           triggerUpdate();
           handleErr(getApiErrorMessage(resp));
-          return { success: false, message: resp?.message };
+          return {
+            success: false,
+            message: getApiErrorMessage(resp),
+          };
         }
 
         const responseData = resp?.data;
@@ -999,8 +1072,10 @@ export const useAppointmentLogic = ({
           return { success: false, message: getApiErrorMessage(apiResp) };
         }
 
-        if (Array.isArray(apiResp?.data?.ressources)) {
-          addMissingResourcesToCache(apiResp.data.ressources);
+        const apiData = getApiDataRecord(apiResp);
+        const resources = apiData?.ressources;
+        if (Array.isArray(resources)) {
+          addMissingResourcesToCache(resources.filter(isItem));
         }
 
         const days = getWorkedDayIntervals(
@@ -1120,18 +1195,20 @@ export const useAppointmentLogic = ({
           );
 
           if (createdMain) {
-            const apiCreated = Array.isArray(apiResp?.data?.appointments)
-              ? apiResp.data.appointments[0]
+                const apiData = getApiDataRecord(apiResp);
+                const responseAppointments = apiData?.appointments;
+                const apiCreated = Array.isArray(responseAppointments)
+                  ? responseAppointments[0]
               : Array.isArray(apiResp?.data)
                 ? apiResp.data[0]
-                : apiResp?.data;
+                    : apiData;
 
-            if (apiCreated?.IdPlanningEvenement) {
+                if (isRecord(apiCreated) && apiCreated.IdPlanningEvenement) {
               const tempId = createdMain.IdPlanningEvenement;
-              createdMain.IdPlanningEvenement = apiCreated.IdPlanningEvenement;
+                  createdMain.IdPlanningEvenement = Number(apiCreated.IdPlanningEvenement);
               appointmentsRef.current = appointmentsRef.current.map((app) =>
                 app.IdPlanningEvenement === tempId
-                  ? { ...app, IdPlanningEvenement: apiCreated.IdPlanningEvenement }
+                      ? { ...app, IdPlanningEvenement: Number(apiCreated.IdPlanningEvenement) }
                   : app
               );
             }
@@ -1235,7 +1312,9 @@ export const useAppointmentLogic = ({
           });
           setAlertState((prev) => ({ ...prev, isVisible: false }));
         },
-        fetchToLockAppointment: () => latestRef.current.api?.lockEvenement(id),
+        fetchToLockAppointment: async () => {
+          await latestRef.current.api?.lockEvenement(id);
+        },
       });
     },
     [appointmentsRef, eventsRef, saveAppointmentState, normalizePriorities, persistPriorityChanges]
@@ -1312,12 +1391,13 @@ export const useAppointmentLogic = ({
       try {
         const resp = await currentApi?.divideEvenement?.(String(id), { DateCoupure: splitDate });
         if (isApiSuccess(resp)) {
-          const newId = resp?.data?.NouvelIdEvenement;
-          if (newId) {
+          const apiData = getApiDataRecord(resp);
+          const newId = apiData?.NouvelIdEvenement;
+          if (typeof newId === "number" || typeof newId === "string") {
             const tempId = Number(newAppointment.IdPlanningEvenement);
             appointmentsRef.current = appointmentsRef.current.map((app) =>
               Number(app.IdPlanningEvenement) === tempId
-                ? { ...app, IdPlanningEvenement: newId }
+                ? { ...app, IdPlanningEvenement: Number(newId) }
                 : app
             );
           }
@@ -1360,7 +1440,9 @@ export const useAppointmentLogic = ({
           });
           setAlertState((prev) => ({ ...prev, isVisible: false }));
         },
-        fetchToLockAppointment: () => latestRef.current.api?.lockEvenement(appointment.IdPlanningEvenement),
+        fetchToLockAppointment: async () => {
+          await latestRef.current.api?.lockEvenement(appointment.IdPlanningEvenement);
+        },
       });
     },
     [eventsRef, handleDivideAppointment]
@@ -1499,14 +1581,17 @@ export const useAppointmentLogic = ({
     try {
       const resp = await currentApi.repeatEvenement(payloads);
       if (isApiSuccess(resp)) {
-        const apiData = resp?.data;
-        if (Array.isArray(apiData?.ressources)) {
-          addMissingResourcesToCache(apiData.ressources);
+        const apiData = getApiDataRecord(resp);
+        const resources = apiData?.ressources;
+        if (Array.isArray(resources)) {
+          addMissingResourcesToCache(resources.filter(isItem));
         }
 
         const createdAppointments = apiData?.appointments;
         if (Array.isArray(createdAppointments)) {
-          const repeatedAppointments: Appointment[] = createdAppointments.map((apiApp, index) => {
+          const repeatedAppointments: Appointment[] = createdAppointments
+            .filter(isRecord)
+            .map((apiApp, index) => {
             const localApp = newAppointments[index];
             return {
               ...(localApp ?? {}),
@@ -1516,7 +1601,11 @@ export const useAppointmentLogic = ({
               IdPlanningRessource: Number(
                 apiApp.IdPlanningRessource ?? localApp?.IdPlanningRessource ?? selApp.IdPlanningRessource
               ),
-              PlanningEvenementPriorite: apiApp.PlanningEvenementPriorite ?? 0,
+              isLocked: localApp?.isLocked ?? false,
+              PlanningEvenementPriorite:
+                typeof apiApp.PlanningEvenementPriorite === "number"
+                  ? apiApp.PlanningEvenementPriorite
+                  : 0,
             };
           });
 
@@ -1669,9 +1758,10 @@ export const useAppointmentLogic = ({
             const resp = await currentApi.createEvenement(payload);
             if (!isApiSuccess(resp)) return [];
 
-            const apiData = resp?.data;
-            if (Array.isArray(apiData?.ressources)) {
-              addMissingResourcesToCache(apiData.ressources);
+            const apiData = getApiDataRecord(resp);
+            const resources = apiData?.ressources;
+            if (Array.isArray(resources)) {
+              addMissingResourcesToCache(resources.filter(isItem));
             }
 
             const responseAppointments = Array.isArray(apiData?.appointments)
@@ -1683,15 +1773,19 @@ export const useAppointmentLogic = ({
                   : [];
 
             return responseAppointments
-              .filter((app: any) => app && typeof app === 'object')
-              .map((app: any) => ({
+              .filter(isRecord)
+              .map((app) => ({
                 ...app,
                 IdPlanningEvenement: Number(app.IdPlanningEvenement),
-                DebutPlanningEvenement: app.DebutPlanningEvenement ?? payload.DebutPlanningEvenement,
-                FinPlanningEvenement: app.FinPlanningEvenement ?? payload.FinPlanningEvenement,
+                DebutPlanningEvenement: Number(app.DebutPlanningEvenement ?? payload.DebutPlanningEvenement),
+                FinPlanningEvenement: Number(app.FinPlanningEvenement ?? payload.FinPlanningEvenement),
                 IdEmploye: Number(app.IdEmploye ?? payload.IdEmploye),
                 IdPlanningRessource: Number(app.IdPlanningRessource ?? payload.IdPlanningRessource),
-                AnnotationPlanningEvenement: app.AnnotationPlanningEvenement ?? copied.AnnotationPlanningEvenement,
+                AnnotationPlanningEvenement:
+                  typeof app.AnnotationPlanningEvenement === "string"
+                    ? app.AnnotationPlanningEvenement
+                    : copied.AnnotationPlanningEvenement,
+                isLocked: false,
               }));
           })
         );

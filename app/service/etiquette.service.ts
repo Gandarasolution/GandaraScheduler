@@ -4,7 +4,13 @@ function getEtiquettes(idRessource: number) {
     return getRequest(`/demo/etiquettes/${idRessource}`)
 }
 
-function createEtiquette(data: any) {
+interface CreateEtiquettePayload {
+    IdPlanningRessource: number;
+    LibelleCourtPlanningEtiquette?: string | null;
+    LibelleLongPlanningEtiquette?: string | null;
+}
+
+function createEtiquette(data: CreateEtiquettePayload) {
     
     const payload = {
         IdPlanningRessource: data.IdPlanningRessource,

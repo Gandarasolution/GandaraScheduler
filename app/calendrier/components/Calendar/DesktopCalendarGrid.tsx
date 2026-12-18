@@ -14,7 +14,12 @@ import {
   TIMELINE_HEADERITEMS_CELL_HEIGHT,
 } from '../../utils/constants';
 import { getRowId } from '../../utils/domIds';
-import { getDimensionItemKey, getHierarchicalDimensionItems, groupEmployeesHierarchically } from '../../utils/filters';
+import {
+  getDimensionItemKey,
+  getHierarchicalDimensionItems,
+  groupEmployeesHierarchically,
+  HierarchicalGroupItem,
+} from '../../utils/filters';
 import { isSameDay } from 'date-fns';
 import { useSmartScroll } from '../../hooks/interactions/useSmartScroll';
 import { useAutoScrollOnDrag } from '../../hooks/interactions/useAutoScrollOnDrag';
@@ -68,7 +73,7 @@ interface DesktopCalendarGridProps {
   onCalendarPositionChange: (position: { date?: number; idPersonnel?: number }) => void;
 }
 
-const getAllDimensionItemKeys = (items: any[]): (string | number)[] => {
+const getAllDimensionItemKeys = (items: HierarchicalGroupItem[]): (string | number)[] => {
   return items.flatMap(item => [
     getDimensionItemKey(item.id),
     ...(item.children?.length ? getAllDimensionItemKeys(item.children) : []),

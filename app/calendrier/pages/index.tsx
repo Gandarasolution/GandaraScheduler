@@ -49,7 +49,7 @@ import {
 } from "@/app/calendrier/hooks";
 import type { MobileCalendarState } from '../components/Calendar/MobileCalendar/MobileCalendar';
 
-import { useTheme } from '../utils/themeManager';
+import { isThemeType, useTheme } from '../utils/themeManager';
 
 // --- CONTEXTES & SERVICES ---
 import employeeService from '@/app/service/employee.service';
@@ -135,8 +135,6 @@ export default function HomePage({
       >
         <HomePageContent
           effectiveIsMobile={effectiveIsMobile}
-          globalEmployees={globalEmployees}
-          setGlobalEmployees={setGlobalEmployees}
           lockNotification={lockNotification}
           setLockNotification={setLockNotification}
           tableRefreshVersion={tableRefreshVersion}
@@ -150,16 +148,12 @@ export default function HomePage({
 
 function HomePageContent({
     effectiveIsMobile,
-    globalEmployees,
-    setGlobalEmployees,
     lockNotification,
     setLockNotification,
     tableRefreshVersion,
     onTableRefresh,
 }: {
     effectiveIsMobile: boolean;
-    globalEmployees: User[];
-    setGlobalEmployees: React.Dispatch<React.SetStateAction<User[]>>;
     lockNotification: string | null;
     setLockNotification: React.Dispatch<React.SetStateAction<string | null>>;
     tableRefreshVersion: number;
@@ -168,6 +162,7 @@ function HomePageContent({
   const { hasPermission, currentPlanningId, logout, currentVueId, setCurrentVueId } = useAuth();
   const { nonWorkingDates, loadNonWorkingDates, setNonWorkingDates } = useDayTypesContext();
   const dataLayer = useDataLayer();
+  const { globalEmployees, setGlobalEmployees } = dataLayer;
   const user = useCurrentUser();
 
   const { 
@@ -239,7 +234,6 @@ function HomePageContent({
 
   // État pour la confirmation de suppression de rubrique
   const [deleteConfirmData, setDeleteConfirmData] = useState<{ item: Item, isUsedInPlanning: boolean, isActive: boolean } | null>(null);
-  const [, setEmployeesVersion] = useState(0);
   const hasInitializedPlanningRef = useRef(false);
   const hasInitializedTeamsRef = useRef(false);
   const hasInitializedEmployeesRef = useRef(false);
@@ -528,8 +522,8 @@ function HomePageContent({
 
   // Init global: notifications + theme (indépendant de la vue)
   useEffect(() => {
-    if (user.theme) {
-      setTheme(user.theme as any);
+    if (user.theme && isThemeType(user.theme)) {
+      setTheme(user.theme);
     }
   }, [user.theme, setTheme]);
 
@@ -610,7 +604,6 @@ function HomePageContent({
           return;
         }
         hasInitializedEmployeesRef.current = true;
-        setEmployeesVersion((prev) => prev + 1);
       }
 
       let rep = await dataLayer.loadTeams();
@@ -821,7 +814,6 @@ function HomePageContent({
 
       if (employeesResponse?.success && Array.isArray(employeesResponse.data)) {
         setGlobalEmployees(employeesResponse.data);
-        setEmployeesVersion(prev => prev + 1);
       } else {
         setErrorPlanning({
           code: "500",
@@ -862,7 +854,6 @@ function HomePageContent({
     hasPermission,
     user.IdPersonnel,
     setGlobalEmployees,
-    setEmployeesVersion,
     dataLayer.resetPlanningData,
     dataLayer.loadTeams,
     dataLayer.loadPoleActivites,

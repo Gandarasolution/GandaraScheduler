@@ -27,7 +27,7 @@ async function getEmployee(id: number) {
     return await getRequest(`/demo/employees/${id}`, 'getEmployee');
 }
 
-async function updateEquipeEmployee(id: number, data: any) {
+async function updateEquipeEmployee(id: number, data: object) {
     return await putRequest(`/demo/employees/équipe/${id}`, data, 'updateEquipeEmployee');
 }
 

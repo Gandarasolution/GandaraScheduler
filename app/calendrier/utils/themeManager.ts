@@ -37,6 +37,9 @@ export type ThemeType =
   | 'client-purple'   // Thème personnalisé violet
   | 'client-orange';  // Thème personnalisé orange
 
+export const isThemeType = (theme: string): theme is ThemeType =>
+  Object.prototype.hasOwnProperty.call(AVAILABLE_THEMES, theme);
+
 export interface ThemeConfig {
   name: string;
   displayName: string;

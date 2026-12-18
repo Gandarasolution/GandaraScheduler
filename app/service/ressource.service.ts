@@ -116,18 +116,18 @@ async function verifyUniqueCode(code: string) {
   return response
 }
 
-async function addRessourceManual(ressourceData: any) {
+async function addRessourceManual(ressourceData: object) {
   return await postRequest('/demo/ressources/manual-events/create', ressourceData, 'addRessourceManual');
 }
 
-async function editRessource(ressourceId: number, ressourceData: any) {
+async function editRessource(ressourceId: number, ressourceData: object) {
 
   return await putRequest(`/demo/ressources/${ressourceId}`, ressourceData, 'editRessource');
 }
 
 
 
-async function appliedEvenementDefaultSettings(visibleEvents: any[]) {
+async function appliedEvenementDefaultSettings(visibleEvents: string[]) {
     return await putRequest('/demo/ressources/application/display-settings', { visibleEvents }, 'appliedEvenementDefaultSettings');
 }
 

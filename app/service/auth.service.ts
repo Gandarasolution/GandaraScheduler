@@ -100,7 +100,7 @@ async function resolveApiEnvironment(
   ].filter((url): url is string => Boolean(url && url.trim()));
 
   const mercureCandidates = [
-    process.env.NODE_ENV === 'development'  ? 'http://localhost:3000' : null,
+    process.env.NODE_ENV === 'development'  ? 'http://localhost:8000' : null,
     payload.urlMercure,
     payload.urlMercureInterne,
   ].filter((url): url is string => Boolean(url && url.trim()));

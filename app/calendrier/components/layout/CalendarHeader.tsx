@@ -1,10 +1,12 @@
 import { CONTROL_PANEL_META_BY_KEY, CONTROL_PANEL_CATEGORIES, UserMenu, Loader } from '../index';
-import { Appointment } from '../../types';
+import { Appointment, User } from '../../types';
 import React, { memo, useEffect, useState, useRef, useMemo } from 'react';
 import DatePicker from '../ui/DatePicker';
 import { useAuth } from '../../hooks/utils/AuthContext';
 import ChantierViewsControl, { ChantierViewsControlProps } from '../Table/ChantierViewsControl';
 import { useCalendarView } from '../../hooks';
+import type { NotificationsState } from '../../hooks/utils/useNotifications';
+import type { ViewType } from '../../hooks/calendar/CalendarViewContext';
 import { useChantierContext } from '../../hooks/data/ChantierContext';
 
 const SelectedCheck = () => (
@@ -31,16 +33,24 @@ const SelectedCheck = () => (
   </div>
 );
 
-interface ViewMenuItem {
+type ViewMenuItem = {
   id: string;
   label: string;
   headerTitle?: string;
   icon: React.ReactNode;
   isAllowed: (hasPermission: (moduleId: number, actionId: number) => boolean) => boolean;
-  isActive?: (viewType: string) => boolean;
-  action: 'setView' | 'openSettings';
-  target: string;
-}
+} & (
+  | {
+      action: 'setView';
+      target: ViewType;
+      isActive?: (viewType: ViewType) => boolean;
+    }
+  | {
+      action: 'openSettings';
+      target: string;
+      isActive?: never;
+    }
+);
 
 const VIEW_MENU_SECTIONS: ViewMenuItem[][] = [
   [
@@ -132,8 +142,8 @@ const VIEW_MENU_SECTIONS: ViewMenuItem[][] = [
 
 interface CalendarHeaderProps {
   theme: string;
-  user: any;
-  notifications: any;
+  user: User;
+  notifications: NotificationsState;
   handleAddModal: (appointment: Appointment) => void;
   onNavigateDate: (date: number) => void;
   chantierViewsControlProps?: ChantierViewsControlProps;
@@ -290,7 +300,7 @@ export const CalendarHeader = memo(({
 
   const handleSelectViewItem = (item: ViewMenuItem) => {
     if (item.action === 'setView') {
-      setViewType(item.target as any);
+      setViewType(item.target);
     } else if (item.action === 'openSettings') {
       openControlPanel(item.target);
     }

@@ -48,6 +48,7 @@ export interface DataLayerContextType {
   poleActivites: Record<number, PoleActivite>;
   appointmentsVersion: number;
   globalEmployees: User[];
+  setGlobalEmployees: React.Dispatch<React.SetStateAction<User[]>>;
   refreshData: () => void;
   resetPlanningData: () => void;
   loadTeams: () => Promise<any>;
@@ -852,6 +853,7 @@ export const DataLayerProvider: React.FC<DataLayerProviderProps> = ({
         poleActivites,
         appointmentsVersion,
         globalEmployees,
+        setGlobalEmployees,
         refreshData,
         resetPlanningData,
         loadTeams,
@@ -888,6 +890,8 @@ export const DataLayerProvider: React.FC<DataLayerProviderProps> = ({
         teams,
         poleActivites,
         appointmentsVersion,
+        globalEmployees,
+        setGlobalEmployees,
         refreshData,
         resetPlanningData,
         loadTeams,

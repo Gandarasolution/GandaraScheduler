@@ -74,6 +74,18 @@ export interface SearchAndFilterUtils {
     keyOfFilter: { [key: string]: { label: string; type: FilterType; badgeColors?: Record<string, string> } }) => FilterConfig;
 }
 
+function getFieldValue(record: object, fieldName: string): unknown {
+  const fields: Array<[string, unknown]> = Object.entries(record);
+  return fields.find(([name]) => name === fieldName)?.[1];
+}
+
+function matchesSearchQuery(record: object, lowercasedQuery: string): boolean {
+  const values: unknown[] = Object.values(record);
+  return values.some(
+    (value) => typeof value === 'string' && value.toLowerCase().includes(lowercasedQuery)
+  );
+}
+
 /**
  * Crée une instance des utilitaires de recherche et filtrage
  * @returns Objet contenant toutes les fonctions utilitaires
@@ -91,25 +103,16 @@ export const createSearchAndFilterUtils = (): SearchAndFilterUtils => {
     // Appliquer le filtre de recherche si présent
     if (searchQuery) {
       const lowercasedQuery = searchQuery.toLowerCase();
-      filtered = filtered.filter(chantier => {
-
-        for (const key in chantier) {
-          if ((chantier as any)[key] === undefined) continue;
-          if (typeof (chantier as any)[key] !== 'string') continue;
-          if ((chantier as any)[key].toLowerCase().includes(lowercasedQuery)) {
-            return true;
-          }
-        }
-        return false;
-      });
+      filtered = filtered.filter((chantier) => matchesSearchQuery(chantier, lowercasedQuery));
     }
     
     for (const categoryKey in activeFilters) {
       const selectedOptions = activeFilters[categoryKey];
       if (selectedOptions.length === 0) continue; // Ignorer si aucune option sélectionnée
-      filtered = filtered.filter(chantier => 
-        selectedOptions.includes((chantier as any)[categoryKey])
-      );
+      filtered = filtered.filter((chantier) => {
+        const fieldValue = getFieldValue(chantier, categoryKey);
+        return typeof fieldValue === 'string' && selectedOptions.includes(fieldValue);
+      });
     }
     return filtered;
   };
@@ -124,23 +127,15 @@ export const createSearchAndFilterUtils = (): SearchAndFilterUtils => {
     // Appliquer le filtre de recherche si présent
     if (searchQuery) {
       const lowercasedQuery = searchQuery.toLowerCase();
-      filtered = filtered.filter(employee => {
-        for (const key in employee) {
-          if ((employee as any)[key] === undefined) continue;
-          if (typeof (employee as any)[key] !== 'string') continue;
-          if ((employee as any)[key].toLowerCase().includes(lowercasedQuery)) {
-            return true;
-          }
-        }
-        return false;
-      });
+      filtered = filtered.filter((employee) => matchesSearchQuery(employee, lowercasedQuery));
     }
     for (const categoryKey in activeFilters) {
       const selectedOptions = activeFilters[categoryKey];
       if (selectedOptions.length === 0) continue;
-      filtered = filtered.filter(employee => 
-        selectedOptions.includes((employee as any)[categoryKey])
-      );
+      filtered = filtered.filter((employee) => {
+        const fieldValue = getFieldValue(employee, categoryKey);
+        return typeof fieldValue === 'string' && selectedOptions.includes(fieldValue);
+      });
     }
     return filtered;
   };
@@ -197,9 +192,13 @@ export const createSearchAndFilterUtils = (): SearchAndFilterUtils => {
     // Collecter les options uniques pour chaque filtre
     for (const event of eventsToProcess) {
       for (const key in keyOfFilter) {
-        const eventAsAny = event as any;
-        if (eventAsAny[key] && !result[key].options.includes(eventAsAny[key])) {
-          result[key].options.push(eventAsAny[key]);
+        const fieldValue = getFieldValue(event, key);
+        if (
+          typeof fieldValue === 'string' &&
+          fieldValue &&
+          !result[key].options.some((option) => option.value === fieldValue)
+        ) {
+          result[key].options.push({ value: fieldValue, label: fieldValue });
         }
       }
     }

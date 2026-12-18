@@ -3,9 +3,13 @@ import Cookies from 'js-cookie';
 import { useCurrentUser } from './AuthContext'; 
 import { MERCURE_TOPIC } from '../..';
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
 export const useMercureSync = (
   planningId: number | null, 
-  onEventReceived: (action: string, data: any) => void,
+  onEventReceived: (action: string, data: unknown) => void,
   setNotification: (message: string) => void
 ) => {
   const user = useCurrentUser();
@@ -32,7 +36,11 @@ export const useMercureSync = (
     eventSource.onmessage = (event) => {
       //console.log("📡 SIGNAL BRUT REÇU DE MERCURE :", event.data);
       try {
-        const payload = JSON.parse(event.data);
+        const payload: unknown = JSON.parse(event.data);
+        if (!isRecord(payload) || typeof payload.action !== 'string' || !('data' in payload)) {
+          console.error('Message Mercure invalide : action ou données manquantes.');
+          return;
+        }
 
         const callbacks = callbacksRef.current;
         if (Number(payload.updatedBy) === Number(callbacks.userId)) {

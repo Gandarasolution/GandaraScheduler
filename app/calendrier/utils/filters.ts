@@ -1,18 +1,4 @@
-import { User, Appointment, Filter, DimensionItem, Equipe, GroupingLevel, GroupingLevels, Item, PoleActivite } from '../types';
-
-// Types pour l'accès sécurisé aux propriétés
-type UserField = keyof User;
-type AppointmentField = keyof Appointment;
-
-// Fonction d'accès sécurisé aux propriétés d'employé
-function getEmployeeProperty(employee: User, field: string): any {
-  return employee[field as UserField];
-}
-
-// Fonction d'accès sécurisé aux propriétés de rendez-vous
-function getAppointmentProperty(appointment: Appointment, field: string): any {
-  return appointment[field as AppointmentField];
-}
+import { User, Equipe, GroupingLevel, GroupingLevels, PoleActivite } from '../types';
 
 // Interface pour une structure hiérarchique de groupes
 export interface HierarchicalGroupItem {
@@ -30,7 +16,6 @@ export interface HierarchicalGroupItem {
   level: number; // 0 = sans groupement, 1 = premier groupe, 2 = second groupe
   children?: HierarchicalGroupItem[];
   employees?: User[];
-  data?: any;
 }
 
 /**
@@ -154,7 +139,6 @@ export function getHierarchicalDimensionItems(
       name: emp.Nom,
       level: 0,
       employees: [emp],
-      data: emp
     }));
   }
 
@@ -250,7 +234,6 @@ function getItemsByLevel(
           name: pole.Nom || 'Pôle sans nom',
           level: 0,
           employees: poleEmployees,
-          data: { pole },
         });
       }
     });
@@ -273,10 +256,6 @@ function getItemsByLevel(
         name: 'Sans Pôle',
         level: 0,
         employees: unassignedEmployees,
-        data: {
-          pole: null,
-          unassigned: true,
-        },
       });
     }
 
@@ -298,7 +277,6 @@ function getItemsByLevel(
           name: group.Nom || 'Équipe sans nom',
           level: 0,
           employees: groupEmployees,
-          data: group,
         });
       }
     });
@@ -321,10 +299,6 @@ function getItemsByLevel(
         name: 'Sans Équipe',
         level: 0,
         employees: unassignedEmployees,
-        data: {
-          group: null,
-          unassigned: true,
-        },
       });
     }
 

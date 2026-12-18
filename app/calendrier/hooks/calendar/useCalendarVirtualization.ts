@@ -7,14 +7,29 @@ import {
   TIMELINE_HEADERITEMS_CELL_HEIGHT,
 } from '../../utils/constants';
 import { getDimensionItemKey, HierarchicalGroupItem } from '../../utils/filters';
+import { User } from '../../types';
 
-export interface FlatRow {
-  type: 'group' | 'employee';
-  id: string | number;
-  uniqueKey: string;
-  data: any;
-  height: number;
-}
+export type FlatRow =
+  | {
+      type: 'group';
+      id: string | number;
+      uniqueKey: string;
+      height: number;
+    }
+  | {
+      type: 'employee';
+      id: User['IdPersonnel'];
+      uniqueKey: string;
+      data: User;
+      height: number;
+    };
+
+export type VisibleCalendarRow = FlatRow & {
+  index: number;
+  start: number;
+  end: number;
+  domId: string;
+};
 
 interface UseCalendarVirtualizationParams {
   dimensionItems: HierarchicalGroupItem[];
@@ -66,7 +81,6 @@ export const useCalendarVirtualization = ({
           type: 'group',
           id: item.id,
           uniqueKey: `group-level${level}-${item.id}`,
-          data: item,
           height: inactiveRowHeight,
         });
       }
@@ -109,7 +123,6 @@ export const useCalendarVirtualization = ({
           type: 'group',
           id: 'unassigned' + i,
           uniqueKey: 'group-unassigned' + i,
-          data: { name: 'Non assignés' },
           height: fillerHeight,
         });
       }

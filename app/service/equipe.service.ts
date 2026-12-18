@@ -1,10 +1,11 @@
 import { deleteRequest, getRequest, postRequest, putRequest } from "./axios.service";
+import type { Equipe } from "../calendrier/types";
 
 async function getEquipes() {
     return await getRequest(`/demo/equipes`, 'getEquipes');
 }
 
-async function createEquipe(data: any) {
+async function createEquipe(data: Pick<Equipe, "Nom">) {
     return await postRequest(`/demo/equipes`, data, 'createEquipe');
 }
 
@@ -20,7 +21,7 @@ async function getPoleActivites() {
     return await getRequest(`/demo/pole-activites`, 'getPoleActivites');
 }
 
-async function updateEquipe(id: number, data: any) {
+async function updateEquipe(id: number, data: Equipe) {
     return await putRequest(`/demo/equipes/${id}`, data, 'updateEquipe');
 }
 

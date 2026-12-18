@@ -425,7 +425,12 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
           });
         }
         const dynamicValue = [event, appointment]
-          .map((src) => field.split('.').reduce((acc: any, part) => (acc != null ? acc[part] : undefined), src))
+          .map((src) =>
+            field.split('.').reduce<unknown>((acc, part) => {
+              if (acc === null || typeof acc !== 'object') return undefined;
+              return Reflect.get(acc, part);
+            }, src)
+          )
           .find((candidate) => candidate !== undefined && candidate !== null && candidate !== '');
 
         const value = values[field] ?? dynamicValue;

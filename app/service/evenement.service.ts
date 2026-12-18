@@ -1,5 +1,16 @@
 import {deleteRequest, getRequest, postRequest, putRequest} from "./axios.service";
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function requireRecord(value: unknown): Record<string, unknown> {
+    if (!isRecord(value)) {
+        throw new TypeError("Les données de l'evenement doivent etre un objet.");
+    }
+    return value;
+}
+
 function normalizeEvent(rawEvent: any) {
     if (!rawEvent || typeof rawEvent !== 'object') {
         return rawEvent;
@@ -93,11 +104,16 @@ function normalizeSingleEventResponse(response: any) {
     return response;
 }
 
-function toApiEventPayload(data: any) {
-    const employeeId = data?.IdEmploye ?? data?.Employee?.IdPersonnel ?? data?.employee?.IdPersonnel ?? null;
-    const ressourceId = data?.IdPlanningRessource ?? data?.Ressource?.IdPlanningRessource ?? null;
-    const etiquetteId = data?.IdPlanningEtiquette ?? data?.Etiquette?.IdPlanningEtiquette ?? null;
-    const employeeType = data?.Type ?? data?.Employee?.Type ?? data?.employee?.Type ?? null;
+function toApiEventPayload(payload: unknown) {
+    const data = requireRecord(payload);
+    const employee = isRecord(data.Employee) ? data.Employee : null;
+    const employeeLowercase = isRecord(data.employee) ? data.employee : null;
+    const resource = isRecord(data.Ressource) ? data.Ressource : null;
+    const tag = isRecord(data.Etiquette) ? data.Etiquette : null;
+    const employeeId = data.IdEmploye ?? employee?.IdPersonnel ?? employeeLowercase?.IdPersonnel ?? null;
+    const ressourceId = data.IdPlanningRessource ?? resource?.IdPlanningRessource ?? null;
+    const etiquetteId = data.IdPlanningEtiquette ?? tag?.IdPlanningEtiquette ?? null;
+    const employeeType = data.Type ?? employee?.Type ?? employeeLowercase?.Type ?? null;
 
     if ('Date' in data) {
         return {
@@ -183,13 +199,13 @@ async function getEvenementByUser(id: string, type: 'SALARIE' | 'INTERIM') {
 }
 
 
-async function createEvenement(data: any) {
+async function createEvenement(data: unknown) {
     const response = await postRequest(`/demo/event`, toApiEventPayload(data), 'createEvenement');
     return normalizeSingleEventResponse(response);
 }
 
 
-async function updateEvenement(id: string, data: any) {
+async function updateEvenement(id: string, data: unknown) {
     return await putRequest(`/demo/event/${id}`, toApiEventPayload(data), 'updateEvenement');
 }
 
@@ -201,31 +217,38 @@ async function deleteEvenements(ids: string[]) {
     return await deleteRequest(`/demo/event`, { ids }, 'deleteEvenements' );
 }
 
-async function updateEvenementAndRessource(id: string, data: any) {
-    const payload = {
+async function updateEvenementAndRessource(id: string, input: unknown) {
+    const data = requireRecord(input);
+    const resource = isRecord(data.Ressource) ? data.Ressource : null;
+    const apiPayload = {
         ...toApiEventPayload(data),
         Ressource: {
-            CouleurFondPlanningRessource: data?.CouleurFondPlanningRessource ?? data?.Ressource?.CouleurFondPlanningRessource ?? null,
-            CouleurBordurePlanningRessource: data?.CouleurBordurePlanningRessource ?? data?.Ressource?.CouleurBordurePlanningRessource ?? null,
-            CouleurTextePlanningRessource: data?.CouleurTextePlanningRessource ?? data?.Ressource?.CouleurTextePlanningRessource ?? null,
-            IdPlanningImage: data?.IdPlanningImage ?? data?.Ressource?.IdPlanningImage ?? null,
+            CouleurFondPlanningRessource: data.CouleurFondPlanningRessource ?? resource?.CouleurFondPlanningRessource ?? null,
+            CouleurBordurePlanningRessource: data.CouleurBordurePlanningRessource ?? resource?.CouleurBordurePlanningRessource ?? null,
+            CouleurTextePlanningRessource: data.CouleurTextePlanningRessource ?? resource?.CouleurTextePlanningRessource ?? null,
+            IdPlanningImage: data.IdPlanningImage ?? resource?.IdPlanningImage ?? null,
         },
     };    
-    return await putRequest(`/demo/event/updateRessourceAndEvent/${id}`, payload, 'updateEvenementAndRessource');
+    return await putRequest(`/demo/event/updateRessourceAndEvent/${id}`, apiPayload, 'updateEvenementAndRessource');
 }
 
-async function divideEvenement(id: string, data: any) {
+async function divideEvenement(id: string, data: unknown) {
     const payload = {
         ...toApiEventPayload(data),
     };
     return await putRequest(`/demo/event/divide/${id}`, payload, 'divideEvenement');
 }
 
-async function repeatEvenement(repeatData: any) {
-    const payload = {
+async function repeatEvenement(input: unknown) {
+    const repeatData = requireRecord(input);
+    const eventId = repeatData.IdPlanningEvenement;
+    if (typeof eventId !== 'number' && typeof eventId !== 'string') {
+        throw new TypeError("L'identifiant de l'evenement a repeter est invalide.");
+    }
+    const apiPayload = {
        ...toApiEventPayload(repeatData)
     };    
-    return await postRequest(`/demo/event/repeat/${repeatData.IdPlanningEvenement}`, payload, 'repeatEvenement');
+    return await postRequest(`/demo/event/repeat/${eventId}`, apiPayload, 'repeatEvenement');
 }
 
 async function transferPlanning(data: {

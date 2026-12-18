@@ -4,16 +4,23 @@ import { FilterCategory, FilterConfig, ActiveFilters, FilterOption } from "../..
 import { Combobox } from "../ui/Combobox";
 import ressourceService from "@/app/service/ressource.service";
 
-const filterOptionsCache: Record<string, { timestamp: number; data: any }> = {};
+const filterOptionsCache: Record<string, { timestamp: number; data: Record<string, FilterOption[]> }> = {};
 const CACHE_DURATION_MS = 60 * 60 * 1000;
+
+const isFilterOption = (option: unknown): option is FilterOption =>
+  typeof option === 'object' &&
+  option !== null &&
+  'value' in option &&
+  typeof option.value === 'string' &&
+  'label' in option &&
+  typeof option.label === 'string';
 
 const normalizeFilterOptions = (options: unknown): FilterOption[] =>
   Array.isArray(options)
-    ? options.map(option =>
-        typeof option === 'string'
-          ? { value: option, label: option }
-          : option as FilterOption
-      )
+    ? options.flatMap((option): FilterOption[] => {
+        if (typeof option === 'string') return [{ value: option, label: option }];
+        return isFilterOption(option) ? [option] : [];
+      })
     : [];
 
 type FilterModalProps = {

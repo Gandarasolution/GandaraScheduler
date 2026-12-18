@@ -2,20 +2,11 @@ import React, { memo } from 'react';
 import { Appointment, Item } from '../../types';
 import EmployeeRow from './EmployeeRow';
 import GroupRow from './GroupRow';
+import { VisibleCalendarRow } from '../../hooks/calendar/useCalendarVirtualization';
 
 interface CalendarRowsProps {
   mainScrollRef: React.RefObject<HTMLDivElement>;
-  visibleRows: {
-    start: number;
-    end: number;
-    index: number;
-    domId: string;
-    type: 'group' | 'employee';
-    id: string | number;
-    uniqueKey: string;
-    data: any;
-    height: number;
-  }[];
+  visibleRows: VisibleCalendarRow[];
   dayInTimeline: number[];
   todayIndex: number;
   isFullDay: boolean;

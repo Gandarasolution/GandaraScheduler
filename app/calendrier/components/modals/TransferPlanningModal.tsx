@@ -12,8 +12,14 @@ type TransferPlanningModalProps = {
   isOpen: boolean;
   sourceEmployee: User | null;
   onClose: () => void;
-  onSuccess?: (data: any) => void;
+  onSuccess?: (data: TransferPlanningResult) => void;
 };
+
+interface TransferPlanningResult {
+  NombreEvenementsTransferes: number | string;
+  NomPersonnelSource: string;
+  NomPersonnelCible: string;
+}
 
 type ApiResponse<T> = {
   success?: boolean;
@@ -37,6 +43,19 @@ function getResponseData<T>(response: ApiResponse<T> | T): T | null {
     return (response as ApiResponse<T>).data ?? null;
   }
   return (response as T) ?? null;
+}
+
+function isTransferPlanningResult(data: unknown): data is TransferPlanningResult {
+  if (typeof data !== "object" || data === null) return false;
+  return (
+    "NombreEvenementsTransferes" in data &&
+    (typeof data.NombreEvenementsTransferes === "number" ||
+      typeof data.NombreEvenementsTransferes === "string") &&
+    "NomPersonnelSource" in data &&
+    typeof data.NomPersonnelSource === "string" &&
+    "NomPersonnelCible" in data &&
+    typeof data.NomPersonnelCible === "string"
+  );
 }
 
 export default function TransferPlanningModal({
@@ -158,6 +177,10 @@ export default function TransferPlanningModal({
 
       if (response?.success === false || response?.data === false) {
         throw new Error(response.message || "Le transfert n'a pas pu être effectué.");
+      }
+
+      if (!isTransferPlanningResult(response.data)) {
+        throw new Error("La réponse du transfert est invalide.");
       }
 
       onSuccess?.(response.data);

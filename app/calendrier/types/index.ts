@@ -324,7 +324,7 @@ export interface Filter {
   /** Type de filtre à appliquer */
   type: FilterType;
   /** Valeur du filtre */
-  value: any;
+  value: unknown;
 }
 
 /**
@@ -375,7 +375,7 @@ export interface DimensionItem {
   name: string;
   avatar?: string;
   groupId?: number;
-  data?: any; // Données additionnelles spécifiques à la dimension
+  data?: unknown; // Données additionnelles spécifiques à la dimension
 }
 
 
@@ -417,6 +417,9 @@ export interface User{
   Image?: string;
   /** Statut actif de l'utilisateur (défaut: true) */
   Actif?: boolean;
+  isActif?: boolean;
+  isResponsable?: boolean;
+  IdEquipe?: number | null;
   /** Indique si l'utilisateur est verrouillé (non modifiable) */
   isLocked?: {
     /** Statut de verrouillage */
@@ -454,3 +457,21 @@ export interface DayType {
   IdPlanningVue?: number | null;
   priorite: number | null;
 }
+
+export type {
+  ApiOperationResult,
+  ControlPanelActionResult,
+  DayManagementCategory,
+  DayManagementSetting,
+  DayTypeSettings,
+  NewDayTypePayload,
+  NonWorkingDate,
+  NonWorkingDateDisplay,
+  NonWorkingDatesSettings,
+  TeamManagementCategory,
+  TeamAssignment,
+  TeamManagementEmployee,
+  TeamManagementSetting,
+  TeamMembersSettings,
+  TeamSettings,
+} from "./controlPanel";

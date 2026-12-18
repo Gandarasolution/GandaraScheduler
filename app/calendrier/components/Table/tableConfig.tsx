@@ -32,19 +32,15 @@ export interface TableConfigDeps {
 }
 
     // 1. Renderer pour les images de Chantiers / Paie (Affiche un mini AppointmentItem)
-    const imageRendererChantierAndPaie = (value: any, item: any, deps: TableConfigDeps) => {
-        ////console.log('Rendering image for item:', item);
-        const Item = { 
-            ...item, 
-            IdPlanningRessource: Number(item.IdPlanningRessource), 
-            droits:{canView:true, canAdd:false, canEdit:false, canDelete:false}
-        }
+    const imageRendererChantierAndPaie = (value: unknown, item: GenericDataItem, deps: TableConfigDeps) => {
+        const resource = deps.ressources?.[Number(item.IdPlanningRessource)];
+        if (!resource) return null;
         return (
             <AppointmentItem
                 appointment={{
                     IdPlanningEvenement: 0,
                     AnnotationPlanningEvenement: '',
-                    IdPlanningRessource: Item.IdPlanningRessource,
+                    IdPlanningRessource: resource.IdPlanningRessource,
                     DebutPlanningEvenement: 0,
                     FinPlanningEvenement: 1000,
                     IdEmploye: 0,
@@ -52,7 +48,7 @@ export interface TableConfigDeps {
                 }}
                 isFullDay={false}
                 isMobile={false}
-                event={Item}
+                event={resource}
                 chargeeAffaire=''
                 source='demo'
                 className='pointer-events-none!'
@@ -62,8 +58,9 @@ export interface TableConfigDeps {
     };
 
   // 2. Renderer pour les valeurs importantes (Alertes rouges)
-const analyseChantierRender = (value: any, item: any, attributeKey: string) => {
-const apValue = parseFloat(value) || 0;
+const analyseChantierRender = (value: unknown, item: GenericDataItem, attributeKey: string) => {
+const displayValue = typeof value === "number" || typeof value === "string" ? String(value) : "";
+const apValue = parseFloat(displayValue) || 0;
 
 // Logique: Si AP > 100% ou Solde < 0, on affiche en rouge
 if ((attributeKey === 'AP' && apValue > 100) || (attributeKey === 'SP' && apValue < 0)) {
@@ -92,19 +89,19 @@ if ((attributeKey === 'AP' && apValue > 100) || (attributeKey === 'SP' && apValu
             strokeLinejoin="round"
         />
         </svg>
-        <span className="text-red-600 poppins font-medium">{getWithSeparator(String(value), attributeKey)}</span>
+        <span className="text-red-600 poppins font-medium">{getWithSeparator(displayValue, attributeKey)}</span>
     </div>
     );
 }
 return (
     <div className='flex items-center justify-end w-full h-full'>
-    <span className="poppins">{getWithSeparator(String(value), attributeKey)}</span>
+    <span className="poppins">{getWithSeparator(displayValue, attributeKey)}</span>
     </div>
 );
 };
 
   // 3. Renderer pour l'image des employés (Avatar rond)
-const imageRendererEmployee = (value: any, item: User, deps: TableConfigDeps) => {
+const imageRendererEmployee = (value: unknown, item: User, deps: TableConfigDeps) => {
     const isInactive = item.Actif === false;
     return (
         <div className="relative inline-block" style={{ opacity: isInactive ? 0.5 : 1 }}>
@@ -125,6 +122,17 @@ const imageRendererEmployee = (value: any, item: User, deps: TableConfigDeps) =>
     );
 };
 
+const isUserRow = (item: GenericDataItem): item is GenericDataItem & User =>
+    typeof item.IdPersonnel === "number" &&
+    typeof item.Nom === "string" &&
+    typeof item.Prenom === "string" &&
+    (item.Type === "SALARIE" || item.Type === "INTERIM") &&
+    (typeof item.PoleActivite === "number" || item.PoleActivite === null) &&
+    (typeof item.Equipe === "number" || item.Equipe === null);
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+    typeof value === "object" && value !== null && !Array.isArray(value);
+
 export const getTableStructure = (viewType: string, deps: TableConfigDeps = {}): CategoryStructure[] => {
     if (viewType === 'chantier-table') 
         return [
@@ -138,27 +146,28 @@ export const getTableStructure = (viewType: string, deps: TableConfigDeps = {}):
                     { key: 'DateFin', label: 'Date Fin', type:'date', width:100 },
                     { key: 'Code',  label: 'Code', type:'string', width:85 },
                     { key: 'Identifiant',  label: 'Identifiant', type:'string' /*width:125 */, 
-                        renderer: (value: string) => (
+                        renderer: (value: unknown) => (
                         <div className="flex items-center justify-start w-full h-full">
-                            <span className="poppins break-words">{value}</span>
+                            <span className="poppins break-words">{String(value ?? "")}</span>
                         </div>
                         )},
-                    { key: 'Libelle' , label: 'Libellé', type:'string', renderer: (value: string) => (
+                    { key: 'Libelle' , label: 'Libellé', type:'string', renderer: (value: unknown) => (
                         <div className="flex items-center justify-start w-full h-full">
-                            <span className="poppins break-words">{value}</span>
+                            <span className="poppins break-words">{String(value ?? "")}</span>
                         </div>
                     )},
                     { key: 'ChargeAffaire',  label: 'Chargé d\'Affaires', type:'string', /*width:140 */ },
                     { key: 'Etat', label: 'État', type:'string', width:140,
-                    renderer:(value: string) => {
+                    renderer:(value: unknown) => {
+                        const status = typeof value === "string" ? value : "";
                         const statusColors: Record<string, string> = {
                         //'Annulé': 'bg-red-100 text-red-800'
                         };
-                        const colorClass = statusColors[value] || 'bg-gray-100 text-gray-800';
+                        const colorClass = statusColors[status] || 'bg-gray-100 text-gray-800';
                         return (
                         <div className="flex items-center justify-center w-full h-full whitespace-nowrap">
                             <span className={`inline-flex h-[25px] justify-center items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${colorClass}`}>
-                            {value}
+                            {status}
                             </span>
                         </div>
                         );
@@ -171,13 +180,13 @@ export const getTableStructure = (viewType: string, deps: TableConfigDeps = {}):
                 key: 'AC',
                 label: 'Analyse Chantier',
                 attributes: [
-                    { key: 'TM',  label: 'Temps Marché', type:'string', width:80, renderer: (value: any, item: any) => analyseChantierRender(value, item, 'TM')},      // Temps Marché
-                    { key: 'HR',  label: 'Heures Réalisées', type:'string' , width:90, renderer: (value: any, item: any) => analyseChantierRender(value, item, 'HR')},       // Heures Réalisées
-                    { key: 'SH',  label: 'Solde Heures', type:'string', width:80, renderer: (value: any, item: any) => analyseChantierRender(value, item, 'SH') },       // Solde Heure
-                    { key: 'DPF',  label: 'Durée Planifiée', type:'string', width:85, renderer: (value: any, item: any) => analyseChantierRender(value, item, 'DPF') },    // Durée Planifiée
-                    { key: 'RPF',  label: 'Réalisé + Futur', type:'string', width:80, renderer: (value: any, item: any) => analyseChantierRender(value, item, 'RPF') },  // Réalisé + Future
-                    { key: 'AP',  label: 'Avancement Prévisionnel', type:'string', width:110, renderer:(value: any, item: any) => analyseChantierRender(value, item, 'AP') },       // Avancement Prév.
-                    { key: 'SP',  label: 'Solde P.', type:'string', width:100, renderer: (value: any, item: any) => analyseChantierRender(value, item, 'SP')}        // Solde Prév.
+                    { key: 'TM',  label: 'Temps Marché', type:'string', width:80, renderer: (value: unknown, item: GenericDataItem) => analyseChantierRender(value, item, 'TM')},      // Temps Marché
+                    { key: 'HR',  label: 'Heures Réalisées', type:'string' , width:90, renderer: (value: unknown, item: GenericDataItem) => analyseChantierRender(value, item, 'HR')},       // Heures Réalisées
+                    { key: 'SH',  label: 'Solde Heures', type:'string', width:80, renderer: (value: unknown, item: GenericDataItem) => analyseChantierRender(value, item, 'SH') },       // Solde Heure
+                    { key: 'DPF',  label: 'Durée Planifiée', type:'string', width:85, renderer: (value: unknown, item: GenericDataItem) => analyseChantierRender(value, item, 'DPF') },    // Durée Planifiée
+                    { key: 'RPF',  label: 'Réalisé + Futur', type:'string', width:80, renderer: (value: unknown, item: GenericDataItem) => analyseChantierRender(value, item, 'RPF') },  // Réalisé + Future
+                    { key: 'AP',  label: 'Avancement Prévisionnel', type:'string', width:110, renderer:(value: unknown, item: GenericDataItem) => analyseChantierRender(value, item, 'AP') },       // Avancement Prév.
+                    { key: 'SP',  label: 'Solde P.', type:'string', width:100, renderer: (value: unknown, item: GenericDataItem) => analyseChantierRender(value, item, 'SP')}        // Solde Prév.
                 ]
             }
         ] 
@@ -188,9 +197,9 @@ export const getTableStructure = (viewType: string, deps: TableConfigDeps = {}):
             label: '', 
             attributes: [
                 { key: 'Verrou', label: 'Verrou', width: 80, 
-                renderer: (value: boolean) => (          
+                renderer: (value: unknown) => (          
                     <div className="flex items-center justify-center">
-                    {value ? (
+                    {value === true ? (
                         <svg className="w-5 h-5 text-red-600" fill="currentColor" viewBox="0 0 20 20">
                         <path fillRule="evenodd" d="M5 9V7a5 5 0 0110 0v2a2 2 0 012 2v5a2 2 0 01-2 2H5a2 2 0 01-2-2v-5a2 2 0 012-2zm8-2v2H7V7a3 3 0 016 0z" clipRule="evenodd"/>
                         </svg>
@@ -206,9 +215,9 @@ export const getTableStructure = (viewType: string, deps: TableConfigDeps = {}):
                 { key: 'CodePlanningRessource', label: 'Code', width: 150},
                 { key: 'LibellePlanningRessource', label: 'Libellé' },
                 { key: 'Actif', label: 'ACTF', width: 70, 
-                renderer:(value: boolean) => (
+                renderer:(value: unknown) => (
                     <div className="flex items-center justify-center">
-                    <span className={`w-3 h-3 rounded-full ${value ? 'bg-green-600' : 'bg-red-600'}`}></span>
+                    <span className={`w-3 h-3 rounded-full ${value === true ? 'bg-green-600' : 'bg-red-600'}`}></span>
                     </div>
                 ) 
                 },
@@ -222,27 +231,29 @@ export const getTableStructure = (viewType: string, deps: TableConfigDeps = {}):
             key: 'all',
             label: '',
             attributes: [
-                { key: 'Image', label: '', sortable: false, width:60, renderer: (value: any, item: GenericDataItem) => imageRendererEmployee(value, item as unknown as User, deps)},
+                { key: 'Image', label: '', sortable: false, width:60, renderer: (value: unknown, item: GenericDataItem) => isUserRow(item) ? imageRendererEmployee(value, item, deps) : null},
                 { key: 'Code', label: 'Code', width: 100},
                 { key: 'Nom', label: 'Nom' },
                 { key: 'Prenom', label: 'Prénom'}, 
                 { key: 'Equipe', label: 'Équipe', 
-                    renderer: (value: any, item: GenericDataItem) => {
+                    renderer: (value: unknown, item: GenericDataItem) => {
+                        const teamId = Number(value);
                         if (!deps?.hasPermission?.(172, 3) || !deps?.hasPermission?.(234, 3)) {
                             return (
                                 <div className="flex items-center justify-center w-full h-full">
-                                    <span className="poppins">{deps?.initialTeams?.[value]?.Nom || 'Aucune équipe'}</span>
+                                    <span className="poppins">{deps?.initialTeams?.[teamId]?.Nom || 'Aucune équipe'}</span>
                                 </div>
                             );
                         }
 
+                        const lock = isRecord(item.isLocked) ? item.isLocked : null;
                         if (
-                            item.isLocked &&
-                            item.isLocked.status &&
-                            Number(item.isLocked.updatedById) !== Number(deps?.user?.IdPersonnel)
+                            lock?.status === true &&
+                            Number(lock.updatedById) !== Number(deps?.user?.IdPersonnel)
                         ) {
                             const lockerName =
-                            item.isLocked.updatedByNom || `l'utilisateur #${item.isLocked.updatedById}`;
+                            (typeof lock.updatedByNom === "string" ? lock.updatedByNom : null) ||
+                            `l'utilisateur #${String(lock.updatedById ?? "")}`;
                             const lockMessage = `L'employé est verrouillé par ${lockerName}`;
 
                             return (
@@ -258,9 +269,10 @@ export const getTableStructure = (viewType: string, deps: TableConfigDeps = {}):
                             );
                         }
 
+                        if (!isUserRow(item)) return null;
                         return (
                             <TeamSelectCell
-                                item={item as unknown as User}
+                                item={item}
                                 initialTeams={deps?.initialTeams || {}}
                                 onTeamChange={deps?.onTeamChange || (async () => ({ success: true }))}
                                 setNotification={deps?.setNotification || (() => {})}
@@ -271,14 +283,15 @@ export const getTableStructure = (viewType: string, deps: TableConfigDeps = {}):
                     },
                 },
                 { key: 'Type', label: 'Type', 
-                    renderer: (value: string) => {
+                    renderer: (value: unknown) => {
+                    const employeeType = typeof value === "string" ? value : "";
                     const typeColors: Record<string, string> = {
                         'INTERIM': 'bg-interim text-white',
                         'SALARIE': 'bg-employee text-white',
                     };
-                    const colorClass = typeColors[value] || 'bg-gray-100 text-gray-800';
+                    const colorClass = typeColors[employeeType] || 'bg-gray-100 text-gray-800';
                     // Capitalize first letter
-                    const label = value ? value.charAt(0).toUpperCase() + value.slice(1) : '';
+                    const label = employeeType ? employeeType.charAt(0).toUpperCase() + employeeType.slice(1) : '';
                     
                     return (
                         <div className="flex items-center justify-center w-full h-full">
@@ -291,13 +304,13 @@ export const getTableStructure = (viewType: string, deps: TableConfigDeps = {}):
                 },
                 ...deps?.hasPermission?.(234, 3) ? [
                     { key: 'actions', label: 'Actions', sortable: false, width: 220,
-                        renderer: (_value: any, item: GenericDataItem) => (
+                        renderer: (_value: unknown, item: GenericDataItem) => (
                             <div className="flex items-center justify-center w-full h-full">
                                 <button
                                     type="button"
                                     onClick={(event) => {
                                         event.stopPropagation();
-                                        deps.onTransfer?.(item as unknown as User);
+                                        if (isUserRow(item)) deps.onTransfer?.(item);
                                     }}
                                     className="flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-white border border-primary rounded-lg bg-primary-500 hover:bg-primary-600 transition-colors cursor-pointer"
                                 >
@@ -329,7 +342,6 @@ export const getTableStructure = (viewType: string, deps: TableConfigDeps = {}):
                     onDoubleClick={() => {
                         //console.log('Double click on item:', item);
                         const Item = { ...item, IdPlanningRessource: Number(item.IdPlanningRessource)}
-                        if (deps.ressources) deps.ressources[Number(Item.IdPlanningRessource)] = Item as unknown as AutreItem; // Assurer que la ressource est à jour
 
                         const newAppointment: Appointment = {
                             IdPlanningEvenement: 0,
@@ -343,9 +355,9 @@ export const getTableStructure = (viewType: string, deps: TableConfigDeps = {}):
                         if (deps.handleOpenEditModal) deps.handleOpenEditModal(newAppointment);
                     }}
                 >
-                    {(item as any).Image?.image ? (
+                    {(isRecord(item.Image) && typeof item.Image.image === "string") ? (
                         <img
-                            src={(item as any).Image.image}
+                            src={item.Image.image}
                             alt="Employee"
                             className="w-10 h-10 rounded-lg"
                         />
@@ -366,8 +378,8 @@ export const getTableStructure = (viewType: string, deps: TableConfigDeps = {}):
                 width: { min: 200, weight: 2 },
                 renderer: (value, item) => (
                 <div className="flex flex-col">
-                    <span className="font-semibold text-primary">{item.LibellePlanningRessource}</span>
-                    <span className="text-xs text-secondary">{item.CodePlanningRessource}</span>
+                    <span className="font-semibold text-primary">{String(item.LibellePlanningRessource ?? "")}</span>
+                    <span className="text-xs text-secondary">{String(item.CodePlanningRessource ?? "")}</span>
                 </div>
                 )
             },
@@ -379,7 +391,7 @@ export const getTableStructure = (viewType: string, deps: TableConfigDeps = {}):
                 align: 'center',
                 width: 150,
                 renderer: (value, item) => {
-                const isActive = 'Actif' in item ? (item as any).Actif : true;
+                const isActive = typeof item.Actif === "boolean" ? item.Actif : true;
                 return (
                     <div className="flex items-center justify-center">
                     {isActive ? (
@@ -413,8 +425,8 @@ export const getTableStructure = (viewType: string, deps: TableConfigDeps = {}):
   
 interface TeamSelectCellProps {
   item: User;
-  initialTeams: Record<number, any>;
-  onTeamChange: (item: any, newGroupId: number | null) => Promise<{ success: boolean }>;
+  initialTeams: Record<number, Equipe>;
+  onTeamChange: (item: User, newGroupId: number | null) => Promise<{ success: boolean }>;
   setNotification: (message: string) => void;
   lockEmployee: (id: number, nomPersonnel: string) => Promise<void>;
   unlockEmployee: (id: number) => Promise<void>;
@@ -526,7 +538,7 @@ const TeamSelectCell = ({
         }`}
       >
         <option value="">Aucune équipe</option>
-        {Object.values(initialTeams).map((team: any) => (
+        {Object.values(initialTeams).map((team) => (
           <option key={team.Id} value={team.Id}>
             {team.Nom}
           </option>

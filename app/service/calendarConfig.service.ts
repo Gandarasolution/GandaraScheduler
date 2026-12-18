@@ -29,11 +29,11 @@ async function removeNonWorkingDatesFromPlanning(idDate: number) {
   return await deleteRequest(`/demo/planning/${idDate}/non-working-dates`, {}, 'removeNonWorkingDatesFromPlanning');
 }
 
-async function createCalendarConfig(data: any) {
+async function createCalendarConfig(data: object) {
   return await postRequest('/demo/planning/vue', data, 'createCalendarConfig');
 }
 
-async function updateCalendarConfig(id: number, data: any) {
+async function updateCalendarConfig(id: number, data: object) {
   return await putRequest(`/demo/planning/vue/${id}`, data, 'updateCalendarConfig');
 }
 

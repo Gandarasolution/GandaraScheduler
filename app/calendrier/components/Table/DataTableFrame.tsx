@@ -88,7 +88,10 @@ import type { ChantierItem, AbsenceItem, AutreItem } from '@/app/calendrier/type
 /**
  * Type générique pour un élément de données
  */
-export type GenericDataItem = Record<string, any> & { id: number | string };
+export type GenericDataItem = Record<string, unknown> & { id: number | string };
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
 
 /**
  * Type pour les fonctions de calcul dynamiques
@@ -99,7 +102,7 @@ export type ComputedField<T = GenericDataItem> = (item: T) => string | number;
  * Type pour les renderers personnalisés
  */
 export type CellRenderer<T = GenericDataItem> = (
-  value: any,
+  value: unknown,
   item: T,
   attributeKey: string
 ) => React.ReactNode;
@@ -129,7 +132,7 @@ export type PaginatedInitialItem = ChantierItem | AbsenceItem | AutreItem;
 /**
  * Interface pour la structure des attributs
  */
-export interface AttributeConfig {
+export interface AttributeConfig<T = GenericDataItem> {
   /** Clé unique de l'attribut */
   key: string;
   /** Sous-clé pour les attributs imbriqués */
@@ -139,7 +142,7 @@ export interface AttributeConfig {
   /** Type de données (pour le tri et l'affichage) */
   type?: 'string' | 'number' | 'date' | 'boolean' | 'custom' | 'hidden-column';
   /** Renderer personnalisé pour cette colonne */
-  renderer?: CellRenderer;
+  renderer?: CellRenderer<T>;
   /** Indique si c'est une propriété de base de l'objet */
   isBaseProperty?: boolean;
   /** Indique si la colonne peut être triée */
@@ -155,13 +158,13 @@ export interface AttributeConfig {
 /**
  * Interface pour la structure des catégories
  */
-export interface CategoryStructure {
+export interface CategoryStructure<T = GenericDataItem> {
   /** Clé unique de la catégorie */
   key: string;
   /** Label affiché pour le groupe */
   label: string;
   /** Liste des attributs de cette catégorie */
-  attributes: AttributeConfig[];
+  attributes: AttributeConfig<T>[];
 }
 
 /**
@@ -187,7 +190,7 @@ export interface DataTableFrameProps<T extends GenericDataItem = GenericDataItem
   /** Styles inline */
   style?: React.CSSProperties;
   /** Structure des catégories et colonnes */
-  categoriesStructure: CategoryStructure[];
+  categoriesStructure: CategoryStructure<T>[];
   /** Données à afficher */
   items?: T[] | null;
   /** Élément à afficher pendant le chargement des données */
@@ -221,7 +224,7 @@ export interface DataTableFrameProps<T extends GenericDataItem = GenericDataItem
   /** Callback lors du clic sur une ligne */
   onRowClick?: (item: T) => void;
   /** Callback lors du double-clic sur une cellule */
-  onCellDoubleClick?: (item: T, attributeKey: string, value: any) => void;
+  onCellDoubleClick?: (item: T, attributeKey: string, value: unknown) => void;
   /** Tri initial */
   defaultSort?: {
     key: string;
@@ -234,43 +237,12 @@ export interface DataTableFrameProps<T extends GenericDataItem = GenericDataItem
   /** Clé pour forcer le rafraîchissement des données (si pagination) */
   refreshKey?: number;
   /** Événement temps réel pour mettre à jour le tableau sans appel API */
-  realtimeUpdate?: { action: string; data: any } | null;
+  realtimeUpdate?: { action: string; data: unknown } | null;
 }
 
 /**
  * Composant DataTableFrame - Tableau générique et réutilisable
  */
-export interface DataTableFrameProps<T extends GenericDataItem = GenericDataItem> {
-  className?: string;
-  style?: React.CSSProperties;
-  categoriesStructure: CategoryStructure[];
-  items?: T[] | null;
-  loadingElement?: React.ReactNode;
-  isRowsLoading?: boolean;
-  containerWidth?: number;
-  customRenderers?: Record<string, CellRenderer<T>>;
-  enableHighlight?: boolean;
-  showGroupHeaders?: boolean;
-  headerClassName?: string;
-  FontSize?: number;
-  heightCell?: number;
-  cellPadding?: number;
-  withHeader?: boolean;
-  customHeader?: React.ReactNode;
-  showColumnVisibilityToggle?: boolean;
-  onRightClick?: (item: T, e: React.MouseEvent) => void;
-  onRowClick?: (item: T) => void;
-  onCellDoubleClick?: (item: T, attributeKey: string, value: any) => void;
-  defaultSort?: {
-    key: string;
-    direction: 'asc' | 'desc';
-  };
-  enablePagination?: boolean;
-  paginatedSearchFunction?: PaginatedSearchFunction<T>;
-  refreshKey?: number;
-  realtimeUpdate?: { action: string; data: any } | null;
-}
-
 const DataTableFrame = <T extends GenericDataItem = GenericDataItem>({
   className = '',
   style,
@@ -392,7 +364,7 @@ const DataTableFrame = <T extends GenericDataItem = GenericDataItem>({
 
   const [itemHoveredId, setItemHoveredId] = useState<string | number | null>(null);
   const [columnHoveredKey, setColumnHoveredKey] = useState<string | null>(null);
-  const [categoriesStructure, setCategoriesStructure] = useState<CategoryStructure[]>(categoriesStructureSource);
+  const [categoriesStructure, setCategoriesStructure] = useState<CategoryStructure<T>[]>(categoriesStructureSource);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [isPaginationLoading, setIsPaginationLoading] = useState(false);
@@ -415,7 +387,7 @@ const DataTableFrame = <T extends GenericDataItem = GenericDataItem>({
   useEffect(() => {
     setCategoriesStructure( 
       categoriesStructureSource.map(category => {
-        const updatedAttributes: AttributeConfig[] = [];
+        const updatedAttributes: AttributeConfig<T>[] = [];
         
         category.attributes.forEach(attr => {
           const isHidden = hiddenColumns.has(attr.key);
@@ -446,11 +418,13 @@ const DataTableFrame = <T extends GenericDataItem = GenericDataItem>({
         return item;
       }
 
-      const source = item as any;
       return {
         ...item,
-        id: source?.IdPlanningRessource ?? source?.Id ?? `generated-${index}`,
-      } as T;
+        id:
+          Reflect.get(item, "IdPlanningRessource") ??
+          Reflect.get(item, "Id") ??
+          `generated-${index}`,
+      };
     });
   }, []);
 
@@ -572,7 +546,7 @@ const DataTableFrame = <T extends GenericDataItem = GenericDataItem>({
 
       setIsPaginationLoading(true);
       const timeoutId = setTimeout(() => {
-        setRemotePageItems(normalizeItemsWithId(([]) as unknown as T[]));
+        setRemotePageItems(normalizeItemsWithId([]));
         fetchPage(1);
       }, 500);
 
@@ -600,7 +574,9 @@ const DataTableFrame = <T extends GenericDataItem = GenericDataItem>({
   useEffect(() => {
     if (!realtimeUpdate || !remotePageItems) return;
 
-    const { action, data } = realtimeUpdate;
+    const { action } = realtimeUpdate;
+    const data = isRecord(realtimeUpdate.data) ? realtimeUpdate.data : null;
+    if (!data) return;
     setRemotePageItems(prevItems => {
       if (!prevItems) return prevItems;
 
@@ -612,18 +588,24 @@ const DataTableFrame = <T extends GenericDataItem = GenericDataItem>({
           });
         
         case 'APPOINTMENT_AND_RESSOURCE_UPDATED':
+          if (!isRecord(data.ressources)) {
+            return prevItems;
+          }
+          {
+          const resource = data.ressources;
           return prevItems.map(item => {
-            if (Number(item.IdPlanningRessource || item.id) === Number(data.ressources.IdPlanningRessource)) {
+            if (Number(item.IdPlanningRessource || item.id) === Number(resource.IdPlanningRessource)) {
               return {
                 ...item,
-                CouleurFondPlanningRessource: data.ressources.CouleurFondPlanningRessource,
-                CouleurBordurePlanningRessource: data.ressources.CouleurBordurePlanningRessource,
-                CouleurTextePlanningRessource: data.ressources.CouleurTextePlanningRessource,
-                Image: data.ressources.IdPlanningImage,
+                CouleurFondPlanningRessource: resource.CouleurFondPlanningRessource,
+                CouleurBordurePlanningRessource: resource.CouleurBordurePlanningRessource,
+                CouleurTextePlanningRessource: resource.CouleurTextePlanningRessource,
+                Image: resource.IdPlanningImage,
               }
             }
             return item;
           });
+          }
 
         case 'RESSOURCE_UPDATED':
           return prevItems.map(item => {
@@ -634,8 +616,8 @@ const DataTableFrame = <T extends GenericDataItem = GenericDataItem>({
                   CouleurBordurePlanningRessource: data.CouleurBordurePlanningRessource,
                   CouleurTextePlanningRessource: data.CouleurTextePlanningRessource,
                   Image: data.IdPlanningImage,
-                  ...(data.LibellePlanningRubriquePersonnalise && { LibellePlanningRessource: data.LibellePlanningRubriquePersonnalise }),
-                  ...(data.CodePlanningRubriquePersonalise && { CodePlanningRessource: data.CodePlanningRubriquePersonalise }),
+                      ...(typeof data.LibellePlanningRubriquePersonnalise === "string" ? { LibellePlanningRessource: data.LibellePlanningRubriquePersonnalise } : {}),
+                      ...(typeof data.CodePlanningRubriquePersonalise === "string" ? { CodePlanningRessource: data.CodePlanningRubriquePersonalise } : {}),
                   ...(data.ActivePlanningRubriquePersonalise !== undefined && { Actif: data.ActivePlanningRubriquePersonalise })
               };
             }
@@ -744,16 +726,16 @@ const DataTableFrame = <T extends GenericDataItem = GenericDataItem>({
     )
   , [categoriesStructure]);
 
-  const getAttributeValue = useCallback((item: T, attribute: AttributeConfig): any => {
+  const getAttributeValue = useCallback((item: T, attribute: AttributeConfig<T>): unknown => {
     const { key, subKey } = attribute;
     if (subKey) {
-      const parentObject = item[subKey];
+      const parentObject = Reflect.get(item, subKey);
       if (parentObject && typeof parentObject === 'object') {
-        return parentObject[key];
+        return Reflect.get(parentObject, key);
       }
       return undefined;
     }
-    return item[key];
+    return Reflect.get(item, key);
   }, []);
 
   const sourceItems = useMemo(() => {
@@ -981,7 +963,7 @@ const DataTableFrame = <T extends GenericDataItem = GenericDataItem>({
     return calculateColumnWidths.map(width => `${width}px`).join(' ');
   }, [calculateColumnWidths]);
 
-  const renderAttributeValue = (value: any, attributeKey: string, item: T) => {
+  const renderAttributeValue = (value: unknown, attributeKey: string, item: T) => {
     if (customRenderers[attributeKey]) {
       return customRenderers[attributeKey](value, item, attributeKey);
     }

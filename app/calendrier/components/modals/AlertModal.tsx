@@ -7,7 +7,7 @@ type AlertModalProps = {
     isVisible: boolean;
     title: "Êtes-vous sûr de vouloir supprimer ce rendez-vous ?" | "Êtes-vous sûr de vouloir diviser ce rendez-vous ?" | string;
     onConfirm: () => void;
-    fetchToLockAppointment?: () => Promise<any>;
+    fetchToLockAppointment?: () => Promise<void>;
   };
   message?: string;
   confirmLabel?: string;

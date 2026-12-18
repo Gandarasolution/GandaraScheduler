@@ -1,4 +1,12 @@
-import { Equipe, User } from "@/app/calendrier/types";
+import {
+  ApiOperationResult,
+  Equipe,
+  TeamManagementCategory,
+  TeamManagementEmployee,
+  TeamManagementSetting,
+  TeamMembersSettings,
+  TeamSettings,
+} from "@/app/calendrier/types";
 import { useState, useMemo, useEffect, useRef, useCallback } from "react";
 import { SaveAction } from "./ControlPanelModal";
 import {
@@ -11,34 +19,122 @@ import { Combobox, Loader, TrashIcon } from "../..";
 import { UserX, Lock, Crown, Users } from "lucide-react";
 import { ComboboxOption } from "../../ui/Combobox";
 import { useAuth } from "@/app/calendrier/hooks/utils/AuthContext";
+import { getErrorMessage } from "@/app/calendrier/utils/errors";
 
 // ============================================================================
 // HELPERS RESPONSABLE & VERROUILLAGE
 // ============================================================================
-const isTeamLeader = (person: any): boolean => {
+const isTeamLeader = (person: TeamManagementEmployee): boolean => {
   return Boolean(person?.isResponsable);
 };
 
-const isEmployeeLocked = (person: any): boolean => {
+const isEmployeeLocked = (person: TeamManagementEmployee): boolean => {
   if (!person?.isLocked) return false;
   if (typeof person.isLocked === "boolean") return person.isLocked;
   return Boolean(person.isLocked.status);
 };
 
-const getEmployeeLockedByName = (person: any): string | null => {
+const getEmployeeLockedByName = (person: TeamManagementEmployee): string | null => {
   if (!person?.isLocked || typeof person.isLocked !== "object") return null;
-  return person.isLocked.UpdatedByNom ?? person.isLocked.updatedByNom ?? null;
+  const legacyName = Reflect.get(person.isLocked, "UpdatedByNom");
+  return typeof legacyName === "string"
+    ? legacyName
+    : person.isLocked.updatedByNom ?? null;
 };
 
-const extractTeamMembersArray = (payload: any): User[] | null => {
-  if (Array.isArray(payload)) return payload;
-  if (Array.isArray(payload?.data)) return payload.data;
-  if (Array.isArray(payload?.members)) return payload.members;
-  if (Array.isArray(payload?.personnel)) return payload.personnel;
-  return null;
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null;
+
+const getTeamAssignmentId = (value: unknown): string | null => {
+  if (value === null || value === undefined) return null;
+  if (typeof value !== "object") return String(value).trim();
+  const id =
+    Reflect.get(value, "Id") ??
+    Reflect.get(value, "id") ??
+    Reflect.get(value, "IdEquipe");
+  return id === undefined ? null : String(id).trim();
 };
 
-const getRawPersonTeamId = (person: any): string | null => {
+const parseTeamManagementEmployee = (value: unknown): TeamManagementEmployee | null => {
+  if (!isRecord(value)) return null;
+  const id = Number(value.IdPersonnel);
+  if (
+    !Number.isFinite(id) ||
+    typeof value.Nom !== "string" ||
+    typeof value.Prenom !== "string" ||
+    (value.Type !== "SALARIE" && value.Type !== "INTERIM") ||
+    (value.PoleActivite !== null && typeof value.PoleActivite !== "number")
+  ) {
+    return null;
+  }
+
+  const teamAssignment =
+    value.Equipe ??
+    value.IdEquipe ??
+    value.EquipeId ??
+    value.idEquipe ??
+    value.equipe_id ??
+    value.equipe;
+  const teamId = getTeamAssignmentId(teamAssignment);
+  const normalizedTeamId = teamId && Number.isFinite(Number(teamId)) ? Number(teamId) : null;
+  const lockValue = value.isLocked;
+  const isLocked =
+    typeof lockValue === "boolean"
+      ? lockValue
+      : isRecord(lockValue) && typeof lockValue.status === "boolean"
+        ? {
+            status: lockValue.status,
+            expiresAt: typeof lockValue.expiresAt === "number" ? lockValue.expiresAt : undefined,
+            updatedById: typeof lockValue.updatedById === "number" ? lockValue.updatedById : null,
+            updatedByNom: typeof lockValue.updatedByNom === "string" ? lockValue.updatedByNom : null,
+          }
+        : undefined;
+
+  return {
+    IdPersonnel: id,
+    Nom: value.Nom,
+    Prenom: value.Prenom,
+    Type: value.Type,
+    PoleActivite: value.PoleActivite,
+    Equipe: normalizedTeamId,
+    IdEquipe: normalizedTeamId,
+    EquipeId: getTeamAssignmentId(value.EquipeId) ?? undefined,
+    idEquipe: getTeamAssignmentId(value.idEquipe) ?? undefined,
+    equipe_id: getTeamAssignmentId(value.equipe_id) ?? undefined,
+    equipe: getTeamAssignmentId(value.equipe) ?? undefined,
+    EquipeNom: typeof value.EquipeNom === "string" ? value.EquipeNom : undefined,
+    NomEquipe: typeof value.NomEquipe === "string" ? value.NomEquipe : undefined,
+    Code: typeof value.Code === "string" ? value.Code : undefined,
+    Image: typeof value.Image === "string" ? value.Image : undefined,
+    Actif: typeof value.Actif === "boolean" ? value.Actif : undefined,
+    isActif: typeof value.isActif === "boolean" ? value.isActif : undefined,
+    isResponsable: typeof value.isResponsable === "boolean" ? value.isResponsable : undefined,
+    isLocked,
+  };
+};
+
+const extractTeamMembersArray = (payload: unknown): TeamManagementEmployee[] | null => {
+  let members: unknown;
+  if (Array.isArray(payload)) {
+    members = payload;
+  } else if (isRecord(payload)) {
+    members = Array.isArray(payload.data)
+      ? payload.data
+      : Array.isArray(payload.members)
+        ? payload.members
+        : payload.personnel;
+  }
+  if (!Array.isArray(members)) return null;
+
+  const parsedMembers = members.map(parseTeamManagementEmployee);
+  return parsedMembers.every(
+    (member): member is TeamManagementEmployee => member !== null
+  )
+    ? parsedMembers
+    : null;
+};
+
+const getRawPersonTeamId = (person: TeamManagementEmployee): string | null => {
   if (!person) return null;
   const rawEquipe =
     person.Equipe ??
@@ -50,13 +146,7 @@ const getRawPersonTeamId = (person: any): string | null => {
 
   if (rawEquipe === null || rawEquipe === undefined) return null;
 
-  let teamId: string | null = null;
-  if (typeof rawEquipe === "object") {
-    const objId = rawEquipe.Id ?? rawEquipe.id ?? rawEquipe.IdEquipe;
-    if (objId !== null && objId !== undefined) teamId = String(objId).trim();
-  } else {
-    teamId = String(rawEquipe).trim();
-  }
+  const teamId = getTeamAssignmentId(rawEquipe);
 
   if (
     !teamId ||
@@ -84,12 +174,12 @@ const TeamMembersEditor = ({
   canAdd,
   canDelete,
 }: {
-  setting: any;
+  setting: TeamMembersSettings;
   selectedTeamId: string | null;
   selectedTeam?: Equipe;
   teams?: Equipe[];
-  globalEmployees?: User[];
-  lastMercureEvent: { action: string; data: any } | null;
+  globalEmployees?: TeamManagementEmployee[];
+  lastMercureEvent: { action: string; data: unknown } | null;
   canAdd: boolean;
   canDelete: boolean;
 }) => {
@@ -101,19 +191,19 @@ const TeamMembersEditor = ({
   const [isAdding, setIsAdding] = useState(false);
   const [removingIds, setRemovingIds] = useState<Record<number, boolean>>({});
   const [formError, setFormError] = useState<string | null>(null);
-  const [pendingRemoveMember, setPendingRemoveMember] = useState<User | null>(null);
+  const [pendingRemoveMember, setPendingRemoveMember] = useState<TeamManagementEmployee | null>(null);
 
   // États ajout / suppression responsables (indépendants par IdPersonnel)
   const [isLeadersEditorOpen, setIsLeadersEditorOpen] = useState(false);
   const [selectedLeaderIds, setSelectedLeaderIds] = useState<string[]>([]);
   const [isSavingLeaders, setIsSavingLeaders] = useState(false);
   const [removingLeaderIds, setRemovingLeaderIds] = useState<Record<number, boolean>>({});
-  const [pendingRemoveLeader, setPendingRemoveLeader] = useState<User | null>(null);
+  const [pendingRemoveLeader, setPendingRemoveLeader] = useState<TeamManagementEmployee | null>(null);
 
   // Données globales et liste brute retournée par fetchTeamMembers
-  const [allPersonnel, setAllPersonnel] = useState<User[]>([]);
+  const [allPersonnel, setAllPersonnel] = useState<TeamManagementEmployee[]>([]);
   const [isLoadingAllPersonnel, setIsLoadingAllPersonnel] = useState(false);
-  const [members, setMembers] = useState<User[]>([]);
+  const [members, setMembers] = useState<TeamManagementEmployee[]>([]);
   const [isLoadingMembers, setIsLoadingMembers] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -122,7 +212,7 @@ const TeamMembersEditor = ({
   const [transferChoices, setTransferChoices] = useState<Record<string, boolean>>({});
 
   const settingRef = useRef(setting);
-  const allPersonnelRef = useRef<User[]>(allPersonnel);
+  const allPersonnelRef = useRef<TeamManagementEmployee[]>(allPersonnel);
 
   useEffect(() => {
     settingRef.current = setting;
@@ -134,12 +224,12 @@ const TeamMembersEditor = ({
 
   // Applique la liste exacte renvoyée par l'API ou Mercure (même format que fetchTeamMembers)
   const applyTeamMembersList = useCallback(
-    (teamId: number, nextMembersList: User[]) => {
+    (teamId: number, nextMembersList: TeamManagementEmployee[]) => {
       if (selectedTeamId && Number(selectedTeamId) === teamId) {
         setMembers(nextMembersList);
       }
 
-      const nextMembersMap = new Map(
+      const nextMembersMap = new Map<number, TeamManagementEmployee>(
         nextMembersList.map((m) => [Number(m.IdPersonnel), m])
       );
 
@@ -149,23 +239,22 @@ const TeamMembersEditor = ({
           const inList = nextMembersMap.get(empId);
 
           if (inList) {
-            const resolvedTeam =
-              inList.Equipe !== undefined ? inList.Equipe : (p as any).Equipe;
+            const resolvedTeam = inList.Equipe ?? p.Equipe;
             return {
               ...p,
               Equipe: resolvedTeam,
               IdEquipe: resolvedTeam,
-              isResponsable: Boolean((inList as any).isResponsable),
-            } as User;
+              isResponsable: Boolean(inList.isResponsable),
+            };
           }
 
-          if (Number((p as any).Equipe ?? (p as any).IdEquipe) === teamId) {
+          if (Number(p.Equipe ?? p.IdEquipe) === teamId) {
             return {
               ...p,
               Equipe: null,
               IdEquipe: null,
               isResponsable: false,
-            } as User;
+            };
           }
 
           return p;
@@ -183,17 +272,16 @@ const TeamMembersEditor = ({
 
     settingRef.current
       .fetAllPersonnel()
-      .then((res: any) => {
+      .then((res: unknown) => {
         if (!isMounted) return;
-        if (Array.isArray(res)) {
-          setAllPersonnel(res);
-        } else if (res?.success && Array.isArray(res.data)) {
-          setAllPersonnel(res.data);
+        const parsedMembers = extractTeamMembersArray(res);
+        if (parsedMembers) {
+          setAllPersonnel(parsedMembers);
         } else {
           setAllPersonnel([]);
         }
       })
-      .catch((err: any) => {
+      .catch((err: unknown) => {
         if (!isMounted) return;
         console.error("Erreur lors du chargement de tout le personnel :", err);
         setAllPersonnel([]);
@@ -211,7 +299,7 @@ const TeamMembersEditor = ({
   useEffect(() => {
     if (!Array.isArray(globalEmployees) || globalEmployees.length === 0) return;
 
-    const globalMap = new Map(
+    const globalMap = new Map<number, TeamManagementEmployee>(
       globalEmployees.map((emp) => [Number(emp.IdPersonnel), emp])
     );
 
@@ -221,13 +309,10 @@ const TeamMembersEditor = ({
         if (!updated) return p;
         return {
           ...p,
-          isLocked: (updated as any).isLocked,
-          Equipe: (updated as any).Equipe ?? (p as any).Equipe,
-          IdEquipe: (updated as any).Equipe ?? (p as any).IdEquipe,
-          isResponsable:
-            (updated as any).isResponsable !== undefined
-              ? Boolean((updated as any).isResponsable)
-              : (p as any).isResponsable,
+          isLocked: updated.isLocked,
+          Equipe: updated.Equipe ?? p.Equipe,
+          IdEquipe: updated.Equipe ?? p.IdEquipe,
+          isResponsable: updated.isResponsable ?? p.isResponsable,
         };
       })
     );
@@ -242,16 +327,13 @@ const TeamMembersEditor = ({
             if (!updated) return m;
             return {
               ...m,
-              isLocked: (updated as any).isLocked,
-              Equipe: (updated as any).Equipe,
-              isResponsable:
-                (updated as any).isResponsable !== undefined
-                  ? Boolean((updated as any).isResponsable)
-                  : (m as any).isResponsable,
+              isLocked: updated.isLocked,
+              Equipe: updated.Equipe,
+              isResponsable: updated.isResponsable ?? m.isResponsable,
             };
           })
           .filter((m) => {
-            const empTeam = (m as any).Equipe;
+            const empTeam = m.Equipe;
             const keepAsExternalLeader = isTeamLeader(m);
             return (
               keepAsExternalLeader ||
@@ -262,10 +344,10 @@ const TeamMembersEditor = ({
           });
 
         const existingIds = new Set(updatedExisting.map((m) => Number(m.IdPersonnel)));
-        const newlyAssigned: User[] = [];
+        const newlyAssigned: TeamManagementEmployee[] = [];
         for (const emp of globalEmployees) {
           const empId = Number(emp.IdPersonnel);
-          if (Number((emp as any).Equipe) === currentTeamIdNum && !existingIds.has(empId)) {
+          if (Number(emp.Equipe) === currentTeamIdNum && !existingIds.has(empId)) {
             existingIds.add(empId);
             newlyAssigned.push(emp);
           }
@@ -282,40 +364,50 @@ const TeamMembersEditor = ({
   useEffect(() => {
     if (!lastMercureEvent) return;
     const { action, data } = lastMercureEvent;
+    const eventData = isRecord(data) ? data : null;
 
     if (action === "EMPLOYEE_LOCKED" || action === "EMPLOYEE_UNLOCKED") {
-      const empId = Number(data?.employeeId);
+      const empId = Number(eventData?.employeeId);
+      const eventLock = eventData?.isLocked;
+      const eventLockRecord = isRecord(eventLock) ? eventLock : null;
       const lockState =
         action === "EMPLOYEE_LOCKED"
           ? {
               status: true,
-              ...(typeof data?.isLocked === "object" ? data.isLocked : {}),
-              UpdatedByNom:
-                data?.isLocked?.UpdatedByNom ??
-                data?.isLocked?.updatedByNom ??
-                data?.UpdatedByNom ??
-                data?.updatedByNom ??
-                null,
+              expiresAt:
+                typeof eventLockRecord?.expiresAt === "number"
+                  ? eventLockRecord.expiresAt
+                  : undefined,
+              updatedById:
+                typeof eventLockRecord?.updatedById === "number"
+                  ? eventLockRecord.updatedById
+                  : null,
+              updatedByNom:
+                typeof eventLockRecord?.updatedByNom === "string"
+                  ? eventLockRecord.updatedByNom
+                  : typeof eventData?.updatedByNom === "string"
+                    ? eventData.updatedByNom
+                    : null,
             }
           : false;
 
       setAllPersonnel((prev) =>
         prev.map((p) =>
-          Number(p.IdPersonnel) === empId ? ({ ...p, isLocked: lockState } as User) : p
+          Number(p.IdPersonnel) === empId ? { ...p, isLocked: lockState } : p
         )
       );
       setMembers((prev) =>
         prev.map((m) =>
-          Number(m.IdPersonnel) === empId ? ({ ...m, isLocked: lockState } as User) : m
+          Number(m.IdPersonnel) === empId ? { ...m, isLocked: lockState } : m
         )
       );
     }
 
     if (action === "EMPLOYEE_TEAM_UPDATED" && selectedTeamId) {
-      const empId = Number(data?.employeeId);
+      const empId = Number(eventData?.employeeId);
       const newTeamId =
-        data?.idEquipe !== null && data?.idEquipe !== undefined
-          ? Number(data.idEquipe)
+        eventData?.idEquipe !== null && eventData?.idEquipe !== undefined
+          ? Number(eventData.idEquipe)
           : null;
 
       setAllPersonnel((prev) =>
@@ -325,8 +417,8 @@ const TeamMembersEditor = ({
                 ...p,
                 Equipe: newTeamId,
                 IdEquipe: newTeamId,
-                isResponsable: newTeamId === null ? false : (p as any).isResponsable,
-              } as User)
+                isResponsable: newTeamId === null ? false : p.isResponsable,
+              })
             : p
         )
       );
@@ -337,7 +429,7 @@ const TeamMembersEditor = ({
           if (existing) {
             return prev.map((m) =>
               Number(m.IdPersonnel) === empId
-                ? ({ ...m, Equipe: newTeamId, IdEquipe: newTeamId } as User)
+                ? { ...m, Equipe: newTeamId, IdEquipe: newTeamId }
                 : m
             );
           }
@@ -345,7 +437,7 @@ const TeamMembersEditor = ({
             (p) => Number(p.IdPersonnel) === empId
           );
           return found
-            ? [...prev, { ...found, Equipe: newTeamId, IdEquipe: newTeamId } as User]
+            ? [...prev, { ...found, Equipe: newTeamId, IdEquipe: newTeamId }]
             : prev;
         });
       } else {
@@ -353,7 +445,7 @@ const TeamMembersEditor = ({
           prev
             .map((m) =>
               Number(m.IdPersonnel) === empId
-                ? ({ ...m, Equipe: newTeamId, IdEquipe: newTeamId } as User)
+                ? { ...m, Equipe: newTeamId, IdEquipe: newTeamId }
                 : m
             )
             .filter((m) => Number(m.IdPersonnel) !== empId || isTeamLeader(m))
@@ -362,8 +454,8 @@ const TeamMembersEditor = ({
     }
 
     if (action === "TEAM_PERSONNEL_UPDATED") {
-      const eventTeamId = Number(data?.teamId ?? data?.idEquipe ?? data?.IdEquipe);
-      const updatedList = extractTeamMembersArray(data);
+      const eventTeamId = Number(eventData?.teamId ?? eventData?.idEquipe ?? eventData?.IdEquipe);
+      const updatedList = extractTeamMembersArray(eventData);
 
       if (eventTeamId && updatedList) {
         applyTeamMembersList(eventTeamId, updatedList);
@@ -384,8 +476,8 @@ const TeamMembersEditor = ({
         setError(res?.message || "Erreur lors du chargement du personnel de l'équipe.");
         setMembers([]);
       }
-    } catch (err: any) {
-      setError(err?.message || "Erreur lors du chargement du personnel de l'équipe.");
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, "Erreur lors du chargement du personnel de l'équipe."));
     } finally {
       setIsLoadingMembers(false);
     }
@@ -410,24 +502,23 @@ const TeamMembersEditor = ({
   }, [selectedTeamId, loadMembers]);
 
   const formatPersonnelName = useCallback(
-    (p: User) =>
+    (p: TeamManagementEmployee) =>
       [p.Nom, p.Prenom].filter(Boolean).join(" ").trim() || `Personnel #${p.IdPersonnel}`,
     []
   );
 
   const getPersonCurrentTeam = useCallback(
-    (person: User): { id: string; name: string } | null => {
-      const p = person as any;
-      const teamId = getRawPersonTeamId(p);
+    (person: TeamManagementEmployee): { id: string; name: string } | null => {
+      const teamId = getRawPersonTeamId(person);
       if (!teamId) return null;
 
       const rawEquipe =
-        p.Equipe ??
-        p.IdEquipe ??
-        p.EquipeId ??
-        p.idEquipe ??
-        p.equipe_id ??
-        p.equipe;
+        person.Equipe ??
+        person.IdEquipe ??
+        person.EquipeId ??
+        person.idEquipe ??
+        person.equipe_id ??
+        person.equipe;
 
       const embeddedName =
         typeof rawEquipe === "object" && rawEquipe !== null
@@ -438,8 +529,8 @@ const TeamMembersEditor = ({
       const teamName =
         foundTeam?.Nom ||
         embeddedName ||
-        p.EquipeNom ||
-        p.NomEquipe ||
+        person.EquipeNom ||
+        person.NomEquipe ||
         `Équipe #${teamId}`;
 
       return { id: teamId, name: teamName };
@@ -451,7 +542,10 @@ const TeamMembersEditor = ({
   // SÉPARATION DES LISTES : MEMBRES D'ÉQUIPE vs RESPONSABLES D'ÉQUIPE
   // ============================================================================
   const allPersonnelById = useMemo(
-    () => new Map(allPersonnel.map((p) => [Number(p.IdPersonnel), p])),
+    () =>
+      new Map<number, TeamManagementEmployee>(
+        allPersonnel.map((p) => [Number(p.IdPersonnel), p])
+      ),
     [allPersonnel]
   );
 
@@ -466,7 +560,7 @@ const TeamMembersEditor = ({
         return memberTeamId === currentTeamStr;
       }
       const fromAll = allPersonnelById.get(Number(m.IdPersonnel));
-      const fallbackTeamId = getRawPersonTeamId(fromAll);
+      const fallbackTeamId = fromAll ? getRawPersonTeamId(fromAll) : null;
       if (fallbackTeamId !== null) {
         return fallbackTeamId === currentTeamStr;
       }
@@ -482,14 +576,14 @@ const TeamMembersEditor = ({
 
   const inactiveMembersCount = useMemo(
     () =>
-      teamMembersOnly.filter((m) => m.Actif === false || (m as any).isActif === false).length,
+      teamMembersOnly.filter((m) => m.Actif === false || m.isActif === false).length,
     [teamMembersOnly]
   );
 
   const displayedTeamMembers = useMemo(() => {
     return showInactiveMembers
       ? teamMembersOnly
-      : teamMembersOnly.filter((m) => m.Actif !== false && (m as any).isActif !== false);
+      : teamMembersOnly.filter((m) => m.Actif !== false && m.isActif !== false);
   }, [teamMembersOnly, showInactiveMembers]);
 
   // Pool des employés éligibles pour être ajoutés en tant que MEMBRES
@@ -546,7 +640,7 @@ const TeamMembersEditor = ({
       teamLeadersOnly.map((m) => Number(m.IdPersonnel))
     );
 
-    const map = new Map<number, User>();
+    const map = new Map<number, TeamManagementEmployee>();
     for (const p of allPersonnel) {
       const id = Number(p.IdPersonnel);
       if (!existingLeaderIds.has(id)) {
@@ -569,7 +663,7 @@ const TeamMembersEditor = ({
         .map((person) => {
           const isLocked = isEmployeeLocked(person);
           const lockedByName = getEmployeeLockedByName(person);
-          const isInactive = person.Actif === false || (person as any).isActif === false;
+          const isInactive = person.Actif === false || person.isActif === false;
           const currentTeam = getPersonCurrentTeam(person);
           const isInCurrentTeam =
             currentTeam !== null && currentTeam.id === String(selectedTeamId).trim();
@@ -641,15 +735,15 @@ const TeamMembersEditor = ({
 
       setSelectedLeaderIds([]);
       setIsLeadersEditorOpen(false);
-    } catch (err: any) {
-      setError(err?.message || "Erreur réseau lors de l'ajout des responsables.");
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, "Erreur réseau lors de l'ajout des responsables."));
     } finally {
       setIsSavingLeaders(false);
     }
   };
 
   // Retrait uniquement du rôle de responsable (état removingLeaderIds indépendant par IdPersonnel)
-  const executeRemoveLeaderRole = async (leader: User) => {
+  const executeRemoveLeaderRole = async (leader: TeamManagementEmployee) => {
     if (!selectedTeamId) return;
 
     const teamIdNum = Number(selectedTeamId);
@@ -673,8 +767,8 @@ const TeamMembersEditor = ({
           await loadMembers();
         }
       }
-    } catch (err: any) {
-      setError(err?.message || "Erreur réseau lors du retrait du rôle de responsable.");
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, "Erreur réseau lors du retrait du rôle de responsable."));
     } finally {
       setRemovingLeaderIds((prev) => {
         const next = { ...prev };
@@ -688,13 +782,13 @@ const TeamMembersEditor = ({
   const transferModalData = useMemo(() => {
     if (!pendingTransferIds || !selectedTeamId) return null;
 
-    const alreadyAssignedUnlocked: { person: User; currentTeamName: string }[] = [];
+    const alreadyAssignedUnlocked: { person: TeamManagementEmployee; currentTeamName: string }[] = [];
     const lockedEmployees: {
-      person: User;
+      person: TeamManagementEmployee;
       currentTeamName: string | null;
       lockedByName: string | null;
     }[] = [];
-    const freeEmployees: User[] = [];
+    const freeEmployees: TeamManagementEmployee[] = [];
 
     for (const idStr of pendingTransferIds) {
       const person = allPersonnel.find((p) => String(p.IdPersonnel) === String(idStr));
@@ -752,9 +846,9 @@ const TeamMembersEditor = ({
     try {
       if (setting.onAddPersonnelToTeam) {
         const teamIdNum = Number(selectedTeamId);
-        const addedUsers: User[] = [];
+        const addedUsers: TeamManagementEmployee[] = [];
         const errors: string[] = [];
-        let latestList: User[] | null = null;
+        let latestList: TeamManagementEmployee[] | null = null;
 
         for (const idStr of personnelIdsToAdd) {
           const personnelId = Number(idStr);
@@ -765,14 +859,14 @@ const TeamMembersEditor = ({
               latestList = returnedList;
             } else {
               const addedPerson = allPersonnel.find(
-                (p: User) => Number(p.IdPersonnel) === personnelId
+                (p: TeamManagementEmployee) => Number(p.IdPersonnel) === personnelId
               );
               if (addedPerson) {
                 addedUsers.push({
                   ...addedPerson,
                   Equipe: teamIdNum,
                   IdEquipe: teamIdNum,
-                } as User);
+                });
               }
             }
           } else {
@@ -783,12 +877,14 @@ const TeamMembersEditor = ({
         if (latestList) {
           applyTeamMembersList(teamIdNum, latestList);
         } else if (addedUsers.length > 0) {
-          const addedMap = new Map(addedUsers.map((u) => [Number(u.IdPersonnel), u]));
+          const addedMap = new Map<number, TeamManagementEmployee>(
+            addedUsers.map((u) => [Number(u.IdPersonnel), u])
+          );
           setMembers((prev) => {
             const existingIds = new Set(prev.map((m) => Number(m.IdPersonnel)));
             const updated = prev.map((m) => {
               const add = addedMap.get(Number(m.IdPersonnel));
-              return add ? ({ ...m, Equipe: teamIdNum, IdEquipe: teamIdNum } as User) : m;
+              return add ? { ...m, Equipe: teamIdNum, IdEquipe: teamIdNum } : m;
             });
             const uniqueNewUsers = addedUsers.filter(
               (u) => !existingIds.has(Number(u.IdPersonnel))
@@ -798,7 +894,7 @@ const TeamMembersEditor = ({
           setAllPersonnel((prev) =>
             prev.map((p) =>
               addedMap.has(Number(p.IdPersonnel))
-                ? ({ ...p, Equipe: teamIdNum, IdEquipe: teamIdNum } as User)
+                ? { ...p, Equipe: teamIdNum, IdEquipe: teamIdNum }
                 : p
             )
           );
@@ -811,8 +907,8 @@ const TeamMembersEditor = ({
           setError(errors[0]);
         }
       }
-    } catch (e: any) {
-      setError(e?.message || "Erreur réseau lors de l'ajout du personnel.");
+    } catch (e: unknown) {
+      setError(getErrorMessage(e, "Erreur réseau lors de l'ajout du personnel."));
     } finally {
       setIsAdding(false);
     }
@@ -869,7 +965,7 @@ const TeamMembersEditor = ({
   };
 
   // Retrait d'un membre de l'équipe (état removingIds indépendant par IdPersonnel)
-  const executeRemoveMember = async (member: User) => {
+  const executeRemoveMember = async (member: TeamManagementEmployee) => {
     if (!canDelete || !selectedTeamId) return;
 
     const teamIdNum = Number(selectedTeamId);
@@ -880,7 +976,7 @@ const TeamMembersEditor = ({
 
     try {
       if (setting.onRemovePersonnelFromTeam) {
-        const res = await setting.onRemovePersonnelFromTeam(teamIdNum, [empId]);
+        const res = await setting.onRemovePersonnelFromTeam(teamIdNum, empId);
         if (res && res.success) {
           const returnedList = extractTeamMembersArray(res);
           if (returnedList) {
@@ -890,7 +986,7 @@ const TeamMembersEditor = ({
               prev
                 .map((m) =>
                   Number(m.IdPersonnel) === empId
-                    ? ({ ...m, Equipe: null, IdEquipe: null } as User)
+                    ? { ...m, Equipe: null, IdEquipe: null }
                     : m
                 )
                 .filter((m) => Number(m.IdPersonnel) !== empId || isTeamLeader(m))
@@ -898,7 +994,7 @@ const TeamMembersEditor = ({
             setAllPersonnel((prev) =>
               prev.map((p) =>
                 Number(p.IdPersonnel) === empId
-                  ? ({ ...p, Equipe: null, IdEquipe: null } as User)
+                  ? { ...p, Equipe: null, IdEquipe: null }
                   : p
               )
             );
@@ -907,8 +1003,8 @@ const TeamMembersEditor = ({
           setError(res?.message || "Erreur lors du retrait du personnel.");
         }
       }
-    } catch (e: any) {
-      setError(e?.message || "Erreur lors du retrait du personnel.");
+    } catch (e: unknown) {
+      setError(getErrorMessage(e, "Erreur lors du retrait du personnel."));
     } finally {
       setRemovingIds((prev) => {
         const next = { ...prev };
@@ -953,7 +1049,7 @@ const TeamMembersEditor = ({
 
   // Rendu réutilisable d'une carte personne avec loader individuel indépendant
   const renderPersonRow = (
-    person: User,
+    person: TeamManagementEmployee,
     options: {
       isBusy: boolean;
       canRemove: boolean;
@@ -962,7 +1058,7 @@ const TeamMembersEditor = ({
     }
   ) => {
     const fullName = formatPersonnelName(person);
-    const isPersonActive = person.Actif !== false && (person as any).isActif !== false;
+    const isPersonActive = person.Actif !== false && person.isActif !== false;
     const isPersonLocked = isEmployeeLocked(person);
 
     return (
@@ -1710,7 +1806,7 @@ const TeamRow: React.FC<{
 };
 
 export const TeamsManagementCategoryContent: React.FC<{
-  categoryObj: any;
+  categoryObj: TeamManagementCategory;
   setApiError: (err: string | null) => void;
   registerSaveAction: (id: string, action: SaveAction | null) => void;
 }> = ({ categoryObj, setApiError, registerSaveAction }) => {
@@ -1722,8 +1818,12 @@ export const TeamsManagementCategoryContent: React.FC<{
   const [formError, setFormError] = useState<string | null>(null);
   const [isCreating, setIsCreating] = useState(false);
 
-  const teamsSetting = categoryObj.items?.find((item: any) => item.type === "team-settings");
-  const membersSetting = categoryObj.items?.find((item: any) => item.type === "team-members-settings");
+  const teamsSetting = categoryObj.items.find(
+    (item): item is TeamSettings => item.type === "team-settings"
+  );
+  const membersSetting = categoryObj.items.find(
+    (item): item is TeamMembersSettings => item.type === "team-members-settings"
+  );
 
   const teamsSettingRef = useRef(teamsSetting);
   useEffect(() => {
@@ -1739,8 +1839,8 @@ export const TeamsManagementCategoryContent: React.FC<{
     setApiError(null);
     try {
       await fetchFn();
-    } catch (err: any) {
-      setApiError(err?.message || "Erreur lors du chargement des équipes.");
+    } catch (err: unknown) {
+      setApiError(getErrorMessage(err, "Erreur lors du chargement des équipes."));
     } finally {
       setIsLoadingTeams(false);
     }
@@ -1812,21 +1912,22 @@ export const TeamsManagementCategoryContent: React.FC<{
 
       try {
         const res = await teamsSetting.lockEquipe(team.Id, user?.Nom + " " + user?.Prenom);
-        const data = res?.data ?? res;
+        const lockData = res?.data;
 
-        if (!res?.success && !data?.isLocked) {
+        if (!res?.success && !lockData?.isLocked) {
           setApiError(
-            data?.message || res?.message || "Cette équipe est actuellement verrouillée par un autre utilisateur."
+            res?.message || "Cette équipe est actuellement verrouillée par un autre utilisateur."
           );
           return;
         }
 
-        setLockExpiresAt(normalizeTimestampMs(data?.expiresIn ?? res?.expiresIn));
-      } catch (err: any) {
+        setLockExpiresAt(normalizeTimestampMs(lockData?.expiresIn ?? res?.expiresIn));
+      } catch (err: unknown) {
         setApiError(
-          err?.response?.data?.message ||
-            err?.message ||
+          getErrorMessage(
+            err,
             "Cette équipe est actuellement verrouillée par un autre utilisateur."
+          )
         );
       }
     },
@@ -1844,9 +1945,9 @@ export const TeamsManagementCategoryContent: React.FC<{
           Number(selectedTeamId),
           user?.Nom + " " + user?.Prenom
         );
-        const data = res?.data ?? res;
-        if (res?.success || data?.isLocked) {
-          setLockExpiresAt(normalizeTimestampMs(data?.expiresIn ?? res?.expiresIn));
+        const lockData = res?.data;
+        if (res?.success || lockData?.isLocked) {
+          setLockExpiresAt(normalizeTimestampMs(lockData?.expiresIn ?? res?.expiresIn));
         } else {
           setSelectedTeamId(null);
           setLockExpiresAt(null);
@@ -1923,12 +2024,22 @@ export const TeamsManagementCategoryContent: React.FC<{
                     team={team}
                     isSelected={String(team.Id) === String(selectedTeamId)}
                     onSelect={() => handleSelectTeam(team)}
-                    onUpdate={async (updatedTeam) => {
-                      return await teamsSetting.onUpdateTeam?.(updatedTeam);
-                    }}
-                    onCheckDelete={teamsSetting.onCheckDeleteTeam}
+                    onUpdate={teamsSetting ? async (updatedTeam) => {
+                      const result = await teamsSetting.onUpdateTeam(updatedTeam);
+                      return {
+                        success: result.success === true,
+                        message: result.message,
+                      };
+                    } : undefined}
+                    onCheckDelete={teamsSetting ? async (id) => {
+                      const result = await teamsSetting.onCheckDeleteTeam(id);
+                      return {
+                        checkRequired: result.checkRequired === true,
+                        message: result.message,
+                      };
+                    } : undefined}
                     onDelete={async (id, count) => {
-                      const res = await teamsSetting.onDeleteTeam?.(id, count);
+                      const res = await teamsSetting?.onDeleteTeam(id, count);
                       if (res?.success) {
                         if (String(selectedTeamId) === String(id)) {
                           setSelectedTeamId(null);
@@ -1938,8 +2049,8 @@ export const TeamsManagementCategoryContent: React.FC<{
                         setApiError(res.message || "Erreur lors de la suppression de l'équipe.");
                       }
                     }}
-                    canEdit={teamsSetting.canEdit}
-                    canDelete={teamsSetting.canDelete}
+                    canEdit={teamsSetting?.canEdit ?? false}
+                    canDelete={teamsSetting?.canDelete ?? false}
                     setError={setApiError}
                     registerSaveAction={registerSaveAction}
                   />

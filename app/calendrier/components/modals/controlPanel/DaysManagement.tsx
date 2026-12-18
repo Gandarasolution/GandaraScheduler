@@ -1,8 +1,19 @@
 import { format, isBefore, startOfDay } from "date-fns";
 import { Loader, normalizeColorForInput } from "../../ui";
-import { CalendarConfig, DayType } from "@/app/calendrier/types";
+import {
+  ApiOperationResult,
+  CalendarConfig,
+  DayManagementCategory,
+  DayType,
+  DayTypeSettings,
+  NewDayTypePayload,
+  NonWorkingDate,
+  NonWorkingDateDisplay,
+  NonWorkingDatesSettings,
+} from "@/app/calendrier/types";
 import { isHoliday } from "../../../utils/dates";
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
+import { getErrorMessage } from "../../../utils/errors";
 import { SaveAction } from "./ControlPanelModal";
 import {
   MasterDetailSplitLayout,
@@ -20,7 +31,7 @@ const NewDayTypeForm = ({
   calendarViews,
   currentViewId,
 }: {
-  onAdd?: (newType: any) => Promise<{ success: boolean; message?: string }>;
+  onAdd?: (newType: NewDayTypePayload) => Promise<ApiOperationResult>;
   setError: (msg: string | null) => void;
   calendarViews: CalendarConfig[];
   currentViewId?: number | null;
@@ -78,8 +89,8 @@ const NewDayTypeForm = ({
           setError(res?.message || "Erreur lors de la création du type de jour.");
         }
       }
-    } catch (e: any) {
-      setError(e?.message || "Une erreur inattendue est survenue.");
+    } catch (e: unknown) {
+      setError(getErrorMessage(e, "Une erreur inattendue est survenue."));
     } finally {
       setIsSubmitting(false);
     }
@@ -274,7 +285,7 @@ const DayTypeSingleEditor = ({
   priorityNumber: number;
   isSelected: boolean;
   onSelect: () => void;
-  onUpdate?: (updated: any) => Promise<{ success: boolean; message?: string }>;
+  onUpdate?: (updated: DayType) => Promise<ApiOperationResult>;
   onCheckDelete?: (id: number | string) => Promise<{ checkRequired: boolean; message?: string }>;
   onDelete?: (id: number | string, count: number) => Promise<{ success: boolean; message?: string }>;
   setError: (msg: string | null) => void;
@@ -304,17 +315,17 @@ const DayTypeSingleEditor = ({
     Number(localType.IdPlanningVue ?? 0) !== Number(dayType.IdPlanningVue ?? 0);
 
   const handleLabelChange = (value: string) => {
-    setLocalType((prev: any) => ({ ...prev, Libelle: value }));
+    setLocalType((prev) => ({ ...prev, Libelle: value }));
     setError(null);
   };
 
   const handleColorChange = (key: "CouleurFond" | "CouleurTexte", value: string) => {
-    setLocalType((prev: any) => ({ ...prev, [key]: value }));
+    setLocalType((prev) => ({ ...prev, [key]: value }));
     setError(null);
   };
 
   const handleToggle = (key: "isBold" | "isItalic") => {
-    setLocalType((prev: any) => ({ ...prev, [key]: !prev[key] }));
+    setLocalType((prev) => ({ ...prev, [key]: !prev[key] }));
     setError(null);
   };
 
@@ -333,8 +344,8 @@ const DayTypeSingleEditor = ({
       if (res && !res.success) {
         setError(res?.message || "Erreur lors de la mise à jour.");
       }
-    } catch (e: any) {
-      setError(e?.message || "Erreur lors de la mise à jour.");
+    } catch (e: unknown) {
+      setError(getErrorMessage(e, "Erreur lors de la mise à jour."));
     }
   };
 
@@ -345,8 +356,8 @@ const DayTypeSingleEditor = ({
       if (res && !res.success) {
         setError(res?.message || "Erreur lors de la suppression.");
       }
-    } catch (e: any) {
-      setError(e?.message || "Erreur lors de la suppression.");
+    } catch (e: unknown) {
+      setError(getErrorMessage(e, "Erreur lors de la suppression."));
     }
   };
 
@@ -578,7 +589,7 @@ const NonWorkingDaysEditor = ({
   canDelete,
   canAdd,
 }: {
-  setting: any;
+  setting: NonWorkingDatesSettings;
   dayTypesList?: DayType[];
   selectedDayTypeId: string | null;
   setSelectedDayTypeId: (id: string | null) => void;
@@ -598,7 +609,7 @@ const NonWorkingDaysEditor = ({
   const [dateErrorMessage, setDateErrorMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const availableDayTypes = useMemo(() => {
+  const availableDayTypes = useMemo<DayType[]>(() => {
     if (dayTypesList && dayTypesList.length > 0) return dayTypesList;
     if (setting.dayTypes && setting.dayTypes.length > 0) return setting.dayTypes;
     return setting.dayTypesOptions || [];
@@ -607,24 +618,26 @@ const NonWorkingDaysEditor = ({
   const selectableDayTypes = useMemo(
     () =>
       availableDayTypes.filter(
-        (dayType: any) => getDayTypeId(dayType) === "nonTravaille" || !Boolean(dayType.isLocked)
+        (dayType) => getDayTypeId(dayType) === "nonTravaille" || !Boolean(dayType.isLocked)
       ),
     [availableDayTypes]
   );
 
-  const extractTypeCode = useCallback((val: any): string => {
+  const extractTypeCode = useCallback((val: unknown): string => {
     if (val === null || val === undefined) return "";
     if (typeof val !== "object") return String(val);
-    const raw =
-      val.TypeJourCode ??
-      val.typeJourCode ??
-      val.IdTypeJour ??
-      val.idTypeJour ??
-      val.TypeJourId ??
-      val.typeJourId ??
-      val.IdType ??
-      val.idType ??
-      "";
+    const raw = [
+      "TypeJourCode",
+      "typeJourCode",
+      "IdTypeJour",
+      "idTypeJour",
+      "TypeJourId",
+      "typeJourId",
+      "IdType",
+      "idType",
+    ]
+      .map((key) => Reflect.get(val, key))
+      .find((value) => value !== null && value !== undefined) ?? "";
     return raw !== null && raw !== undefined ? String(raw) : "";
   }, []);
 
@@ -639,7 +652,7 @@ const NonWorkingDaysEditor = ({
   useEffect(() => {
     if (selectedDayTypeId) {
       const isSelectable = selectableDayTypes.some(
-        (dayType: any) => getDayTypeId(dayType) === String(selectedDayTypeId)
+        (dayType) => getDayTypeId(dayType) === String(selectedDayTypeId)
       );
       if (selectedDayTypeId !== "all" && isSelectable) {
         setNewTypeId(String(selectedDayTypeId));
@@ -657,7 +670,7 @@ const NonWorkingDaysEditor = ({
     dateStr: string;
     typeId: string;
     originalKey?: string;
-    originalVal?: any;
+    originalVal?: NonWorkingDateDisplay;
   } | null>(null);
 
   const settingRef = useRef(setting);
@@ -669,7 +682,7 @@ const NonWorkingDaysEditor = ({
     const fetchYears = settingRef.current.getAvailablesYearForNonWorkingDate || settingRef.current.fetchAvailableYears;
     if (typeof fetchYears === "function") {
       fetchYears()
-        .then((res: any) => {
+        .then((res: number[] | ApiOperationResult<number[]>) => {
           if (Array.isArray(res)) {
             setAvailableYearsState(res);
           } else if (res && res.success && Array.isArray(res.data)) {
@@ -700,13 +713,13 @@ const NonWorkingDaysEditor = ({
       setError(null);
 
       fetchDays([selectedYear], filterType === "all" ? undefined : filterType)
-        .then((res: any) => {
+        .then((res: ApiOperationResult) => {
           if (res && !res.success && res.message) {
             setError(res.message);
           }
         })
-        .catch((err: any) => {
-          setError(err?.message || "Erreur lors de la récupération des jours.");
+        .catch((err: unknown) => {
+          setError(getErrorMessage(err, "Erreur lors de la récupération des jours."));
         })
         .finally(() => {
           setIsLoadingYear(false);
@@ -714,12 +727,12 @@ const NonWorkingDaysEditor = ({
     }
   }, [selectedDayTypeId, selectedYear, filterType]);
 
-  const filteredDates = useMemo((): Array<[string, any, boolean]> => {
+  const filteredDates = useMemo((): Array<[string, NonWorkingDateDisplay, boolean]> => {
     const dates = setting.nonWorkingDates || {};
     const normalizedFilter = String(filterType).trim().toLowerCase();
 
-    const filteredEntries = Object.entries(dates).reduce<Array<[string, any, boolean]>>(
-      (entries, [dateKey, val]: [string, any]) => {
+    const filteredEntries = Object.entries(dates).reduce<Array<[string, NonWorkingDateDisplay, boolean]>>(
+      (entries, [dateKey, val]) => {
         const year = new Date(dateKey).getFullYear();
         const matchYear = year === Number(selectedYear);
         if (!matchYear) return entries;
@@ -734,10 +747,10 @@ const NonWorkingDaysEditor = ({
           (normalizedFilter === "ferie" && isHoliday(new Date(dateKey)));
 
         if (matchType) {
-          const normalizedVal =
-            typeof val === "object" && val !== null
-              ? { ...val, TypeJourCode: effectiveTypeCode }
-              : { Id: val, TypeJourCode: effectiveTypeCode };
+          const normalizedVal: NonWorkingDateDisplay = {
+            ...val,
+            TypeJourCode: effectiveTypeCode,
+          };
           entries.push([dateKey, normalizedVal, false]);
         }
         return entries;
@@ -781,7 +794,7 @@ const NonWorkingDaysEditor = ({
       if (setting.addNonWorkingDatesToPlanning) {
         const response = await setting.addNonWorkingDatesToPlanning(parsedDate, typeId);
         if (response && response.success && response.data) {
-          setting.setNonWorkingDates((prev: any) => {
+          setting.setNonWorkingDates((prev) => {
             const updated = {
               ...prev,
               [formattedInputDate]: {
@@ -792,7 +805,7 @@ const NonWorkingDaysEditor = ({
 
             const sortedKeys = Object.keys(updated).sort((a, b) => new Date(a).getTime() - new Date(b).getTime());
 
-            return sortedKeys.reduce((acc: Record<string, any>, key) => {
+            return sortedKeys.reduce<Record<string, NonWorkingDate>>((acc, key) => {
               acc[key] = updated[key];
               return acc;
             }, {});
@@ -810,21 +823,21 @@ const NonWorkingDaysEditor = ({
           setError(response?.message || "Erreur lors de l'ajout de la date.");
         }
       }
-    } catch (error: any) {
-      setError(error?.message || "Erreur réseau lors de l'ajout de la date.");
+    } catch (error: unknown) {
+      setError(getErrorMessage(error, "Erreur réseau lors de l'ajout de la date."));
     } finally {
       setIsAdding(false);
     }
   };
 
   const resolvedNewTypeId = useMemo(() => {
-    if (newTypeId && selectableDayTypes.some((dayType: any) => getDayTypeId(dayType) === String(newTypeId))) {
+    if (newTypeId && selectableDayTypes.some((dayType) => getDayTypeId(dayType) === String(newTypeId))) {
       return String(newTypeId);
     }
     if (
       selectedDayTypeId &&
       selectedDayTypeId !== "all" &&
-      selectableDayTypes.some((dayType: any) => getDayTypeId(dayType) === String(selectedDayTypeId))
+      selectableDayTypes.some((dayType) => getDayTypeId(dayType) === String(selectedDayTypeId))
     ) {
       return String(selectedDayTypeId);
     }
@@ -850,7 +863,7 @@ const NonWorkingDaysEditor = ({
       setDateErrorMessage(
         `Un jour non travaillé existe déjà à cette date (${
           availableDayTypes.find(
-            (dayType: any) =>
+            (dayType) =>
               getDayTypeId(dayType) === String(setting.nonWorkingDates[formattedInputDate].TypeJourCode)
           )?.Libelle || "Inconnu"
         }).`
@@ -873,7 +886,7 @@ const NonWorkingDaysEditor = ({
     await executeAddDate(newDate, resolvedNewTypeId);
   };
 
-  const handleStartEdit = (dateKey: string, currentVal: any) => {
+  const handleStartEdit = (dateKey: string, currentVal: NonWorkingDateDisplay) => {
     if (!canEdit) return;
 
     const itemObj = typeof currentVal === "object" ? currentVal : { TypeJourCode: currentVal };
@@ -883,7 +896,7 @@ const NonWorkingDaysEditor = ({
     const isSelectedDayTypeAllowed =
       selectedDayTypeId &&
       selectedDayTypeId !== "all" &&
-      selectableDayTypes.some((dayType: any) => getDayTypeId(dayType) === String(selectedDayTypeId));
+      selectableDayTypes.some((dayType) => getDayTypeId(dayType) === String(selectedDayTypeId));
 
     const initialTypeId =
       itemObj.TypeJourCode ??
@@ -902,15 +915,18 @@ const NonWorkingDaysEditor = ({
 
   const executeSaveEdit = async (
     originalDateKey: string,
-    originalVal: any,
+    originalVal: NonWorkingDateDisplay,
     newDateValueStr: string,
     newTypeIdStr: string
   ) => {
     if (!canEdit) return;
 
     const formattedNewDate = format(new Date(newDateValueStr), "yyyy-MM-dd");
-    const itemObj = typeof originalVal === "object" ? originalVal : { id: originalVal };
-    const dateId = itemObj.Id || itemObj.id;
+    const dateId = originalVal.Id ?? originalVal.id;
+    if (dateId === undefined) {
+      setError("L'identifiant de cette date non travaillée est manquant.");
+      return;
+    }
 
     setIsSavingEdit(true);
     setError(null);
@@ -930,7 +946,7 @@ const NonWorkingDaysEditor = ({
         }
       }
 
-      setting.setNonWorkingDates((prev: any) => {
+      setting.setNonWorkingDates((prev) => {
         const updated = { ...prev };
         delete updated[originalDateKey];
 
@@ -941,21 +957,21 @@ const NonWorkingDaysEditor = ({
 
         const sortedKeys = Object.keys(updated).sort((a, b) => new Date(a).getTime() - new Date(b).getTime());
 
-        return sortedKeys.reduce((acc: Record<string, any>, key) => {
+        return sortedKeys.reduce<Record<string, NonWorkingDate>>((acc, key) => {
           acc[key] = updated[key];
           return acc;
         }, {});
       });
 
       handleCancelEdit();
-    } catch (error: any) {
-      setError(error?.message || "Erreur lors de la mise à jour du jour.");
+    } catch (error: unknown) {
+      setError(getErrorMessage(error, "Erreur lors de la mise à jour du jour."));
     } finally {
       setIsSavingEdit(false);
     }
   };
 
-  const handleSaveEdit = async (originalDateKey: string, originalVal: any) => {
+  const handleSaveEdit = async (originalDateKey: string, originalVal: NonWorkingDateDisplay) => {
     if (!editDateValue || !editTypeIdValue || !canEdit) return;
 
     const formattedNewDate = format(new Date(editDateValue), "yyyy-MM-dd");
@@ -964,7 +980,7 @@ const NonWorkingDaysEditor = ({
       setError(
         `Un jour non travaillé existe déjà à cette date (${
           availableDayTypes.find(
-            (dayType: any) =>
+            (dayType) =>
               getDayTypeId(dayType) === String(setting.nonWorkingDates[formattedNewDate].TypeJourCode)
           )?.Libelle || "Inconnu"
         }).`
@@ -999,7 +1015,7 @@ const NonWorkingDaysEditor = ({
       if (setting.removeNonWorkingDatesFromPlanning) {
         const response = await setting.removeNonWorkingDatesFromPlanning(dateId);
         if (response && response.success) {
-          setting.setNonWorkingDates((prev: any) => {
+          setting.setNonWorkingDates((prev) => {
             const newDates = { ...prev };
             delete newDates[dateKey];
             return newDates;
@@ -1008,14 +1024,14 @@ const NonWorkingDaysEditor = ({
           setError(response?.message || "Erreur lors de la suppression.");
         }
       } else {
-        setting.setNonWorkingDates((prev: any) => {
+        setting.setNonWorkingDates((prev) => {
           const newDates = { ...prev };
           delete newDates[dateKey];
           return newDates;
         });
       }
-    } catch (error: any) {
-      setError(error?.message || "Erreur lors de la suppression.");
+    } catch (error: unknown) {
+      setError(getErrorMessage(error, "Erreur lors de la suppression."));
     } finally {
       setDeletingDates((prev) => {
         const next = { ...prev };
@@ -1026,7 +1042,7 @@ const NonWorkingDaysEditor = ({
   };
 
   const getDayTypeColor = (typeCode: string) => {
-    const dt = availableDayTypes.find((item: any) => getDayTypeId(item) === String(typeCode));
+    const dt = availableDayTypes.find((item) => getDayTypeId(item) === String(typeCode));
     return normalizeColorForInput(dt?.CouleurFond, "#2563eb");
   };
 
@@ -1130,7 +1146,7 @@ const NonWorkingDaysEditor = ({
                   setPendingPastDateAction(null);
                   if (action.type === "add") {
                     await executeAddDate(action.dateStr, action.typeId);
-                  } else if (action.type === "edit" && action.originalKey) {
+                  } else if (action.type === "edit" && action.originalKey && action.originalVal) {
                     await executeSaveEdit(action.originalKey, action.originalVal, action.dateStr, action.typeId);
                   }
                 }}
@@ -1214,7 +1230,7 @@ const NonWorkingDaysEditor = ({
                 {selectableDayTypes.length === 0 && (
                   <option value="">Aucun type de jour disponible</option>
                 )}
-                {selectableDayTypes.map((dt: any) => (
+                {selectableDayTypes.map((dt) => (
                   <option key={getDayTypeId(dt)} value={getDayTypeId(dt)}>
                     {dt.Libelle}
                   </option>
@@ -1259,7 +1275,7 @@ const NonWorkingDaysEditor = ({
                 const itemObj = typeof val === "object" ? val : { id: val, TypeJourCode: selectedDayTypeId };
                 const isEditingThisDate = editingDateKey === dateKey;
                 const hasEditTypeOption = selectableDayTypes.some(
-                  (dayType: any) => getDayTypeId(dayType) === String(editTypeIdValue)
+                  (dayType) => getDayTypeId(dayType) === String(editTypeIdValue)
                 );
 
                 if (isEditingThisDate) {
@@ -1286,7 +1302,7 @@ const NonWorkingDaysEditor = ({
                           {editTypeIdValue && !hasEditTypeOption && (
                             <option value={editTypeIdValue}>Type actuel ({editTypeIdValue})</option>
                           )}
-                          {selectableDayTypes.map((dt: any) => (
+                          {selectableDayTypes.map((dt) => (
                             <option key={getDayTypeId(dt)} value={getDayTypeId(dt)}>
                               {dt.Libelle}
                             </option>
@@ -1337,7 +1353,7 @@ const NonWorkingDaysEditor = ({
                 const isDeletingThisDate = Boolean(deletingDates[dateKey]);
                 const currentTypeColor = getDayTypeColor(itemObj.TypeJourCode);
                 const currentTypeObj = availableDayTypes.find(
-                  (dt: any) => getDayTypeId(dt) === String(itemObj.TypeJourCode)
+                  (dt) => getDayTypeId(dt) === String(itemObj.TypeJourCode)
                 );
                 const formattedDateStr = format(dateObj, "dd/MM/yyyy");
 
@@ -1399,9 +1415,14 @@ const NonWorkingDaysEditor = ({
                           disabled={isDeletingThisDate || !canDelete}
                           title="Supprimer"
                           onClick={() => {
+                            const id = itemObj.Id ?? itemObj.id;
+                            if (id === undefined) {
+                              setError("L'identifiant de cette date non travaillée est manquant.");
+                              return;
+                            }
                             setPendingDeleteDate({
                               dateKey,
-                              id: itemObj.Id || itemObj.id,
+                              id,
                               formattedDate: formattedDateStr,
                             });
                           }}
@@ -1451,7 +1472,7 @@ const NonWorkingDaysEditor = ({
 };
 
 export const DaysManagementCategoryContent: React.FC<{
-  categoryObj: any;
+  categoryObj: DayManagementCategory;
   selectedDayTypeId: string | null;
   setSelectedDayTypeId: (id: string | null) => void;
   setApiError: (err: string | null) => void;
@@ -1464,14 +1485,18 @@ export const DaysManagementCategoryContent: React.FC<{
   registerSaveAction,
 }) => {
 
-  const dayTypeSetting = categoryObj.items?.find((item: any) => item.type === "day-type-settings");
-  const nonWorkingSetting = categoryObj.items?.find((item: any) => item.type === "custom-non-working-dates");
+  const dayTypeSetting = categoryObj.items.find(
+    (item): item is DayTypeSettings => item.type === "day-type-settings"
+  );
+  const nonWorkingSetting = categoryObj.items.find(
+    (item): item is NonWorkingDatesSettings => item.type === "custom-non-working-dates"
+  );
 
  const [calendarViews, setCalendarViews] = useState<CalendarConfig[]>([]);
   const [viewsLoaded, setViewsLoaded] = useState(false);
   const [isLoadingDayTypes, setIsLoadingDayTypes] = useState(true);
   const [activeViewId, setActiveViewId] = useState<number | null>(null);
-  const dayTypeSettingRef = useRef(dayTypeSetting);
+  const dayTypeSettingRef = useRef<DayTypeSettings | undefined>(dayTypeSetting);
   useEffect(() => {
     dayTypeSettingRef.current = dayTypeSetting;
   }, [dayTypeSetting]);
@@ -1502,9 +1527,17 @@ export const DaysManagementCategoryContent: React.FC<{
   // Tri systématique par priorité croissante
   const sortedDayTypes = useMemo(() => {
     const incoming: DayType[] = dayTypeSetting?.dayTypes || [];
-    return [...incoming].sort((a: any, b: any) => {
-      const pA = Number(a.priorite ?? a.Priorite ?? a.Ordre ?? a.priority ?? Number.MAX_SAFE_INTEGER);
-      const pB = Number(b.priorite ?? b.Priorite ?? b.Ordre ?? b.priority ?? Number.MAX_SAFE_INTEGER);
+    return [...incoming].sort((a, b) => {
+      const priority = (dayType: DayType) =>
+        Number(
+          dayType.priorite ??
+            Reflect.get(dayType, "Priorite") ??
+            Reflect.get(dayType, "Ordre") ??
+            Reflect.get(dayType, "priority") ??
+            Number.MAX_SAFE_INTEGER
+        );
+      const pA = priority(a);
+      const pB = priority(b);
       return pA - pB;
     });
   }, [dayTypeSetting?.dayTypes]);
@@ -1546,8 +1579,8 @@ export const DaysManagementCategoryContent: React.FC<{
             isSystem: Boolean(dayType.isLocked),
           });
         }
-      } catch (err: any) {
-        setApiError(err?.message || "Erreur lors de la mise à jour du verrouillage.");
+      } catch (err: unknown) {
+        setApiError(getErrorMessage(err, "Erreur lors de la mise à jour du verrouillage."));
       }
     },
     [dayTypeSetting, setApiError]
@@ -1604,7 +1637,7 @@ export const DaysManagementCategoryContent: React.FC<{
     const [movedItem] = updatedList.splice(sourceIndex, 1);
     updatedList.splice(targetIndex, 0, movedItem);
 
-    const reindexedList = updatedList.map((dt: any, idx: number) => ({
+    const reindexedList = updatedList.map((dt, idx) => ({
       ...dt,
       priorite: idx + 1,
       isSystem: Boolean(dt.isLocked),
@@ -1624,9 +1657,9 @@ export const DaysManagementCategoryContent: React.FC<{
           setApiError(res.message || "Erreur lors de la mise à jour des priorités.");
         }
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       setOrderedDayTypes(previousList);
-      setApiError(err?.message || "Erreur lors de la mise à jour des priorités.");
+      setApiError(getErrorMessage(err, "Erreur lors de la mise à jour des priorités."));
     } finally {
       setIsSavingPriority(false);
     }
@@ -1658,7 +1691,7 @@ export const DaysManagementCategoryContent: React.FC<{
     setApiError(null);
 
     Promise.resolve(loadViewsFn())
-      .then((res: any) => {
+      .then((res: ApiOperationResult<CalendarConfig[]> | CalendarConfig[]) => {
         if (!isMounted) return;
 
         // S'adapte si loadConfigs() renvoie soit un tableau direct, soit { success: true, data: [...] }
@@ -1670,7 +1703,8 @@ export const DaysManagementCategoryContent: React.FC<{
             : dayTypeSettingRef.current?.calendarViews || [];
 
         if (!isSuccess || views.length === 0) {
-          setApiError(res?.message || "Impossible de charger les vues du planning.");
+          const message = Array.isArray(res) ? undefined : res.message;
+          setApiError(message || "Impossible de charger les vues du planning.");
           return; // viewsLoaded reste false -> fetchDayTypes ne sera JAMAIS appelé
         }
 
@@ -1683,9 +1717,9 @@ export const DaysManagementCategoryContent: React.FC<{
         setActiveViewId(existsInViews ? preferredId : Number(views[0].IdPlanningVue));
         setViewsLoaded(true);
       })
-      .catch((err: any) => {
+      .catch((err: unknown) => {
         if (isMounted) {
-          setApiError(err?.message || "Erreur lors du chargement des vues.");
+          setApiError(getErrorMessage(err, "Erreur lors du chargement des vues."));
         }
       })
 
@@ -1706,9 +1740,9 @@ export const DaysManagementCategoryContent: React.FC<{
     setApiError(null);
 
     Promise.resolve(fetchFn(activeViewId))
-      .catch((err: any) => {
+      .catch((err: unknown) => {
         if (isMounted) {
-          setApiError(err?.message || "Erreur lors du chargement des types de jours.");
+          setApiError(getErrorMessage(err, "Erreur lors du chargement des types de jours."));
         }
       })
       .finally(() => {
@@ -1757,7 +1791,7 @@ export const DaysManagementCategoryContent: React.FC<{
           </div>
 
           {/* Zone fixe en haut (hors scroll) */}
-          {dayTypeSetting?.canAdd && (
+          {dayTypeSetting && dayTypeSetting.canAdd && (
             <div className="shrink-0">
               <NewDayTypeForm
                 onAdd={dayTypeSetting.onAddDayType}
@@ -1852,18 +1886,25 @@ export const DaysManagementCategoryContent: React.FC<{
                       priorityNumber={displayPriority}
                       isSelected={String(dayType.Code) === String(selectedDayTypeId)}
                       onSelect={() => setSelectedDayTypeId(String(dayType.Code))}
-                      onUpdate={dayTypeSetting.onUpdateDayType}
-                      onCheckDelete={dayTypeSetting.onCheckDeleteDayType}
+                      onUpdate={dayTypeSetting?.onUpdateDayType}
+                      onCheckDelete={
+                        dayTypeSetting
+                          ? (id) => dayTypeSetting.onCheckDeleteDayType(String(id))
+                          : undefined
+                      }
                       onDelete={async (id: string | number, count: number) => {
-                        const result = await dayTypeSetting.onDeleteDayType?.(id, count);
+                        if (!dayTypeSetting) {
+                          return { success: false, message: "Configuration des types de jours indisponible." };
+                        }
+                        const result = await dayTypeSetting.onDeleteDayType(String(id), count);
                         if (result?.success) {
                           setSelectedDayTypeId("all");
                         }
                         return result;
                       }}
                       setError={setApiError}
-                      canEdit={dayTypeSetting.canEdit && !isSavingPriority}
-                      canDelete={dayTypeSetting.canDelete}
+                      canEdit={Boolean(dayTypeSetting?.canEdit) && !isSavingPriority}
+                      canDelete={Boolean(dayTypeSetting?.canDelete)}
                       registerSaveAction={registerSaveAction}
                       calendarViews={calendarViews}
                       isDragging={draggedIndex === index}

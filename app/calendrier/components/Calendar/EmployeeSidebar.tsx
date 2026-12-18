@@ -20,7 +20,6 @@ interface EmployeeSidebarProps {
   dimensionItems: HierarchicalGroupItem[];
   employeesByDimension: Record<string | number, User[]>;
   flatRows: FlatRow[];
-  visibleRows?: any[];
   totalContentHeight?: number;
   openItems: (string | number)[];
   expandedOverlapRows: Record<number, boolean>;

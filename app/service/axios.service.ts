@@ -1,4 +1,4 @@
-import axios from 'axios';
+import axios, { type AxiosRequestConfig } from 'axios';
 import Cookies from 'js-cookie';
 
 let isRefreshing = false;
@@ -105,32 +105,38 @@ axiosAgent.interceptors.response.use(
 
 
 
-function handleError(serviceName: string, err: any) {
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === 'object' && value !== null;
+}
+
+function handleError(serviceName: string, err: unknown) {
     console.log("handleError called for service " + serviceName + " with error: " + err);
-    if (err.response) {
+    const axiosError = axios.isAxiosError(err) ? err : null;
+    if (axiosError?.response) {
        
-        console.log("ERROR while calling SERVICE " + serviceName + ": " + JSON.stringify(err.response));
-        const responseData = err.response.data;
+        console.log("ERROR while calling SERVICE " + serviceName + ": " + JSON.stringify(axiosError.response));
+        const responseData: unknown = axiosError.response.data;
+        const status = axiosError.response.status;
         return {
-            data: responseData && typeof responseData === 'object'
+            data: isRecord(responseData)
                 ? {
                     ...responseData,
-                    httpStatus: err.response.status,
-                    ...(err.response.status >= 500 && !responseData.message
+                    httpStatus: status,
+                    ...(status >= 500 && !responseData.message
                         ? { message: 'Une erreur interne est survenue sur le serveur.' }
                         : {}),
                 }
                 : {
                     error: 1,
-                    httpStatus: err.response.status,
-                    message: err.response.status >= 500
+                    httpStatus: status,
+                    message: status >= 500
                         ? 'Une erreur interne est survenue sur le serveur.'
                         : responseData,
                 },
         };
     }
-    else if (err.request) {
-        console.log("NETWORK ERROR while calling SERVICE "+serviceName+ ": " + JSON.stringify(err.request));
+    else if (axiosError?.request) {
+        console.log("NETWORK ERROR while calling SERVICE "+serviceName+ ": " + JSON.stringify(axiosError.request));
         
         return {
             data: {
@@ -153,7 +159,7 @@ function handleError(serviceName: string, err: any) {
 
 
 
-async function getRequest(uri: string, name: string = 'getRequest', config = {}) {
+async function getRequest(uri: string, name: string = 'getRequest', config: AxiosRequestConfig = {}) {
     let response = null
     try {
         response = await axiosAgent.get(uri, config)
@@ -164,7 +170,7 @@ async function getRequest(uri: string, name: string = 'getRequest', config = {})
     return response.data;
 }
 
-async function postRequest(uri: string, data: any, name: string = 'postRequest', config = {}) {
+async function postRequest(uri: string, data: unknown, name: string = 'postRequest', config: AxiosRequestConfig = {}) {
     let response = null
     try {
         response = await axiosAgent.post(uri, data, config)
@@ -176,7 +182,7 @@ async function postRequest(uri: string, data: any, name: string = 'postRequest',
     return response.data;
 }
 
-async function patchRequest(uri: string, data: any, name: string = 'patchRequest', config={}) {
+async function patchRequest(uri: string, data: unknown, name: string = 'patchRequest', config: AxiosRequestConfig = {}) {
     let response = null
     try {
         response = await axiosAgent.patch(uri, data, config)
@@ -187,7 +193,7 @@ async function patchRequest(uri: string, data: any, name: string = 'patchRequest
     return response.data;
 }
 
-async function putRequest(uri: string, data: any, name: string = 'putRequest', config = {}){
+async function putRequest(uri: string, data: unknown, name: string = 'putRequest', config: AxiosRequestConfig = {}){
     let response = null
     try {
         response = await axiosAgent.put(uri, data, config)
@@ -197,7 +203,7 @@ async function putRequest(uri: string, data: any, name: string = 'putRequest', c
     return response.data;
 }
 
-async function deleteRequest(uri: string, data: any, name: string = 'deleteRequest', config = {}){
+async function deleteRequest(uri: string, data: unknown, name: string = 'deleteRequest', config: AxiosRequestConfig = {}){
     let response = null
     try {
         response = await axiosAgent.delete(uri, { ...config, data });

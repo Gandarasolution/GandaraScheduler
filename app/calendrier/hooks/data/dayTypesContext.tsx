@@ -1,9 +1,15 @@
-import React, { createContext, useState, useContext, ReactNode, useRef } from "react";
-import { DayType } from "../../types"; // Ajuste le chemin selon ton projet
-import { calendarConfigService } from '@/app/service'; // Ajuste le chemin
+import React, { createContext, useState, useContext, ReactNode, useRef, useCallback, useMemo } from "react";
+import { DayType } from "../../types";
+import { calendarConfigService } from '@/app/service';
 import { useAuth } from "../utils/AuthContext";
 
-// 1. Définir le type des données exposées par le contexte
+type NonWorkingDate = { Id: number; TypeJourCode: string };
+type NonWorkingDateApiItem = {
+    DatePlanningJourNontravaille: string;
+    IdPlanningJourNontravaille: string | number;
+    TypeJourCode: string;
+};
+
 interface DayTypesContextType {
     DayTypes: Array<DayType> | null;
     setDayTypes: React.Dispatch<React.SetStateAction<Array<DayType> | null>>;
@@ -12,29 +18,26 @@ interface DayTypesContextType {
     removeDayType: (dayTypeId: string, numberDayCheck: number) => Promise<{ success: boolean; message?: string }>;
     fetchDayTypes: (idPlanningVue?: number | null) => Promise<{ success: boolean; message?: string }>;
     onCheckDeleteDayType: (id: string) => Promise<{ success: boolean; message?: string; checkRequired: boolean }>;
-    nonWorkingDates: Record<string, {Id: number; TypeJourCode: string }>;
+    nonWorkingDates: Record<string, NonWorkingDate>;
     loadNonWorkingDates: (
         years: number[],
         viewId?: number,
         typeJourCode?: string
     ) => Promise<{ success: boolean; message: string }>;
-    setNonWorkingDates: React.Dispatch<React.SetStateAction<Record<string, {Id: number; TypeJourCode: string }>>>;
+    setNonWorkingDates: React.Dispatch<React.SetStateAction<Record<string, NonWorkingDate>>>;
     reorderDayTypes: (orderedDayTypes: DayType[], idPlanningVue?: number | null) => Promise<{ success: boolean; message?: string }>;
 }
 
-// 2. Créer le contexte avec une valeur par défaut (utile pour l'autocomplétion)
 const DayTypesContext = createContext<DayTypesContextType | undefined>(undefined);
 
-// 3. Créer le composant Provider
 export const DayTypesProvider = ({ children }: { children: ReactNode }) => {
-    // On déplace l'état et les fonctions ici
     const { currentVueId } = useAuth();
     const currentVueIdRef = useRef(currentVueId);
     currentVueIdRef.current = currentVueId;
-    const [DayTypes, setDayTypes] = useState<Array<DayType> | null>(null);
-    const [nonWorkingDates, setNonWorkingDates] = useState<Record<string, {Id: number; TypeJourCode: string }>>({});
+    const [dayTypes, setDayTypes] = useState<Array<DayType> | null>(null);
+    const [nonWorkingDates, setNonWorkingDates] = useState<Record<string, NonWorkingDate>>({});
 
-    const updateDayType = async (updatedDayType: DayType): Promise<{ success: boolean; message?: string }> => {
+    const updateDayType = useCallback(async (updatedDayType: DayType): Promise<{ success: boolean; message?: string }> => {
         try {
             const response = await calendarConfigService.updateDayType(updatedDayType);
             if (response && response.success) {
@@ -47,9 +50,9 @@ export const DayTypesProvider = ({ children }: { children: ReactNode }) => {
             console.error("Error updating day type:", error);
             return { success: false, message: "An error occurred while updating the day type" };
         }
-    };
+    }, []);
 
-    const addDayType = async (newDayType: DayType): Promise<{ success: boolean; message?: string }> => {
+    const addDayType = useCallback(async (newDayType: DayType): Promise<{ success: boolean; message?: string }> => {
         try {
             const response = await calendarConfigService.addDayType(newDayType);
             if (response && response.success) {
@@ -62,9 +65,9 @@ export const DayTypesProvider = ({ children }: { children: ReactNode }) => {
             console.error("Error adding day type:", error);
             return { success: false, message: "An error occurred while adding the day type" };
         }
-    };
+    }, []);
 
-    const removeDayType = async (dayTypeId: string, numberDayCheck: number): Promise<{ success: boolean; message?: string }> => {
+    const removeDayType = useCallback(async (dayTypeId: string, numberDayCheck: number): Promise<{ success: boolean; message?: string }> => {
         try {
             const response = await calendarConfigService.removeDayType(dayTypeId, numberDayCheck);
             if (response && response.success) {
@@ -87,9 +90,9 @@ export const DayTypesProvider = ({ children }: { children: ReactNode }) => {
             console.error("Error removing day type:", error);
             return { success: false, message: "An error occurred while removing the day type" };
         }
-    };
+    }, []);
 
-    const fetchDayTypes = async (idPlanningVue?: number | null): Promise<{ success: boolean; message?: string }> => {
+    const fetchDayTypes = useCallback(async (idPlanningVue?: number | null): Promise<{ success: boolean; message?: string }> => {
         try {
             const response = await calendarConfigService.getDayTypes(idPlanningVue);
             if (response && response.success && response.data) {
@@ -102,9 +105,9 @@ export const DayTypesProvider = ({ children }: { children: ReactNode }) => {
             console.error("Error fetching day types:", error);
             return { success: false, message: "An error occurred while fetching the day types" };
         }
-    };
+    }, []);
 
-    const onCheckDeleteDayType = async (id: string): Promise<{ success: boolean; message?: string; checkRequired: boolean }> => {
+    const onCheckDeleteDayType = useCallback(async (id: string): Promise<{ success: boolean; message?: string; checkRequired: boolean }> => {
         try {
             const response = await calendarConfigService.onCheckDeleteDayType(id);
             if (response && response.success) {
@@ -116,9 +119,9 @@ export const DayTypesProvider = ({ children }: { children: ReactNode }) => {
             console.error("Error checking delete day type:", error);
             return { success: false, message: "An error occurred while checking the delete day type" , checkRequired: false };
         }
-    };
+    }, []);
 
-    const loadNonWorkingDates = async (
+    const loadNonWorkingDates = useCallback(async (
         years: number[],
         viewId?: number,
         typeJourCode?: string
@@ -132,31 +135,28 @@ export const DayTypesProvider = ({ children }: { children: ReactNode }) => {
             }
             
 
-            const dayTypes = result.data.typesNonWorkingDates;
-            const visibleDayTypes = Array.isArray(dayTypes)
-              ? dayTypes.filter((dayType: DayType) =>
+            const fetchedDayTypes = result.data.typesNonWorkingDates;
+            const visibleDayTypes = Array.isArray(fetchedDayTypes)
+              ? fetchedDayTypes.filter((dayType: DayType) =>
                   viewId === undefined ||
                   (dayType.isLocked || Number(dayType.IdPlanningVue) === Number(viewId))
                 )
               : [];
 
-            console.log('Types de jours non travaillés filtrés :', visibleDayTypes);
             const visibleDayTypeIds = new Set(visibleDayTypes.map((dayType: DayType) => String(dayType.Code)));
-            const nonWorkingDates = (result.data.nonWorkingDates || []).filter(
-              (item: { TypeJourCode: string }) =>
-                (viewId === undefined || visibleDayTypeIds.has(String(item.TypeJourCode))) &&
-                (typeJourCode === undefined || String(item.TypeJourCode) === typeJourCode)
+            const filteredNonWorkingDates = (result.data.nonWorkingDates || []).filter(
+              (nonWorkingDate: NonWorkingDateApiItem) =>
+                (viewId === undefined || visibleDayTypeIds.has(String(nonWorkingDate.TypeJourCode))) &&
+                (typeJourCode === undefined || String(nonWorkingDate.TypeJourCode) === typeJourCode)
             );
 
-            console.log('Jours non travaillés filtrés :', nonWorkingDates);
-            const recordData = Object.fromEntries(
-              nonWorkingDates.map((item: { DatePlanningJourNontravaille: any; IdPlanningJourNontravaille: string; TypeJourCode: string; }) => [
-                  item.DatePlanningJourNontravaille, // La clé (string)
-                  { Id: Number(item.IdPlanningJourNontravaille), TypeJourCode: item.TypeJourCode } // La valeur (object)
+            const fetchedDateRecords = Object.fromEntries(
+              filteredNonWorkingDates.map((nonWorkingDate: NonWorkingDateApiItem) => [
+                  nonWorkingDate.DatePlanningJourNontravaille,
+                  { Id: Number(nonWorkingDate.IdPlanningJourNontravaille), TypeJourCode: nonWorkingDate.TypeJourCode }
               ])
             );
     
-            // 2. On met à jour le state
             setNonWorkingDates((currentDates) => {
               const updatedDates = { ...currentDates };
               const requestedYears = new Set(years);
@@ -169,13 +169,13 @@ export const DayTypesProvider = ({ children }: { children: ReactNode }) => {
                   delete updatedDates[date];
                 }
               }
-              return { ...updatedDates, ...recordData };
+              return { ...updatedDates, ...fetchedDateRecords };
             });
 
-            if (!Array.isArray(dayTypes)) {
-              console.warn('Les types de jours non travaillés ne sont pas au format attendu :', dayTypes);
+            if (!Array.isArray(fetchedDayTypes)) {
+              console.warn('Les types de jours non travaillés ne sont pas au format attendu :', fetchedDayTypes);
             } else if (typeJourCode === undefined) {
-              setDayTypes(dayTypes);
+              setDayTypes(fetchedDayTypes);
             }
     
     
@@ -183,9 +183,9 @@ export const DayTypesProvider = ({ children }: { children: ReactNode }) => {
           }else {
             return { success: false, message: result?.message || 'Erreur lors du chargement des jours non travaillés'};
           }
-      };
+      }, []);
 
-      const reorderDayTypes = async (orderedDayTypes: DayType[], idPlanningVue?: number | null): Promise<{ success: boolean; message?: string }> => {
+      const reorderDayTypes = useCallback(async (orderedDayTypes: DayType[], idPlanningVue?: number | null): Promise<{ success: boolean; message?: string }> => {
         try {
             const response = await calendarConfigService.reorderDayTypes(orderedDayTypes, idPlanningVue);
             if (response && response.success) {
@@ -199,25 +199,37 @@ export const DayTypesProvider = ({ children }: { children: ReactNode }) => {
             console.error("Error reordering day types:", error);
             return { success: false, message: "An error occurred while reordering the day types" };
         }
-    };
+    }, []);
     
+    const value = useMemo(
+        () => ({
+            DayTypes: dayTypes,
+            setDayTypes,
+            updateDayType,
+            addDayType,
+            removeDayType,
+            fetchDayTypes,
+            onCheckDeleteDayType,
+            nonWorkingDates,
+            reorderDayTypes,
+            loadNonWorkingDates,
+            setNonWorkingDates
+        }),
+        [
+            dayTypes,
+            updateDayType,
+            addDayType,
+            removeDayType,
+            fetchDayTypes,
+            onCheckDeleteDayType,
+            nonWorkingDates,
+            reorderDayTypes,
+            loadNonWorkingDates
+        ]
+    );
 
     return (
-        <DayTypesContext.Provider
-            value={{
-                DayTypes,
-                setDayTypes,
-                updateDayType,
-                addDayType,
-                removeDayType,
-                fetchDayTypes,
-                onCheckDeleteDayType,
-                nonWorkingDates,
-                reorderDayTypes,
-                loadNonWorkingDates,
-                setNonWorkingDates
-            }}
-        >
+        <DayTypesContext.Provider value={value}>
             {children}
         </DayTypesContext.Provider>
     );

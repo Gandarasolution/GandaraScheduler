@@ -4,6 +4,7 @@ import { format, isWeekend } from 'date-fns';
 import { Appointment, HalfDayInterval, Item } from '../../types';
 import { CELL_WIDTH, CELL_HEIGHT, HOUR_MS, DAY_INTERVALS } from '../../utils/constants';
 import { isHoliday, getNextWorkedDay } from '../../utils/dates';
+import { VisibleCalendarRow } from '../calendar/useCalendarVirtualization';
 
 interface DragItem {
   id: number;
@@ -20,16 +21,7 @@ interface DragItem {
 
 interface UseCalendarDragDropParams {
   tableRef: RefObject<HTMLDivElement | null>;
-  rowBoundaries: {
-    start: number;
-    end: number;
-    domId: string;
-    type: 'group' | 'employee';
-    id: string | number;
-    uniqueKey: string;
-    data: any;
-    height: number;
-  }[];
+  rowBoundaries: VisibleCalendarRow[];
   dayInTimeline: number[];
   HALF_DAY_INTERVALS: HalfDayInterval[];
   isFullDay: boolean;

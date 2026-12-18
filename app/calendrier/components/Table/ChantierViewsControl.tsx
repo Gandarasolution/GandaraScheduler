@@ -74,7 +74,7 @@ export type ChantierViewsControlProps = {
   compact?: boolean;
 };
 
-type ApiView = Record<string, any>;
+type ApiView = Record<string, unknown>;
 
 type ViewUser = {
   IdPersonnel: number;
@@ -82,53 +82,80 @@ type ViewUser = {
   Prenom?: string;
 };
 
+const isRecord = (value: unknown): value is ApiView =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
 
+const firstValue = (source: ApiView, ...keys: string[]): unknown => {
+  for (const key of keys) {
+    const value = source[key];
+    if (value !== undefined && value !== null) return value;
+  }
+  return undefined;
+};
 
-const cleanFilters = (filters: ActiveFilters = {}): ActiveFilters =>
-  Object.fromEntries(
-    Object.entries(filters).filter(
-      ([, values]) => Array.isArray(values) && values.length > 0
-    )
+const normalizeUserIds = (value: unknown): number[] =>
+  Array.isArray(value)
+    ? value
+        .map((user) => {
+          const userRecord = isRecord(user) ? user : null;
+          return Number(
+            userRecord ? firstValue(userRecord, "Id", "IdPersonnel") : user
+          );
+        })
+        .filter((id) => Number.isFinite(id) && id > 0)
+    : [];
+
+const normalizeViewUser = (value: unknown): ViewUser | null => {
+  if (!isRecord(value)) return null;
+  const id = Number(firstValue(value, "Id", "IdPersonnel"));
+  if (!Number.isFinite(id) || id <= 0) return null;
+  const name = firstValue(value, "Nom", "name");
+  const firstName = firstValue(value, "Prenom", "firstName");
+  return {
+    IdPersonnel: id,
+    Nom: typeof name === "string" ? name : "",
+    ...(typeof firstName === "string" ? { Prenom: firstName } : {}),
+  };
+};
+
+const cleanFilters = (filters: unknown = {}): ActiveFilters => {
+  if (!isRecord(filters)) return {};
+  return Object.fromEntries(
+    Object.entries(filters)
+      .filter(([, values]) => Array.isArray(values) && values.length > 0)
+      .map(([key, values]) => [
+        key,
+        (values as unknown[]).map((value) => String(value)),
+      ])
   );
+};
 
 const normalizeFilters = (details: ApiView): ActiveFilters => {
-  const source =
-    details.activeFilters ??
-    details.ActiveFilters ??
-    details.filtres ??
-    details.Filtres;
+  const source = firstValue(details, "activeFilters", "ActiveFilters", "filtres", "Filtres");
 
-  if (source && typeof source === "object" && !Array.isArray(source)) {
+  if (isRecord(source)) {
     return cleanFilters(source);
   }
 
   const result: ActiveFilters = {};
-  const filters = details.filtrePerso ?? details.FiltrePerso ?? [];
+  const filters = firstValue(details, "filtrePerso", "FiltrePerso");
 
   if (!Array.isArray(filters)) return result;
 
   for (const filter of filters) {
-    const key =
-      filter.CodeFiltre ??
-      filter.Code ??
-      filter.code ??
-      filter.IdFiltre;
-
-    const values = filter.Valeurs ?? filter.Valeur ?? [];
+    if (!isRecord(filter)) continue;
+    const key = firstValue(filter, "CodeFiltre", "Code", "code", "IdFiltre");
+    const values = firstValue(filter, "Valeurs", "Valeur");
 
     const selected = Array.isArray(values)
       ? values
-          .filter(
-            (value: any) => value.Selection === 1 || value.selected
+          .filter((value) => isRecord(value) && (value.Selection === 1 || value.selected === true))
+          .map((value) =>
+            isRecord(value)
+              ? String(firstValue(value, "Id", "id", "Value", "value") ?? "")
+              : ""
           )
-          .map((value: any) =>
-            String(
-              value.Id ??
-                value.id ??
-                value.Value ??
-                value.value
-            )
-          )
+          .filter(Boolean)
       : [];
 
     if (key && selected.length) {
@@ -159,61 +186,53 @@ const columnIdToApiCode: Record<string, string> = {
   "AC.SP": "AC.SP",
 };
 
-const normalizeColumn = (column: any): string | null => {
-  const code =
-    typeof column === "string"
-      ? column
-      : column?.code ?? column?.Code ?? column?.id ?? column?.Id ?? column?.PlanningVueColonneCodeColonne;
+const normalizeColumn = (column: unknown): string | null => {
+  const code = typeof column === "string"
+    ? column
+    : isRecord(column)
+      ? firstValue(column, "code", "Code", "id", "Id", "PlanningVueColonneCodeColonne")
+      : null;
 
-  if (!code) return null;
-  return columnIdToApiCode[code] ?? String(code);
+  if (typeof code !== "string" && typeof code !== "number") return null;
+  const normalizedCode = String(code);
+  return columnIdToApiCode[normalizedCode] ?? normalizedCode;
 };
 
 const toApiColumnCode = (id: string): string =>
   columnIdToApiCode[id] ?? id;
 
-export const normalizeChantierView = (item: ApiView): ChantierView => {
-  const planningVue =
-    item.planningVue ?? item.PlanningVue ?? item.planningChantierVue ?? item;
-
-  const rawColumns =
-    planningVue.ChantierColonnes ??
-    planningVue.chantierColonnes ??
-    planningVue.Columns ??
-    planningVue.columns ??
-    planningVue.colonnes;
+export const normalizeChantierView = (payload: unknown): ChantierView => {
+  const item = isRecord(payload) ? payload : {};
+  const rawPlanningView = firstValue(item, "planningVue", "PlanningVue", "planningChantierVue");
+  const planningVue = isRecord(rawPlanningView) ? rawPlanningView : item;
+  const rawColumns = firstValue(
+    planningVue,
+    "ChantierColonnes",
+    "chantierColonnes",
+    "Columns",
+    "columns",
+    "colonnes"
+  );
 
   const columns = Array.isArray(rawColumns)
-    ? (rawColumns.map(normalizeColumn).filter(Boolean) as string[])
+    ? rawColumns.map(normalizeColumn).filter((column): column is string => column !== null)
     : [];
 
-  const users =
-    item.utilisateursAutorises ??
-    item.UtilisateursAutorises ??
-    planningVue.utilisateursAutorises ??
-    [];
-
-  const userIds = Array.isArray(users)
-    ? users
-        .map((user: any) =>
-          Number(user?.Id ?? user?.IdPersonnel ?? user)
-        )
-        .filter((id: number) => Number.isFinite(id) && id > 0)
-    : [];
-
-  const rawId =
-    planningVue.IdPlanningChantierVue ??
-    planningVue.id ??
-    planningVue.IdPlanningVue ??
-    item.IdPlanningVue;
+  const userIds = normalizeUserIds(
+    firstValue(item, "utilisateursAutorises", "UtilisateursAutorises") ??
+      firstValue(planningVue, "utilisateursAutorises")
+  );
+  const rawId = firstValue(
+    planningVue,
+    "IdPlanningChantierVue",
+    "id",
+    "IdPlanningVue"
+  ) ?? item.IdPlanningVue;
+  const rawName = firstValue(planningVue, "LibellePlanningVue", "libelle", "name");
 
   return {
     id: rawId == null ? "" : String(rawId),
-    name:
-      planningVue.LibellePlanningVue ??
-      planningVue.libelle ??
-      planningVue.name ??
-      "Vue sans nom",
+    name: typeof rawName === "string" ? rawName : "Vue sans nom",
     isPrivate: userIds.length > 0 || Boolean(planningVue.isPrivate),
     isLocked: Boolean(planningVue.isLocked),
     columns,
@@ -567,62 +586,64 @@ const ChantierViewsControl: React.FC<ChantierViewsControlProps> = ({
       .then(([usersResponse, filtersResponse]) => {
         if (cancelled) return;
 
-        const rawUsers = usersResponse?.data ?? usersResponse ?? [];
+        const usersEnvelope: unknown = usersResponse;
+        const rawUsers: unknown = isRecord(usersEnvelope)
+          ? usersEnvelope.data ?? usersEnvelope
+          : usersEnvelope;
 
         setAvailableUsers(
           Array.isArray(rawUsers)
             ? rawUsers
-                .map((user: any) => ({
-                  IdPersonnel: Number(user.Id ?? user.IdPersonnel),
-                  Nom: user.Nom ?? user.name ?? "",
-                  Prenom: user.Prenom ?? user.firstName,
-                }))
-                .filter((user: ViewUser) => user.IdPersonnel > 0)
+                .map(normalizeViewUser)
+                .filter((user): user is ViewUser => user !== null)
             : []
         );
 
+        const filtersEnvelope: unknown = filtersResponse;
+        const filtersData =
+          isRecord(filtersEnvelope) && isRecord(filtersEnvelope.data)
+            ? filtersEnvelope.data
+            : {};
         const payload =
-          filtersResponse?.data?.filters ??
-          filtersResponse?.data?.Filters ??
-          filtersResponse?.data?.filtres ??
-          filtersResponse?.data?.Filtres ??
-          filtersResponse?.data ??
-          {};
+          firstValue(filtersData, "filters", "Filters", "filtres", "Filtres") ??
+          filtersData;
 
         const normalized: Record<string, ExtendedFilterOption[]> = {};
 
-        if (payload && typeof payload === "object") {
+        if (isRecord(payload)) {
           for (const [key, rawOptions] of Object.entries(payload)) {
             normalized[key] = Array.isArray(rawOptions)
               ? rawOptions
-                  .map((option: any) => {
+                  .map((option): ExtendedFilterOption | null => {
                     if (typeof option === "string") {
                       return { value: option, label: option, isActif: true };
                     }
+                    if (!isRecord(option)) return null;
 
-                    const rawIsActif =
-                      option.isActif ??
-                      option.IsActif ??
-                      option.actif ??
-                      option.Actif ??
-                      true;
+                    const rawIsActif = firstValue(
+                      option,
+                      "isActif",
+                      "IsActif",
+                      "actif",
+                      "Actif"
+                    ) ?? true;
+                    const rawValue = firstValue(option, "value", "Id", "id");
+                    const rawLabel = firstValue(option, "label", "Nom", "name");
+                    const optionValue = String(rawValue ?? "");
 
                     return {
-                      value: String(
-                        option.value ?? option.Id ?? option.id ?? ""
-                      ),
-                      label:
-                        option.label ??
-                        option.Nom ??
-                        option.name ??
-                        String(option.value ?? option.Id ?? ""),
+                      value: optionValue,
+                      label: typeof rawLabel === "string" ? rawLabel : optionValue,
                       isActif:
                         rawIsActif !== false &&
                         rawIsActif !== "false" &&
                         rawIsActif !== 0,
                     };
                   })
-                  .filter((option) => option.value)
+                  .filter(
+                    (option): option is ExtendedFilterOption =>
+                      option !== null && option.value.length > 0
+                  )
               : [];
           }
         }
@@ -705,21 +726,19 @@ const ChantierViewsControl: React.FC<ChantierViewsControlProps> = ({
 
           setFilterDraft(details.filters);
 
-          const planningVue =
-            payload?.planningVue ?? payload?.PlanningVue ?? payload;
-          const users =
-            payload?.utilisateursAutorises ??
-            payload?.UtilisateursAutorises ??
-            planningVue?.utilisateursAutorises ??
-            [];
-
-          const userIds = Array.isArray(users)
-            ? users
-                .map((user: any) =>
-                  Number(user?.Id ?? user?.IdPersonnel ?? user)
-                )
-                .filter((id: number) => Number.isFinite(id) && id > 0)
-            : [];
+          const payloadRecord = isRecord(payload) ? payload : {};
+          const planningVueValue = firstValue(
+            payloadRecord,
+            "planningVue",
+            "PlanningVue"
+          );
+          const planningVue = isRecord(planningVueValue)
+            ? planningVueValue
+            : payloadRecord;
+          const userIds = normalizeUserIds(
+            firstValue(payloadRecord, "utilisateursAutorises", "UtilisateursAutorises") ??
+              firstValue(planningVue, "utilisateursAutorises")
+          );
 
           setIsPrivate(userIds.length > 0);
           setSelectedUsers(userIds);
@@ -952,20 +971,7 @@ const ChantierViewsControl: React.FC<ChantierViewsControlProps> = ({
       setError(null);
 
       try {
-        const service = calendarConfigService as Record<string, any>;
-        const deleteFn =
-          service.deleteChantierVue ??
-          service.deletePlanningVue ??
-          service.deleteView;
-
-        if (typeof deleteFn !== "function") {
-          throw new Error(
-            "La méthode de suppression n'est pas disponible sur calendarConfigService."
-          );
-        }
-
-        const response = await deleteFn.call(
-          calendarConfigService,
+        const response = await calendarConfigService.deleteChantierVue(
           Number(target.id)
         );
 
