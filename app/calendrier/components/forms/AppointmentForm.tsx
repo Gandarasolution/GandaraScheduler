@@ -459,8 +459,13 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
                   setTagError('La ressource demandée est introuvable.');
                   return;
                 }
+                const loadedItemType =
+                  loadedItem.Type === 'Projet' && item.Type === 'Chantier'
+                    ? 'Chantier'
+                    : loadedItem.Type;
                 const loadedItemWithPermissions: Item = {
                   ...loadedItem,
+                  Type: loadedItemType,
                   droits: hasCompleteResourcePermissions(loadedItem.droits)
                     ? loadedItem.droits
                     : item.droits,
