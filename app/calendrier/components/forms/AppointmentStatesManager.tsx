@@ -176,8 +176,10 @@ const AppointmentStatesManager: React.FC<AppointmentStatesManagerProps> = ({
   }, [selectedState]);
 
   useEffect(() => {
-    onDraftStateChange?.(draft);
-  }, [draft, onDraftStateChange]);
+    onDraftStateChange?.(
+      isAdding ? { ...newStateDraft, LibellePlanningEtat: newName } : draft
+    );
+  }, [draft, isAdding, newName, newStateDraft, onDraftStateChange]);
 
   const updateDraft = <K extends keyof AppointmentState>(
     key: K,
