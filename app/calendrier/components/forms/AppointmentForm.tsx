@@ -1077,17 +1077,35 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
       const employee = availablePermissionUsers.find(
         (candidate) => candidate.IdPersonnel === IdPersonnel
       );
-      if (!employee || currentEmployeePermissions.current[IdPersonnel]) return;
+      if (
+        !employee ||
+        usersWithPermission.some((user) => user.IdPersonnel === IdPersonnel)
+      ) {
+        return;
+      }
 
-      const emptyPermissions = normalizeResourcePermissions();
-      initialEmployeePermissions.current[IdPersonnel] = emptyPermissions;
-      currentEmployeePermissions.current[IdPersonnel] = emptyPermissions;
-      changedEmployeePermissions.current[IdPersonnel] = emptyPermissions;
+      let permissions = currentEmployeePermissions.current[IdPersonnel];
+      if (!permissions) {
+        permissions = normalizeResourcePermissions();
+        initialEmployeePermissions.current[IdPersonnel] = permissions;
+        currentEmployeePermissions.current[IdPersonnel] = permissions;
+        changedEmployeePermissions.current[IdPersonnel] = permissions;
+      }
       setPermissionSaveError(null);
-      setUsersWithPermission((previous) => [...previous, { ...employee, droits: emptyPermissions }]);
+      setUsersWithPermission((previous) => [...previous, { ...employee, droits: permissions }]);
     },
-    [availablePermissionUsers]
+    [availablePermissionUsers, usersWithPermission]
   );
+
+  const handleRemovePermissionUser = useCallback((IdPersonnel: number) => {
+    const emptyPermissions = normalizeResourcePermissions();
+    currentEmployeePermissions.current[IdPersonnel] = emptyPermissions;
+    changedEmployeePermissions.current[IdPersonnel] = emptyPermissions;
+
+    setUsersWithPermission((previous) =>
+      previous.filter((user) => user.IdPersonnel !== IdPersonnel)
+    );
+  }, []);
 
   const handleSavePermissions = useCallback(async () => {
     if (
@@ -1478,6 +1496,7 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
               availableUsersError={permissionUsersError}
               onAddUser={handleAddPermissionUser}
               onPermissionChange={handlePermissionChange}
+              onRemoveUser={handleRemovePermissionUser}
               hasUnsavedChanges={Object.keys(changedEmployeePermissions.current).length > 0}
               isSaving={isSavingPermissions}
               saveError={permissionSaveError}

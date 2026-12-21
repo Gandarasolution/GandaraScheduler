@@ -1,5 +1,6 @@
 "use client";
 import { useId, useMemo, useState } from 'react';
+import { Trash2 } from 'lucide-react';
 import type { DroitsRessource } from '../../types';
 import Combobox from '../ui/Combobox';
 
@@ -10,7 +11,7 @@ const RESOURCE_RIGHTS: { key: keyof DroitsRessource; label: string }[] = [
   { key: 'canDelete', label: 'Supprimer' },
 ];
 
-function CircularCheckbox({
+function StyledCheckbox({
   checked,
   onChange,
   ariaLabel,
@@ -31,16 +32,30 @@ function CircularCheckbox({
         aria-label={ariaLabel}
         className="peer absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
       />
-      {/* Cercle extérieur vide */}
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 rounded-full border-[1.5px] border-default transition-colors duration-200 peer-checked:border-primary peer-focus-visible:ring-2 peer-focus-visible:ring-primary/40 peer-disabled:opacity-40"
+        className={`pointer-events-none absolute inset-0 rounded-[5px] border-2 shadow-sm transition-all duration-150 peer-focus-visible:ring-4 peer-focus-visible:ring-primary/20 motion-reduce:transition-none ${
+          checked
+            ? "border-primary bg-primary"
+            : "border-default bg-card"
+        } ${disabled ? "opacity-50" : ""}`}
       />
-      {/* Rond intérieur plein qui grossit depuis le centre en laissant un fin filet */}
-      <span
+      <svg
         aria-hidden="true"
-        className="pointer-events-none h-3 w-3 scale-0 rounded-full bg-primary transition-transform duration-200 ease-out peer-checked:scale-100 peer-disabled:opacity-40 motion-reduce:transition-none"
-      />
+        viewBox="0 0 24 24"
+        fill="none"
+        className={`pointer-events-none absolute z-0 h-3.5 w-3.5 text-primary-500 transition-all duration-150 motion-reduce:transition-none ${
+          checked ? "scale-100 opacity-100" : "scale-75 opacity-0"
+        } ${disabled ? "opacity-50" : ""}`}
+      >
+        <path
+          d="m5 12 4 4L19 6"
+          stroke="currentColor"
+          strokeWidth="3"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
     </span>
   );
 }
@@ -63,6 +78,7 @@ export interface PermissionsPanelProps {
     droit: keyof DroitsRessource,
     enabled: boolean
   ) => void;
+  onRemoveUser: (IdPersonnel: number) => void;
   hasUnsavedChanges: boolean;
   isSaving: boolean;
   saveError: string | null;
@@ -81,6 +97,7 @@ export function PermissionsPanel({
   availableUsersError,
   onAddUser,
   onPermissionChange,
+  onRemoveUser,
   hasUnsavedChanges,
   isSaving,
   saveError,
@@ -109,11 +126,6 @@ export function PermissionsPanel({
         })),
     [availableUsers, usersWithPermission]
   );
-  const visibleRights = resourceAddable
-    ? RESOURCE_RIGHTS
-    : RESOURCE_RIGHTS.filter((right) => right.key !== 'canAdd');
-
-
   return (
     <section
       className={`flex h-full flex-col overflow-hidden rounded-xl border border-default bg-card ${className}`}
@@ -142,7 +154,15 @@ export function PermissionsPanel({
       </div>
 
       <div className="flex flex-1 flex-col gap-3 p-4">
-        
+
+        <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-default bg-secondary px-3.5 py-2.5 text-sm font-medium text-primary transition-colors hover:border-primary/50">
+          <StyledCheckbox
+            checked={resourceAddable}
+            onChange={onResourceAddableChange}
+          />
+          Ressource ajoutable au planning
+        </label>
+
 
         <div className="flex items-center gap-2">
           <div className="min-w-0 flex-1">
@@ -185,7 +205,7 @@ export function PermissionsPanel({
           className={`min-h-0 flex-1 overflow-auto rounded-lg border border-default`}
         >
           <table
-            className={`w-full text-xs ${resourceAddable ? 'min-w-[32rem]' : 'min-w-[26rem]'}`}
+            className="w-full min-w-[32rem] text-xs"
           >
             <thead className="sticky top-0 z-10 bg-secondary">
               <tr>
@@ -195,11 +215,15 @@ export function PermissionsPanel({
                 >
                   Utilisateur
                 </th>
-                {visibleRights.map((right) => (
+                {RESOURCE_RIGHTS.map((right) => (
                   <th
                     key={right.key}
                     scope="col"
-                    className="w-20 border-b border-default px-2 py-2.5 text-center font-semibold text-primary"
+                    className={`w-20 border-b border-default px-2 py-2.5 text-center font-semibold ${
+                      right.key === 'canAdd' && !resourceAddable
+                        ? 'bg-gray-100 text-gray-400 opacity-40'
+                        : 'text-primary'
+                    }`}
                   >
                     {right.label}
                   </th>
@@ -216,22 +240,40 @@ export function PermissionsPanel({
                 >
                   <td className="px-3 py-2 font-medium text-primary">
                     <div className="flex items-center gap-2">
-                      {user.Initials && (
-                        <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary-500 text-[10px] font-bold text-white">
-                          {user.Initials}
-                        </div>
-                      )}
                       <span className="truncate">
                         {user.NomPersonnel} {user.PrenomPersonnel}
                       </span>
+                      <button
+                        type="button"
+                        disabled={isSaving}
+                        onClick={() => onRemoveUser(user.IdPersonnel)}
+                        aria-label={`Retirer les droits de ${user.NomPersonnel} ${user.PrenomPersonnel}`}
+                        title="Retirer cet utilisateur de la liste des droits"
+                        className="ml-auto cursor-pointer shrink-0 rounded p-1 text-tertiary transition-colors hover:bg-red-50 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-50 group"
+                      >
+                        <Trash2 aria-hidden="true" className="h-4 w-4 group-hover:text-red-600" />
+                      </button>
                     </div>
                   </td>
-                  {visibleRights.map((right) => (
-                    <td key={right.key} className="px-1 py-1 text-center">
-                      <label className="inline-flex min-h-9 min-w-9 cursor-pointer items-center justify-center">
-                        <CircularCheckbox
+                  {RESOURCE_RIGHTS.map((right) => (
+                    <td
+                      key={right.key}
+                      className={`px-1 py-1 text-center ${
+                        right.key === 'canAdd' && !resourceAddable
+                          ? 'bg-gray-100 opacity-40'
+                          : ''
+                      }`}
+                    >
+                      <label
+                        className={`inline-flex min-h-9 min-w-9 items-center justify-center ${
+                          right.key === 'canAdd' && !resourceAddable
+                            ? 'cursor-not-allowed'
+                            : 'cursor-pointer'
+                        }`}
+                      >
+                        <StyledCheckbox
                           checked={Boolean(user.droits?.[right.key])}
-                          disabled={isSaving}
+                          disabled={isSaving || (right.key === 'canAdd' && !resourceAddable)}
                           onChange={(enabled) =>
                             onPermissionChange(user.IdPersonnel, right.key, enabled)
                           }
@@ -244,7 +286,7 @@ export function PermissionsPanel({
               ))}
               {usersWithPermission.length === 0 && (
                 <tr>
-                  <td colSpan={visibleRights.length + 1} className="py-8 text-center text-tertiary">
+                  <td colSpan={RESOURCE_RIGHTS.length + 1} className="py-8 text-center text-tertiary">
                     <div className="flex flex-col items-center gap-2">
                       <svg
                         aria-hidden="true"
@@ -276,7 +318,7 @@ export function PermissionsPanel({
           type="button"
           onClick={onSave}
           disabled={!hasUnsavedChanges || isSaving}
-          className="w-full rounded-lg bg-primary-500 px-4 py-2.5 text-sm font-semibold text-white transition-opacity disabled:cursor-not-allowed disabled:opacity-50"
+          className="cursor-pointer w-full rounded-lg bg-primary-500 px-4 py-2.5 text-sm font-semibold text-white transition-opacity disabled:cursor-not-allowed disabled:opacity-50"
         >
           {isSaving ? 'Enregistrement...' : 'Enregistrer les permissions'}
         </button>
