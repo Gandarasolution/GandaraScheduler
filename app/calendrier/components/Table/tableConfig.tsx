@@ -33,14 +33,16 @@ export interface TableConfigDeps {
 
     // 1. Renderer pour les images de Chantiers / Paie (Affiche un mini AppointmentItem)
     const imageRendererChantierAndPaie = (value: unknown, item: GenericDataItem, deps: TableConfigDeps) => {
-        const resource = deps.ressources?.[Number(item.IdPlanningRessource)];
-        if (!resource) return null;
+        
+        console.log(item)
+        if (!item) return null;
+        
         return (
             <AppointmentItem
                 appointment={{
                     IdPlanningEvenement: 0,
                     AnnotationPlanningEvenement: '',
-                    IdPlanningRessource: resource.IdPlanningRessource,
+                    IdPlanningRessource: item.IdPlanningRessource as number,
                     DebutPlanningEvenement: 0,
                     FinPlanningEvenement: 1000,
                     IdEmploye: 0,
@@ -48,7 +50,7 @@ export interface TableConfigDeps {
                 }}
                 isFullDay={false}
                 isMobile={false}
-                event={resource}
+                event={item as unknown as Item}
                 chargeeAffaire=''
                 source='demo'
                 className='pointer-events-none!'

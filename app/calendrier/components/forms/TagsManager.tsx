@@ -268,7 +268,7 @@ export const TagsManager: React.FC<ExtendedTagsManagerProps> = ({
               const tag = tagId ? tags.find(t => Number(t.IdPlanningEtiquette) === Number(tagId)) : undefined;
               onSelectTag?.(tag);
             }}
-            className="flex-1 p-3 border border-default rounded-xl focus:outline-none focus:ring-2 focus:ring-color text-sm bg-secondary disabled:opacity-50 disabled:cursor-not-allowed"
+            className={`${canEdit ? 'bg-card' : 'bg-secondary'} flex-1 p-3 border border-default rounded-xl focus:outline-none focus:ring-2 focus:ring-color text-sm disabled:opacity-50 disabled:cursor-not-allowed`}
           >
             <option value="">{placeholder}</option>
             {tags.map((tag) => (

@@ -519,7 +519,17 @@ export const CalendarModals = memo(({
           onChange: saveDisplaySettings,
           onSelectImage: (onSelect: (image: ImageType) => void, actualImage?: ImageType) =>
             openImageModalForConfig(actualImage, onSelect),
-          onApplyToAllEvents: handlers.applyDisplaySettingsToAllEvents
+          onApplyToAllEvents: handlers.applyDisplaySettingsToAllEvents,
+          canManageEventStates: hasPermission(227, 3),
+          onFetchEventStates: eventService.getEvenementEtats,
+          onSaveEventState: eventService.updateEvenementEtat,
+          onCreateEventState: eventService.createEvenementEtat,
+          onDeleteEventState: eventService.deleteEvenementEtat,
+          onCheckEventStateDeleteImpact: eventService.getEvenementEtatDeleteImpact,
+          onDeactivateEventState: eventService.deactivateEvenementEtat,
+          onEventStateUpdated: handlers.applyEventStateToAppointments,
+          onOpenStateImageSelector: (actualImage: ImageType | null, onSelect: (image: ImageType) => void) =>
+            openImageModalForConfig(actualImage, onSelect),
         }] : []),
         {
           id: "tagPlacement",

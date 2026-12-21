@@ -92,7 +92,7 @@ export const EmployeeSelector: React.FC<EmployeeSelectorProps> = ({
           onEmployeeChange(Number(e.target.value));
         }}
         disabled={isDisabled}
-        className="w-full p-2 border border-default rounded-xl focus:outline-none focus:ring-2 focus:ring-color bg-secondary text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+        className={`${canEdit ? 'bg-card' : 'bg-secondary'} w-full p-2 border border-default rounded-xl focus:outline-none focus:ring-2 focus:ring-color text-sm disabled:opacity-50 disabled:cursor-not-allowed`}
       >
         {!selectedEmployeeId && <option value="">{placeholder}</option>}
         {employees.map(employee => (
@@ -158,7 +158,7 @@ export const AnnotationsField: React.FC<AnnotationsFieldProps> = ({
         maxLength={maxLength}
         disabled={isDisabled}
         style={{ height: `${height}px` }}
-        className="w-full p-3 border border-default rounded-xl resize-none focus:outline-none focus:ring-2 focus:ring-color text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+        className={`w-full p-3 border border-default rounded-xl resize-none focus:outline-none focus:ring-2 focus:ring-color text-sm disabled:opacity-50 disabled:cursor-not-allowed ${canEdit ? 'bg-card' : ''}`}
       />
       {maxLength && (
         <div className="text-xs text-gray-500 text-right">

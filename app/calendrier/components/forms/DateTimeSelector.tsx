@@ -127,7 +127,7 @@ export const DateTimeSelector: React.FC<DateTimeSelectorProps> = ({
             onChange={(d) => handleDateChange('start', format(new Date(d), 'yyyy-MM-dd'))}
             disabled={!canEdit}
             className="w-[145px]"
-            inputClassName={`w-full p-2 border ${validationError ? 'border-red-500' : 'border-default'} rounded-xl focus:outline-none focus:ring-2 focus:ring-color text-sm ${disabledInputStyles}`}
+            inputClassName={`${canEdit ? 'bg-card' : 'bg-secondary'} w-full p-2 border ${validationError ? 'border-red-500' : 'border-default'} rounded-xl focus:outline-none focus:ring-2 focus:ring-color text-sm ${disabledInputStyles}`}
             showIcon={true}
           />
 
@@ -139,7 +139,7 @@ export const DateTimeSelector: React.FC<DateTimeSelectorProps> = ({
                 value={getCurrentInterval(startDate, 'start')}
                 onChange={(e) => handleIntervalChange('start', e.target.value)}
                 disabled={!canEdit}
-                className="w-full p-2 border border-default rounded-xl focus:outline-none focus:ring-2 focus:ring-color disabled:opacity-50 disabled:cursor-not-allowed"
+                className={`${canEdit ? 'bg-card' : 'bg-secondary'} w-full p-2 border border-default rounded-xl focus:outline-none focus:ring-2 focus:ring-color disabled:opacity-50 disabled:cursor-not-allowed`}
               >
                 {intervals.map(interval => (
                   <option
@@ -166,7 +166,7 @@ export const DateTimeSelector: React.FC<DateTimeSelectorProps> = ({
               onChange={(d) => handleDateChange('end', format(new Date(d), 'yyyy-MM-dd'))}
               disabled={!canEdit}
               className="w-[145px]"
-              inputClassName={`w-full p-2 border ${validationError ? 'border-red-500' : 'border-default'} rounded-xl focus:outline-none focus:ring-2 focus:ring-color text-sm ${disabledInputStyles}`}
+              inputClassName={`${canEdit ? 'bg-card' : 'bg-secondary'} w-full p-2 border ${validationError ? 'border-red-500' : 'border-default'} rounded-xl focus:outline-none focus:ring-2 focus:ring-color text-sm ${disabledInputStyles}`}
               showIcon={true}
             />
 
@@ -178,7 +178,7 @@ export const DateTimeSelector: React.FC<DateTimeSelectorProps> = ({
                   value={getCurrentInterval(endDate, 'end')}
                   onChange={(e) => handleIntervalChange('end', e.target.value)}
                   disabled={!canEdit}
-                  className="w-full p-2 border border-default rounded-xl focus:outline-none focus:ring-2 focus:ring-color bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className={`${canEdit ? 'bg-card' : 'bg-secondary'} w-full p-2 border border-default rounded-xl focus:outline-none focus:ring-2 focus:ring-color disabled:opacity-50 disabled:cursor-not-allowed`}
                 >
                   {intervals.map(interval => (
                     <option

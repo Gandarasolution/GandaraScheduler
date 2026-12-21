@@ -290,7 +290,7 @@ const Modal: React.FC<ModalProps> = ({
                     
                     <div className="bg-white p-6 rounded-xl shadow-2xl border border-gray-200 max-w-sm w-full mx-4 animate-zoomIn relative z-10">
                         <div className="absolute top-3 right-3 cursor-pointer">
-                            <button onClick={handleCancelClose}>
+                            <button type="button" onClick={handleCancelClose}>
                                 <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" fill="currentColor" className="bi bi-x text-gray-500 group-hover:text-red-500 transition" viewBox="0 0 16 16">
                                     <path d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708"/>
                                 </svg>
@@ -300,12 +300,14 @@ const Modal: React.FC<ModalProps> = ({
                         <p className="text-gray-600 mb-6 text-sm">Voulez-vous sauvegarder vos modifications avant de fermer ?</p>
                         <div className="flex justify-end gap-3">
                             <button 
+                                type="button"
                                 onClick={handleCloseWithoutSaving}
                                 className="px-4 py-2 text-sm font-medium text-white bg-red-500 hover:bg-red-600 rounded-lg transition-colors shadow-sm"
                             >
                                 Non
                             </button>
                             <button 
+                                type="button"
                                 onClick={handleSaveAndClose}
                                 className="px-4 py-2 text-sm font-medium text-white bg-[#009580] hover:bg-[#008070] rounded-lg transition-colors shadow-sm"
                             >
@@ -323,6 +325,7 @@ const Modal: React.FC<ModalProps> = ({
 
                     {!whithoutCloseButton && (
                         <button
+                            type="button"
                             onClick={handleCloseWithSave}
                             className="cursor-pointer ml-4 p-2 rounded-full hover:bg-gray-100 focus:bg-gray-200 transition group"
                             aria-label="Fermer la fenêtre modale"

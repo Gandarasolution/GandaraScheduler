@@ -171,7 +171,12 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
   const startDate = appointment.DebutPlanningEvenement;
   const endDate = appointment.FinPlanningEvenement;
   const isLocked = appointment.isLocked === true;
-  const isHatched = appointment.Etat?.EstHachurePlanningEtat === true;
+  const hatchingValue = appointment.Etat?.EstHachurePlanningEtat;
+  const isHatched =
+    hatchingValue === true ||
+    hatchingValue === 1 ||
+    hatchingValue === '1' ||
+    hatchingValue === 'true';
 
   // Image effective : celle de l'état (appointment.Image) si présente, sinon repli sur celle de la ressource (event.Image)
   const effectiveImageUrl = appointment.Etat?.Image?.image || event?.Image?.image || null;
@@ -945,7 +950,8 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
     };
   }, [mainScrollRef, isGhost, source, appointmentWidthPx, computedLeft]);
 
-  if (event.droits?.canView !== true) return null;
+  console.log(source, event.droits)
+  if (source !== 'demo' && event.droits?.canView !== true) return null;
 
   return (
     <div

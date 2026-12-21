@@ -1,29 +1,43 @@
-import { ImageType } from "@/app/calendrier/types";
+import { AppointmentState, ImageType } from "@/app/calendrier/types";
 import { DisplaySettings } from "@/app/service/displaySettings.service";
 import { useState, useEffect, useCallback } from "react";
 import { AppointmentItem } from "../../Calendar";
 import { ColorHexInput, Loader } from "../../ui";
 import { InlineSaveButton, previewAppointment, previewItem, SaveAction, SelectSettingItem } from "./ControlPanelModal";
+import AppointmentStatesManager from "../../forms/AppointmentStatesManager";
+import type { AppointmentStatesManagerProps } from "../../forms/AppointmentStatesManager";
 
-
-
-
+type DefaultDisplaySetting = {
+  id?: string;
+  value: DisplaySettings | null;
+  fetchDisplaySettings: () => Promise<{ success: boolean; message?: string }>;
+  onChange: (value: DisplaySettings) => Promise<{ success: boolean; message?: string }>;
+  onSelectImage: (onSelect: (image: ImageType) => void, actualImage?: ImageType) => void;
+  onApplyToAllEvents?: (value: DisplaySettings) => Promise<{ success: boolean; message?: string }>;
+  canManageEventStates?: boolean;
+  onOpenStateImageSelector?: AppointmentStatesManagerProps['onOpenStateImageSelector'];
+} & Partial<
+  Pick<
+    AppointmentStatesManagerProps,
+    | 'onFetchEventStates'
+    | 'onSaveEventState'
+    | 'onCreateEventState'
+    | 'onDeleteEventState'
+    | 'onCheckEventStateDeleteImpact'
+    | 'onDeactivateEventState'
+    | 'onEventStateUpdated'
+  >
+>;
 
 const DefaultDisplaySettingsEditor = ({
   setting,
   registerSaveAction,
 }: {
-  setting: {
-    id?: string;
-    value: DisplaySettings | null;
-    fetchDisplaySettings: () => Promise<{ success: boolean; message?: string }>;
-    onChange: (value: DisplaySettings) => Promise<{ success: boolean; message?: string }>;
-    onSelectImage: (onSelect: (image: ImageType) => void, actualImage?: ImageType) => void;
-    onApplyToAllEvents?: (value: DisplaySettings) => Promise<{ success: boolean; message?: string }>;
-  };
+  setting: DefaultDisplaySetting;
   registerSaveAction: (id: string, action: SaveAction | null) => void;
 }) => {
   const [localValue, setLocalValue] = useState<DisplaySettings | null>(setting.value);
+  const [previewEventState, setPreviewEventState] = useState<AppointmentState | null>(null);
   const [savedSnapshot, setSavedSnapshot] = useState<string | null>(
     setting.value ? JSON.stringify(setting.value) : null
   );
@@ -235,9 +249,34 @@ const DefaultDisplaySettingsEditor = ({
         </div>
       </div>
 
+      {setting.onFetchEventStates &&
+        setting.onSaveEventState &&
+        setting.onCreateEventState &&
+        setting.onDeleteEventState &&
+        setting.onCheckEventStateDeleteImpact &&
+        setting.onDeactivateEventState && (
+          <div className="border-t border-b border-ultra-light py-4">
+            <AppointmentStatesManager
+              type="Chantier"
+              canEdit={setting.canManageEventStates === true}
+              collapsible
+              onFetchEventStates={setting.onFetchEventStates}
+              onSaveEventState={setting.onSaveEventState}
+              onCreateEventState={setting.onCreateEventState}
+              onDeleteEventState={setting.onDeleteEventState}
+              onCheckEventStateDeleteImpact={setting.onCheckEventStateDeleteImpact}
+              onDeactivateEventState={setting.onDeactivateEventState}
+              onEventStateUpdated={setting.onEventStateUpdated}
+              onDraftStateChange={setPreviewEventState}
+              onOpenStateImageSelector={setting.onOpenStateImageSelector}
+            />
+          </div>
+        )}
+
       <AppointmentItem
         appointment={{
           ...previewAppointment,
+          Etat: previewEventState ?? previewAppointment.Etat,
         }}
         event={{
           ...previewItem,

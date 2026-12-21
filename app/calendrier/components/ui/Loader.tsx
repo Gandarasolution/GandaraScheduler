@@ -4,6 +4,7 @@ type LoaderProps = React.ComponentProps<"svg"> & {
   variant?: 'spinner' | 'pulse';
   size?: 'sm' | 'md' | 'lg';
   message?: string;
+  color?: React.CSSProperties['color'];
 };
 
 const sizeClasses = {
@@ -13,10 +14,11 @@ const sizeClasses = {
 };
 
 const Loader = React.forwardRef<SVGSVGElement, LoaderProps>(
-  ({ variant = 'spinner', size = 'md', message, className, ...props }, ref) => {
+  ({ variant = 'spinner', size = 'md', message, color, className, style, ...props }, ref) => {
     const baseId = useId().replace(/:/g, "");
     const leadingGradientId = `${baseId}-leading`;
     const trailingGradientId = `${baseId}-trailing`;
+    const loaderStyle = color === undefined ? style : { ...style, color };
 
     return (
       <div 
@@ -32,6 +34,7 @@ const Loader = React.forwardRef<SVGSVGElement, LoaderProps>(
             xmlns="http://www.w3.org/2000/svg"
            
             className={"animate-spin text-primary-600 " + sizeClasses[size] + " " + className}
+            style={loaderStyle}
             {...props}
           >
             <defs>
@@ -58,10 +61,14 @@ const Loader = React.forwardRef<SVGSVGElement, LoaderProps>(
             </g>
           </svg>
         ) : (
-          <div className={"flex items-center gap-1.5 " + sizeClasses[size] + " " + className} aria-hidden="true">
-            <div className="w-1.5 h-2/3 bg-primary-500 rounded-full animate-pulse" />
-            <div className="w-1.5 h-full bg-primary-500 rounded-full animate-pulse" style={{ animationDelay: '250ms' }} />
-            <div className="w-1.5 h-2/3 bg-primary-500 rounded-full animate-pulse" style={{ animationDelay: '500ms' }} />
+          <div
+            className={"flex items-center gap-1.5 " + sizeClasses[size] + " " + className}
+            style={loaderStyle}
+            aria-hidden="true"
+          >
+            <div className={`w-1.5 h-2/3 ${color === undefined ? 'bg-primary-500' : 'bg-current'} rounded-full animate-pulse`} />
+            <div className={`w-1.5 h-full ${color === undefined ? 'bg-primary-500' : 'bg-current'} rounded-full animate-pulse`} style={{ animationDelay: '250ms' }} />
+            <div className={`w-1.5 h-2/3 ${color === undefined ? 'bg-primary-500' : 'bg-current'} rounded-full animate-pulse`} style={{ animationDelay: '500ms' }} />
           </div>
         )}
 

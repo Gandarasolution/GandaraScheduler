@@ -27,6 +27,7 @@ export interface FormHeaderProps {
   onColorChange: (colorType: 'background' | 'border' | 'text', value: string) => void;
   resourceFields?: ResourceField[];
   onResourceFieldChange?: (fieldName: string, value: string | boolean) => void;
+  onEventStateManagementTargetChange?: React.RefCallback<HTMLDivElement>;
   isMobile?: boolean;
 }
 
@@ -46,6 +47,7 @@ export const FormHeader: React.FC<FormHeaderProps> = memo(({
   onColorChange,
   resourceFields,
   onResourceFieldChange,
+  onEventStateManagementTargetChange,
   isMobile = false,
 }) => {
   const handleBgChange = useCallback((val: string) => onColorChange('background', val), [onColorChange]);
@@ -169,6 +171,12 @@ export const FormHeader: React.FC<FormHeaderProps> = memo(({
           </div>
         </div>
       </div>
+      {onEventStateManagementTargetChange && (
+        <div
+          ref={onEventStateManagementTargetChange}
+          className="flex flex-col gap-3 border-t border-light pt-4"
+        />
+      )}
     </div>
   );
 });

@@ -1,6 +1,7 @@
 "use client";
 import { useId, useMemo, useState } from 'react';
 import type { DroitsRessource } from '../../types';
+import Combobox from '../ui/Combobox';
 
 const RESOURCE_RIGHTS: { key: keyof DroitsRessource; label: string }[] = [
   { key: 'canView', label: 'Consulter' },
@@ -54,11 +55,18 @@ export interface UserWithPermission {
 
 export interface PermissionsPanelProps {
   usersWithPermission: UserWithPermission[];
+  availableUsers: UserWithPermission[];
+  availableUsersError: string | null;
+  onAddUser: (IdPersonnel: number) => void;
   onPermissionChange: (
     IdPersonnel: number,
     droit: keyof DroitsRessource,
     enabled: boolean
   ) => void;
+  hasUnsavedChanges: boolean;
+  isSaving: boolean;
+  saveError: string | null;
+  onSave: () => void;
   resourceAddable: boolean;
   onResourceAddableChange: (enabled: boolean) => void;
   title?: string;
@@ -69,7 +77,14 @@ export interface PermissionsPanelProps {
 
 export function PermissionsPanel({
   usersWithPermission,
+  availableUsers,
+  availableUsersError,
+  onAddUser,
   onPermissionChange,
+  hasUnsavedChanges,
+  isSaving,
+  saveError,
+  onSave,
   resourceAddable,
   onResourceAddableChange,
   title = "Gestion des permissions",
@@ -77,20 +92,27 @@ export function PermissionsPanel({
   searchPlaceholder = "Rechercher un utilisateur...",
   className = "",
 }: PermissionsPanelProps) {
-  const [searchQuery, setSearchQuery] = useState('');
-  const searchInputId = useId();
+  const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
 
-  const filteredUsers = useMemo(() => {
-    if (!searchQuery) return usersWithPermission;
+  const availableUserOptions = useMemo(
+    () =>
+      availableUsers
+        .filter(
+          (user) =>
+            !usersWithPermission.some(
+              (permissionUser) => Number(permissionUser.IdPersonnel) === user.IdPersonnel
+            )
+        )
+        .map((user) => ({
+          value: String(user.IdPersonnel),
+          label: `${user.NomPersonnel} ${user.PrenomPersonnel}`.trim(),
+        })),
+    [availableUsers, usersWithPermission]
+  );
+  const visibleRights = resourceAddable
+    ? RESOURCE_RIGHTS
+    : RESOURCE_RIGHTS.filter((right) => right.key !== 'canAdd');
 
-    const query = searchQuery.toLowerCase();
-    return usersWithPermission.filter(
-      (user) =>
-        user.NomPersonnel?.toLowerCase().includes(query) ||
-        user.PrenomPersonnel?.toLowerCase().includes(query) ||
-        (user?.Initials && user.Initials.toLowerCase().includes(query))
-    );
-  }, [usersWithPermission, searchQuery]);
 
   return (
     <section
@@ -115,70 +137,56 @@ export function PermissionsPanel({
           </div>
         </div>
         <span className="rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium text-tertiary">
-          {filteredUsers.length} utilisateur(s)
+          {usersWithPermission.length} utilisateur(s)
         </span>
       </div>
 
       <div className="flex flex-1 flex-col gap-3 p-4">
-        <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-default bg-secondary px-3.5 py-2.5 text-sm font-medium text-primary transition-colors hover:border-primary/50">
-          <CircularCheckbox
-            checked={resourceAddable}
-            onChange={onResourceAddableChange}
-          />
-          Ressource ajoutable au planning
-        </label>
+        
 
-        <div className="relative">
-          <label className="sr-only" htmlFor={searchInputId}>
-            Rechercher un utilisateur
-          </label>
-          <input
-            id={searchInputId}
-            type="text"
-            placeholder={searchPlaceholder}
-            value={searchQuery}
-            onChange={(event) => setSearchQuery(event.target.value)}
-            className="w-full rounded-lg border border-default bg-card py-2 pl-9 pr-9 text-sm text-primary placeholder:text-tertiary focus:outline-none focus:ring-2 focus:ring-primary"
-          />
-          <svg
-            aria-hidden="true"
-            className="absolute left-3 top-2.5 h-4 w-4 text-tertiary"
-            fill="none"
-            viewBox="0 0 20 20"
-          >
-            <path
-              stroke="currentColor"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth="2"
-              d="m19 19-4-4m0-7A7 7 0 1 1 1 8a7 7 0 0 1 14 0Z"
+        <div className="flex items-center gap-2">
+          <div className="min-w-0 flex-1">
+            <Combobox
+              multiple
+              options={availableUserOptions}
+              value={selectedUserIds}
+              onValueChange={setSelectedUserIds}
+              placeholder="Sélectionner des employés..."
+              disabled={isSaving}
             />
-          </svg>
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => setSearchQuery('')}
-              aria-label="Effacer la recherche"
-              className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-tertiary transition-colors hover:bg-secondary hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-            >
-              <svg
-                aria-hidden="true"
-                className="h-4 w-4"
-                fill="currentColor"
-                viewBox="0 0 20 20"
-              >
-                <path
-                  fillRule="evenodd"
-                  d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z"
-                  clipRule="evenodd"
-                />
-              </svg>
-            </button>
-          )}
+          </div>
+          <button
+            type="button"
+            disabled={selectedUserIds.length === 0 || isSaving}
+            onClick={() => {
+              for (const selectedUserId of selectedUserIds) {
+                const IdPersonnel = Number(selectedUserId);
+                if (Number.isFinite(IdPersonnel)) onAddUser(IdPersonnel);
+              }
+              setSelectedUserIds([]);
+            }}
+            className="shrink-0 rounded-lg bg-primary-500 px-3 py-2.5 text-sm font-medium text-white transition-opacity disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Ajouter
+          </button>
         </div>
+        {!availableUsersError && availableUserOptions.length === 0 && (
+          <p className="text-xs text-tertiary">
+            Aucun utilisateur disponible à ajouter.
+          </p>
+        )}
+        {availableUsersError && (
+          <p role="alert" className="text-sm text-red-600">
+            {availableUsersError}
+          </p>
+        )}
 
-        <div className="max-h-[340px] flex-1 overflow-auto rounded-lg border border-default">
-          <table className="w-full min-w-[32rem] text-xs">
+        <div
+          className={`min-h-0 flex-1 overflow-auto rounded-lg border border-default`}
+        >
+          <table
+            className={`w-full text-xs ${resourceAddable ? 'min-w-[32rem]' : 'min-w-[26rem]'}`}
+          >
             <thead className="sticky top-0 z-10 bg-secondary">
               <tr>
                 <th
@@ -187,7 +195,7 @@ export function PermissionsPanel({
                 >
                   Utilisateur
                 </th>
-                {RESOURCE_RIGHTS.map((right) => (
+                {visibleRights.map((right) => (
                   <th
                     key={right.key}
                     scope="col"
@@ -199,7 +207,7 @@ export function PermissionsPanel({
               </tr>
             </thead>
             <tbody>
-              {filteredUsers.map((user, index) => (
+              {usersWithPermission.map((user, index) => (
                 <tr
                   key={user.IdPersonnel}
                   className={`border-b border-default last:border-b-0 transition-colors hover:bg-primary-500-50 ${
@@ -218,32 +226,25 @@ export function PermissionsPanel({
                       </span>
                     </div>
                   </td>
-                  {RESOURCE_RIGHTS.map((right) => {
-                    const disabled = right.key === 'canAdd' && !resourceAddable;
-                    return (
-                      <td key={right.key} className="px-1 py-1 text-center">
-                        <label
-                          className={`inline-flex min-h-9 min-w-9 items-center justify-center ${
-                            disabled ? 'cursor-not-allowed' : 'cursor-pointer'
-                          }`}
-                        >
-                          <CircularCheckbox
-                            checked={Boolean(user.droits?.[right.key])}
-                            disabled={disabled}
-                            onChange={(enabled) =>
-                              onPermissionChange(user.IdPersonnel, right.key, enabled)
-                            }
-                            ariaLabel={`${right.label} pour ${user.NomPersonnel} ${user.PrenomPersonnel}`}
-                          />
-                        </label>
-                      </td>
-                    );
-                  })}
+                  {visibleRights.map((right) => (
+                    <td key={right.key} className="px-1 py-1 text-center">
+                      <label className="inline-flex min-h-9 min-w-9 cursor-pointer items-center justify-center">
+                        <CircularCheckbox
+                          checked={Boolean(user.droits?.[right.key])}
+                          disabled={isSaving}
+                          onChange={(enabled) =>
+                            onPermissionChange(user.IdPersonnel, right.key, enabled)
+                          }
+                          ariaLabel={`${right.label} pour ${user.NomPersonnel} ${user.PrenomPersonnel}`}
+                        />
+                      </label>
+                    </td>
+                  ))}
                 </tr>
               ))}
-              {filteredUsers.length === 0 && (
+              {usersWithPermission.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="py-8 text-center text-tertiary">
+                  <td colSpan={visibleRights.length + 1} className="py-8 text-center text-tertiary">
                     <div className="flex flex-col items-center gap-2">
                       <svg
                         aria-hidden="true"
@@ -265,6 +266,20 @@ export function PermissionsPanel({
             </tbody>
           </table>
         </div>
+
+        {saveError && (
+          <p role="alert" className="text-sm text-red-600">
+            {saveError}
+          </p>
+        )}
+        <button
+          type="button"
+          onClick={onSave}
+          disabled={!hasUnsavedChanges || isSaving}
+          className="w-full rounded-lg bg-primary-500 px-4 py-2.5 text-sm font-semibold text-white transition-opacity disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {isSaving ? 'Enregistrement...' : 'Enregistrer les permissions'}
+        </button>
       </div>
     </section>
   );

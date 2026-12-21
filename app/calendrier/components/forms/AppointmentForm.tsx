@@ -29,9 +29,11 @@ import {
 } from './FormComponents';
 import { useModalContext } from '@/app/calendrier/components/modals/Modal';
 import ressourceService from '@/app/service/ressource.service';
+import employeeService from '@/app/service/employee.service';
 import { useAuth } from '@/app/calendrier/hooks/utils/AuthContext';
 import { ColorHexInput } from '../ui';
 import DeleteModal from '../modals/DeleteModal';
+import AppointmentStatesManager from './AppointmentStatesManager';
 
 interface AppointmentFormProps {
   appointments: Appointment[];
@@ -135,6 +137,10 @@ const normalizeResourcePermissions = (
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
+const hasCompleteResourcePermissions = (value: unknown): value is DroitsRessource =>
+  isRecord(value) &&
+  RESOURCE_PERMISSION_KEYS.every((key) => typeof value[key] === 'boolean');
+
 const normalizeEventStateImage = (
   image: unknown,
   imageId?: unknown
@@ -227,17 +233,10 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
   const [formEndDate, setFormEndDate] = useState(() => new Date(appointment.FinPlanningEvenement));
   const [formDataItemType, setFormDataItemType] = useState<Item>(item);
   const [eventStates, setEventStates] = useState<AppointmentState[]>([]);
-  const [eventStateError, setEventStateError] = useState<string | null>(null);
+  const [previewEventState, setPreviewEventState] = useState<AppointmentState | null>(null);
   const [newEventStateName, setNewEventStateName] = useState('');
   const [newEventStateDraft, setNewEventStateDraft] = useState<AppointmentState>(EMPTY_EVENT_STATE);
-  const [isAddingEventState, setIsAddingEventState] = useState(false);
-  const [isCreatingEventState, setIsCreatingEventState] = useState(false);
-  const [isDeletingEventState, setIsDeletingEventState] = useState(false);
-  const [isCheckingEventStateDeleteImpact, setIsCheckingEventStateDeleteImpact] = useState(false);
-  const [isDeactivatingEventState, setIsDeactivatingEventState] = useState(false);
-  const [stateDeleteConflictMessage, setStateDeleteConflictMessage] = useState<string | null>(null);
-  const [stateDeleteConfirmationMessage, setStateDeleteConfirmationMessage] = useState<string | null>(null);
-  const [statePendingDeletion, setStatePendingDeletion] = useState<AppointmentState | null>(null);
+  const [eventStateError, setEventStateError] = useState<string | null>(null);
 
   const canEditAppointment = useMemo(() => {
     if (isEditingAppointment) return item.droits?.canEdit === true;
@@ -267,9 +266,13 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
   const [DeletingTag, setDeletingTag] = useState<number | null>(null);
   const [tagError, setTagError] = useState<string | null>(null);
   const [usersWithPermission, setUsersWithPermission] = useState<UserWithPermission[]>([]);
+  const [availablePermissionUsers, setAvailablePermissionUsers] = useState<UserWithPermission[]>([]);
+  const [permissionUsersError, setPermissionUsersError] = useState<string | null>(null);
   const changedEmployeePermissions = useRef<Record<number, DroitsRessource>>({});
   const initialEmployeePermissions = useRef<Record<number, DroitsRessource>>({});
   const currentEmployeePermissions = useRef<Record<number, DroitsRessource>>({});
+  const [isSavingPermissions, setIsSavingPermissions] = useState(false);
+  const [permissionSaveError, setPermissionSaveError] = useState<string | null>(null);
 
   const initialAppointmentRef = useRef<Appointment>(appointment);
   const initialItemRef = useRef<Item>(item);
@@ -323,6 +326,8 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
     const loadAllFormData = async () => {
       setDirtyReady(false);
       onDirtyChange?.(false);
+      setAvailablePermissionUsers([]);
+      setPermissionUsersError(null);
 
       initialAppointmentRef.current = appointment;
       initialItemRef.current = item;
@@ -454,8 +459,14 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
                   setTagError('La ressource demandée est introuvable.');
                   return;
                 }
-                initialItemRef.current = loadedItem;
-                setFormDataItemType(loadedItem);
+                const loadedItemWithPermissions: Item = {
+                  ...loadedItem,
+                  droits: hasCompleteResourcePermissions(loadedItem.droits)
+                    ? loadedItem.droits
+                    : item.droits,
+                };
+                initialItemRef.current = loadedItemWithPermissions;
+                setFormDataItemType(loadedItemWithPermissions);
               })
               .catch((err) => {
                 console.error('Failed to load resource by ID', err);
@@ -505,6 +516,71 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
               .catch((err) => {
                 console.error('Failed to load permissions', err);
                 if (isMounted) setTagError('Erreur lors de la récupération des permissions');
+              })
+          );
+        }
+
+        if (
+          isEditingResource &&
+          (item.Type === 'Paie' || item.Type === 'Rubrique Perso')
+        ) {
+          promises.push(
+            employeeService
+              .getAllUsersActif()
+              .then((response: unknown) => {
+                if (!isMounted) return;
+                if (
+                  isRecord(response) &&
+                  (response.success === false || response.error)
+                ) {
+                  throw new Error('Erreur lors de la récupération des utilisateurs.');
+                }
+
+                let rawUsers = response;
+                for (let depth = 0; depth < 3 && isRecord(rawUsers); depth += 1) {
+                  const nestedUsers =
+                    rawUsers.employees ??
+                    rawUsers.users ??
+                    rawUsers.personnel ??
+                    rawUsers.rows ??
+                    rawUsers.data;
+                  if (nestedUsers === undefined || nestedUsers === rawUsers) break;
+                  rawUsers = nestedUsers;
+                }
+                if (!Array.isArray(rawUsers)) {
+                  throw new Error('Format de réponse des utilisateurs invalide.');
+                }
+
+                const loadedUsers = rawUsers.flatMap((rawUser): UserWithPermission[] => {
+                  if (!isRecord(rawUser)) return [];
+                  const IdPersonnel = Number(rawUser.IdPersonnel ?? rawUser.Id ?? rawUser.id);
+                  if (!Number.isFinite(IdPersonnel)) return [];
+                  const nom = rawUser.NomPersonnel ?? rawUser.Nom ?? rawUser.name;
+                  const prenom = rawUser.PrenomPersonnel ?? rawUser.Prenom ?? rawUser.firstName;
+                  const NomPersonnel =
+                    typeof nom === 'string' && nom.trim()
+                      ? nom
+                      : `Utilisateur ${IdPersonnel}`;
+                  const PrenomPersonnel = typeof prenom === 'string' ? prenom : '';
+                  return [
+                    {
+                      IdPersonnel,
+                      NomPersonnel,
+                      PrenomPersonnel,
+                      Initials: `${PrenomPersonnel[0] ?? ''}${NomPersonnel[0] ?? ''}`.toUpperCase(),
+                    },
+                  ];
+                });
+                setAvailablePermissionUsers(loadedUsers);
+                setPermissionUsersError(null);
+              })
+              .catch((error: unknown) => {
+                console.error('Failed to load active users for permissions', error);
+                if (isMounted) {
+                  setPermissionUsersError(
+                    'Erreur lors de la récupération des utilisateurs disponibles.'
+                  );
+                }
               })
           );
         }
@@ -637,23 +713,14 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
       JSON.stringify(formDataItemType) !== JSON.stringify(initialItemRef.current);
     const areEventStatesDirty =
       JSON.stringify(eventStates) !== JSON.stringify(initialEventStatesRef.current);
-    const isNewEventStateDirty =
-      isAddingEventState &&
-      (newEventStateName.trim().length > 0 ||
-        newEventStateDraft.EstHachurePlanningEtat === true ||
-        Number(newEventStateDraft.EstHachurePlanningEtat) === 1 ||
-        Boolean(newEventStateDraft.Image) ||
-        newEventStateDraft.CouleurFondPlanningEtat !== null ||
-        newEventStateDraft.CouleurBordurePlanningEtat !== null ||
-        newEventStateDraft.CouleurTextePlanningEtat !== null);
-
-    onDirtyChange(isAppDirty || isItemDirty || areEventStatesDirty || isNewEventStateDirty);
+    const arePermissionsDirty = Object.keys(changedEmployeePermissions.current).length > 0;
+    onDirtyChange(isAppDirty || isItemDirty || areEventStatesDirty || arePermissionsDirty);
   }, [
     dirtyReady,
     eventStates,
     formDataAppointment,
     formDataItemType,
-    isAddingEventState,
+    usersWithPermission,
     newEventStateDraft,
     newEventStateName,
     onDirtyChange,
@@ -668,7 +735,6 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
         : null,
     [eventStates, currentEventStateId]
   );
-  const eventStateForEditing = isAddingEventState ? newEventStateDraft : selectedEventState;
 
   const applyEventStateToAppointment = useCallback((state: AppointmentState | null) => {
     setFormDataAppointment((prev) => ({
@@ -690,395 +756,12 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
     [applyEventStateToAppointment, canEditAppointment, eventStates]
   );
 
-  const startAddingEventState = useCallback(() => {
-    if (!canEditAppearance) return;
-    setNewEventStateName('');
-    setNewEventStateDraft({
-      ...EMPTY_EVENT_STATE,
-      IdTypeDocument: eventStates[0]?.IdTypeDocument ?? 0,
-    });
-    setEventStateError(null);
-    setIsAddingEventState(true);
-  }, [canEditAppearance, eventStates]);
-
-  const cancelAddingEventState = useCallback(() => {
-    if (isCreatingEventState) return;
-    setNewEventStateName('');
-    setIsAddingEventState(false);
-    setEventStateError(null);
-  }, [isCreatingEventState]);
-
-  const handleCreateEventState = useCallback(async () => {
-    const name = newEventStateName.trim();
-    const sourceState = eventStates[0];
-    if (!canEditAppearance || isCreatingEventState || !name || !onCreateEventState) return;
-
-    if (
-      eventStates.some(
-        (state) => state.LibellePlanningEtat.trim().toLowerCase() === name.toLowerCase()
-      )
-    ) {
-      setEventStateError('Un état portant ce nom existe déjà.');
-      return;
-    }
-    if (!sourceState) {
-      setEventStateError("Impossible de déterminer le type de document de l'état.");
-      return;
-    }
-
-    setIsCreatingEventState(true);
-    setEventStateError(null);
-    const newStatePayload = {
-      Type: item.Type,
-      IdTypeDocument: sourceState.IdTypeDocument,
-      EstVerrouillePlanningEtat: newEventStateDraft.EstVerrouillePlanningEtat,
-      IdImagePlanningEtat: newEventStateDraft.Image ? String(newEventStateDraft.Image.id) : null,
-      EstHachurePlanningEtat: Number(newEventStateDraft.EstHachurePlanningEtat) === 1 ? 1 : 0,
-      LibellePlanningEtat: name,
-      ActifPlanningEtat: 1,
-      CouleurFondPlanningEtat: newEventStateDraft.CouleurFondPlanningEtat,
-      CouleurBordurePlanningEtat: newEventStateDraft.CouleurBordurePlanningEtat,
-      CouleurTextePlanningEtat: newEventStateDraft.CouleurTextePlanningEtat,
-    };
-
-    let creationSucceeded = false;
-    try {
-      const response = await onCreateEventState(newStatePayload);
-      const responseData = isRecord(response?.data) ? response.data : null;
-      const nestedResponseData =
-        responseData && isRecord(responseData.data) ? responseData.data : null;
-      const operationFailed =
-        !response ||
-        response.success === false ||
-        Boolean(response.error) ||
-        responseData?.success === false ||
-        Boolean(responseData?.error) ||
-        nestedResponseData?.success === false ||
-        Boolean(nestedResponseData?.error);
-
-      if (operationFailed) {
-        setEventStateError(
-          response?.message ??
-            responseData?.message ??
-            nestedResponseData?.message ??
-            "Erreur lors de la création de l'état."
-        );
-        return;
-      }
-      creationSucceeded = true;
-
-      const createdId = Number(
-        nestedResponseData?.IdPlanningEtat ??
-          responseData?.IdPlanningEtat ??
-          response?.IdPlanningEtat
-      );
-      let createdState: AppointmentState | null =
-        Number.isFinite(createdId) && createdId > 0
-          ? {
-              ...newStatePayload,
-              IdPlanningEtat: createdId,
-              Image: newEventStateDraft.Image ?? null,
-            }
-          : null;
-
-      if (!createdState && onFetchEventStates) {
-        const refreshedResponse = await onFetchEventStates(item.Type);
-        const refreshedStates: unknown[] | null = Array.isArray(refreshedResponse)
-          ? refreshedResponse
-          : Array.isArray(refreshedResponse?.data)
-            ? refreshedResponse.data
-            : null;
-        const previousIds = new Set(eventStates.map((state) => Number(state.IdPlanningEtat)));
-        const createdRecord = refreshedStates?.find(
-          (value) =>
-            isRecord(value) &&
-            String(value.LibellePlanningEtat ?? '').trim() === name &&
-            Number(value.IdTypeDocument) === Number(sourceState.IdTypeDocument) &&
-            Number.isFinite(Number(value.IdPlanningEtat)) &&
-            !previousIds.has(Number(value.IdPlanningEtat))
-        );
-        if (isRecord(createdRecord)) {
-          const normalizedCreated = normalizeRawEventState(createdRecord);
-          createdState = {
-            ...normalizedCreated,
-            Image: normalizedCreated.Image ?? newEventStateDraft.Image ?? null,
-          };
-        }
-      }
-
-      if (!createdState) {
-        setEventStateError(
-          "L'état a été créé, mais sa confirmation est indisponible. Rechargez la fenêtre."
-        );
-        return;
-      }
-
-      const confirmedCreatedState = createdState;
-      setEventStates((previous) => [...previous, confirmedCreatedState]);
-      initialEventStatesRef.current = [...initialEventStatesRef.current, confirmedCreatedState];
-      applyEventStateToAppointment(confirmedCreatedState);
-      setNewEventStateName('');
-      setIsAddingEventState(false);
-    } catch (error) {
-      console.error('Failed to create event state', error);
-      setEventStateError(
-        creationSucceeded
-          ? "L'état a été créé, mais sa confirmation est indisponible. Rechargez la fenêtre."
-          : "Erreur lors de la création de l'état."
-      );
-    } finally {
-      setIsCreatingEventState(false);
-    }
-  }, [
-    canEditAppearance,
-    eventStates,
-    applyEventStateToAppointment,
-    isCreatingEventState,
-    item.Type,
-    newEventStateDraft,
-    newEventStateName,
-    normalizeRawEventState,
-    onCreateEventState,
-    onFetchEventStates,
-  ]);
-
-  const handleCheckEventStateDeleteImpact = useCallback(
-    async (state: AppointmentState) => {
-      if (!canEditAppearance || isCheckingEventStateDeleteImpact) return;
-      if (!onCheckEventStateDeleteImpact) {
-        setEventStateError("Impossible de vérifier l'utilisation de l'état.");
-        return;
-      }
-
-      setStatePendingDeletion(state);
-      setStateDeleteConflictMessage(null);
-      setStateDeleteConfirmationMessage(null);
-      setEventStateError(null);
-      setIsCheckingEventStateDeleteImpact(true);
-      try {
-        const response = await onCheckEventStateDeleteImpact(Number(state.IdPlanningEtat));
-        const responseData = isRecord(response?.data) ? response.data : null;
-        const nestedResponseData =
-          responseData && isRecord(responseData.data) ? responseData.data : null;
-        const responseStatus = Number(response?.httpStatus ?? response?.status);
-        const responseMessage =
-          response?.message ?? responseData?.message ?? nestedResponseData?.message;
-
-        if (responseStatus === 409) {
-          setStateDeleteConfirmationMessage(null);
-          setStateDeleteConflictMessage(
-            typeof responseMessage === 'string'
-              ? responseMessage
-              : 'Impossible de supprimer cet état car il est utilisé par des événements.'
-          );
-          return;
-        }
-
-        const operationFailed =
-          !response ||
-          (Number.isFinite(responseStatus) && responseStatus >= 400) ||
-          response.success === false ||
-          Boolean(response.error) ||
-          responseData?.success === false ||
-          Boolean(responseData?.error) ||
-          nestedResponseData?.success === false ||
-          Boolean(nestedResponseData?.error);
-
-        if (operationFailed) {
-          setEventStateError(
-            responseMessage ?? "Erreur lors de la vérification de la suppression de l'état."
-          );
-          setStatePendingDeletion(null);
-          setStateDeleteConflictMessage(null);
-          setStateDeleteConfirmationMessage(null);
-          return;
-        }
-
-        setStateDeleteConfirmationMessage(
-          typeof responseMessage === 'string' && responseMessage.trim()
-            ? responseMessage
-            : `Confirmez-vous la suppression de l'état « ${state.LibellePlanningEtat} » ?`
-        );
-      } catch (error) {
-        console.error('Failed to check event state delete impact', error);
-        setEventStateError("Erreur lors de la vérification de la suppression de l'état.");
-        setStatePendingDeletion(null);
-      } finally {
-        setIsCheckingEventStateDeleteImpact(false);
-      }
-    },
-    [canEditAppearance, isCheckingEventStateDeleteImpact, onCheckEventStateDeleteImpact]
-  );
-
-  const handleDeleteEventState = useCallback(async () => {
-    if (!canEditAppearance || isDeletingEventState || !statePendingDeletion || !onDeleteEventState)
-      return;
-
-    setIsDeletingEventState(true);
-    setEventStateError(null);
-    setStateDeleteConflictMessage(null);
-    try {
-      const response = await onDeleteEventState(Number(statePendingDeletion.IdPlanningEtat));
-      const responseData = isRecord(response?.data) ? response.data : null;
-      const nestedResponseData =
-        responseData && isRecord(responseData.data) ? responseData.data : null;
-      const responseStatus = Number(response?.httpStatus ?? response?.status);
-      const responseMessage =
-        response?.message ?? responseData?.message ?? nestedResponseData?.message;
-
-      if (responseStatus === 409) {
-        setStateDeleteConfirmationMessage(null);
-        setStateDeleteConflictMessage(
-          typeof responseMessage === 'string'
-            ? responseMessage
-            : 'Impossible de supprimer cet état car il est utilisé par des événements.'
-        );
-        return;
-      }
-
-      const operationFailed =
-        !response ||
-        (Number.isFinite(responseStatus) && responseStatus >= 400) ||
-        response.success === false ||
-        Boolean(response.error) ||
-        responseData?.success === false ||
-        Boolean(responseData?.error) ||
-        nestedResponseData?.success === false ||
-        Boolean(nestedResponseData?.error);
-
-      if (operationFailed) {
-        setEventStateError(responseMessage ?? "Erreur lors de la suppression de l'état.");
-        return;
-      }
-
-      const deletedId = Number(statePendingDeletion.IdPlanningEtat);
-      const remainingStates = eventStates.filter(
-        (state) => Number(state.IdPlanningEtat) !== deletedId
-      );
-      setEventStates(remainingStates);
-      initialEventStatesRef.current = initialEventStatesRef.current.filter(
-        (state) => Number(state.IdPlanningEtat) !== deletedId
-      );
-      if (currentEventStateId === deletedId) {
-        applyEventStateToAppointment(null);
-      }
-      setStatePendingDeletion(null);
-      setStateDeleteConflictMessage(null);
-      setStateDeleteConfirmationMessage(null);
-    } catch (error) {
-      console.error('Failed to delete event state', error);
-      setEventStateError("Erreur lors de la suppression de l'état.");
-    } finally {
-      setIsDeletingEventState(false);
-    }
-  }, [
-    applyEventStateToAppointment,
-    canEditAppearance,
-    currentEventStateId,
-    eventStates,
-    isDeletingEventState,
-    onDeleteEventState,
-    statePendingDeletion,
-  ]);
-
-  const handleDeactivateEventState = useCallback(async () => {
-    if (
-      !canEditAppearance ||
-      isDeactivatingEventState ||
-      !statePendingDeletion ||
-      !onDeactivateEventState
-    ) {
-      return;
-    }
-
-    setIsDeactivatingEventState(true);
-    setEventStateError(null);
-    try {
-      const response = await onDeactivateEventState(Number(statePendingDeletion.IdPlanningEtat));
-      const responseData = isRecord(response?.data) ? response.data : null;
-      const nestedResponseData =
-        responseData && isRecord(responseData.data) ? responseData.data : null;
-      const responseStatus = Number(response?.httpStatus ?? response?.status);
-      const responseMessage =
-        response?.message ?? responseData?.message ?? nestedResponseData?.message;
-      const operationFailed =
-        !response ||
-        (Number.isFinite(responseStatus) && responseStatus >= 400) ||
-        response.success === false ||
-        Boolean(response.error) ||
-        responseData?.success === false ||
-        Boolean(responseData?.error) ||
-        nestedResponseData?.success === false ||
-        Boolean(nestedResponseData?.error);
-
-      if (operationFailed) {
-        setEventStateError(responseMessage ?? "Erreur lors de la désactivation de l'état.");
-        return;
-      }
-
-      const deactivatedId = Number(statePendingDeletion.IdPlanningEtat);
-      if (currentEventStateId !== deactivatedId) {
-        setEventStates((previous) =>
-          previous.filter((state) => Number(state.IdPlanningEtat) !== deactivatedId)
-        );
-        initialEventStatesRef.current = initialEventStatesRef.current.filter(
-          (state) => Number(state.IdPlanningEtat) !== deactivatedId
-        );
-      }
-      setStatePendingDeletion(null);
-      setStateDeleteConflictMessage(null);
-      setStateDeleteConfirmationMessage(null);
-    } catch (error) {
-      console.error('Failed to deactivate event state', error);
-      setEventStateError("Erreur lors de la désactivation de l'état.");
-    } finally {
-      setIsDeactivatingEventState(false);
-    }
-  }, [
-    canEditAppearance,
-    currentEventStateId,
-    isDeactivatingEventState,
-    onDeactivateEventState,
-    statePendingDeletion,
-  ]);
-
-  const updateSelectedEventState = useCallback(
-    <K extends keyof AppointmentState>(field: K, value: AppointmentState[K]) => {
-      if (!canEditAppearance) return;
-
-      if (isAddingEventState) {
-        setNewEventStateDraft((previous) => ({ ...previous, [field]: value }));
-        return;
-      }
-      if (!selectedEventState) return;
-
-      const updatedState: AppointmentState = { ...selectedEventState, [field]: value };
-      setEventStates((previous) =>
-        previous.map((state) =>
-          Number(state.IdPlanningEtat) === Number(updatedState.IdPlanningEtat)
-            ? updatedState
-            : state
-        )
-      );
-      setFormDataAppointment((previous) => ({
-        ...previous,
-        Etat: updatedState,
-      }));
-    },
-    [canEditAppearance, isAddingEventState, selectedEventState]
-  );
 
   const updateSelectedEventImage = useCallback(
     (image: ImageType | null) => {
       if (!canEditAppearance) return;
 
-      if (isAddingEventState) {
-        setNewEventStateDraft((previous) => ({
-          ...previous,
-          Image: image,
-        }));
-        return;
-      }
+      
       if (!selectedEventState) return;
 
       const updatedState: AppointmentState = {
@@ -1097,7 +780,7 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
         Etat: updatedState,
       }));
     },
-    [canEditAppearance, isAddingEventState, selectedEventState]
+    [canEditAppearance, selectedEventState]
   );
 
   useEffect(() => {
@@ -1245,49 +928,12 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
       }
 
       if (isEditingResource) {
-        setIsSaving(true);
-
-        if (formDataItemType?.Type === 'Paie' || formDataItemType?.Type === 'Rubrique Perso') {
-          const updatedPermissions = Object.entries(changedEmployeePermissions.current).map(
-            ([IdPersonnel, droits]) => ({
-              IdPersonnel: Number(IdPersonnel),
-              droits,
-            })
-          );
-
-          if (updatedPermissions.length > 0) {
-            if (!onSetPermissions) {
-              setSaveError("Impossible d'enregistrer les permissions.");
-              setIsSaving(false);
-              return;
-            }
-
-            try {
-              const permissionResult = await onSetPermissions(
-                formDataItemType.IdPlanningRessource,
-                formDataItemType.Type,
-                updatedPermissions
-              );
-              if (
-                !permissionResult ||
-                permissionResult.success === false ||
-                permissionResult.error ||
-                permissionResult.data?.error
-              ) {
-                setSaveError(
-                  permissionResult?.message || 'Erreur lors de la mise à jour des permissions.'
-                );
-                setIsSaving(false);
-                return;
-              }
-            } catch (error) {
-              console.error('Erreur lors de la mise à jour des permissions :', error);
-              setSaveError('Erreur lors de la mise à jour des permissions.');
-              setIsSaving(false);
-              return;
-            }
-          }
+        if (Object.keys(changedEmployeePermissions.current).length > 0) {
+          setSaveError('Enregistrez les permissions avec leur bouton dédié avant de continuer.');
+          return;
         }
+
+        setIsSaving(true);
 
         const result = await handleEditRessource(formDataItemType);
         if (!result.success) {
@@ -1324,7 +970,6 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
       handleAddManualRessource,
       formDataItemType,
       onClose,
-      onSetPermissions,
       handleEditRessource,
       performAppointmentSave,
     ]
@@ -1421,6 +1066,81 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
     },
     []
   );
+
+  const handleAddPermissionUser = useCallback(
+    (IdPersonnel: number) => {
+      const employee = availablePermissionUsers.find(
+        (candidate) => candidate.IdPersonnel === IdPersonnel
+      );
+      if (!employee || currentEmployeePermissions.current[IdPersonnel]) return;
+
+      const emptyPermissions = normalizeResourcePermissions();
+      initialEmployeePermissions.current[IdPersonnel] = emptyPermissions;
+      currentEmployeePermissions.current[IdPersonnel] = emptyPermissions;
+      changedEmployeePermissions.current[IdPersonnel] = emptyPermissions;
+      setPermissionSaveError(null);
+      setUsersWithPermission((previous) => [...previous, { ...employee, droits: emptyPermissions }]);
+    },
+    [availablePermissionUsers]
+  );
+
+  const handleSavePermissions = useCallback(async () => {
+    if (
+      formDataItemType.Type !== 'Paie' &&
+      formDataItemType.Type !== 'Rubrique Perso'
+    ) {
+      return;
+    }
+
+    const updatedPermissions = Object.entries(changedEmployeePermissions.current).map(
+      ([IdPersonnel, droits]) => ({
+        IdPersonnel: Number(IdPersonnel),
+        droits,
+      })
+    );
+    if (updatedPermissions.length === 0 || isSavingPermissions) return;
+    if (!onSetPermissions) {
+      setPermissionSaveError("Impossible d'enregistrer les permissions.");
+      return;
+    }
+
+    setIsSavingPermissions(true);
+    setPermissionSaveError(null);
+    try {
+      const permissionResult = await onSetPermissions(
+        formDataItemType.IdPlanningRessource,
+        formDataItemType.Type,
+        updatedPermissions
+      );
+      if (
+        !permissionResult ||
+        permissionResult.success === false ||
+        permissionResult.error ||
+        permissionResult.data?.error
+      ) {
+        setPermissionSaveError(
+          permissionResult?.message || 'Erreur lors de la mise à jour des permissions.'
+        );
+        return;
+      }
+
+      for (const { IdPersonnel, droits } of updatedPermissions) {
+        initialEmployeePermissions.current[IdPersonnel] = droits;
+        delete changedEmployeePermissions.current[IdPersonnel];
+      }
+      setUsersWithPermission((previous) => [...previous]);
+    } catch (error) {
+      console.error('Erreur lors de la mise à jour des permissions :', error);
+      setPermissionSaveError('Erreur lors de la mise à jour des permissions.');
+    } finally {
+      setIsSavingPermissions(false);
+    }
+  }, [
+    formDataItemType.IdPlanningRessource,
+    formDataItemType.Type,
+    isSavingPermissions,
+    onSetPermissions,
+  ]);
 
   const handleResourceAddableChange = useCallback((enabled: boolean) => {
     setFormDataItemType((prev) => ({
@@ -1522,11 +1242,6 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
     [employees]
   );
 
-  const eventStateColorFields = [
-    { field: 'CouleurFondPlanningEtat', label: 'Couleur de fond', fallback: '#1E40AF' },
-    { field: 'CouleurBordurePlanningEtat', label: 'Couleur de bordure', fallback: '#1E40AF' },
-    { field: 'CouleurTextePlanningEtat', label: 'Couleur du texte', fallback: '#FFFFFF' },
-  ] as const;
 
   // Indexation O(1) de l'utilisation des étiquettes
   const tagUsageCountMap = useMemo(() => {
@@ -1556,12 +1271,6 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
     [canEditAppearance, handleOpenImageModal, formDataItemType?.IdPlanningRessource]
   );
 
-  const openEventStateImageSelector = useCallback(() => {
-    if (!eventStateForEditing || !canEditAppearance || !onOpenStateImageSelector) return;
-    onOpenStateImageSelector(eventStateForEditing.Image ?? null, (image) => {
-      updateSelectedEventImage(image);
-    });
-  }, [canEditAppearance, eventStateForEditing, onOpenStateImageSelector, updateSelectedEventImage]);
 
   if (isLoading && loadingFallback) {
     return <>{loadingFallback}</>;
@@ -1573,7 +1282,7 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
         hasPermissionsPanel
           ? 'flex-col lg:flex-row items-stretch'
           : isResourceMode
-            ? 'flex-row items-stretch'
+            ? 'flex-col lg:flex-row items-stretch'
             : isExpanded
               ? 'lg:flex-row flex-col items-stretch'
               : isEditingAppointment
@@ -1581,383 +1290,13 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
                 : 'flex-col items-stretch'
       } gap-4 rounded-xl poppins transition-all duration-300 h-full`}
     >
-      {isEditingAppointment && (
-        <section className="order-first flex w-full shrink-0 flex-col gap-3 border-b border-light pb-4 text-primary lg:order-last lg:w-[340px] lg:border-b-0 lg:border-l lg:pb-0 lg:pl-4">
-          <h2 className="text-sm font-semibold text-primary">État de l’événement</h2>
-          {canEditAppointment ? (
-            <>
-              {isAddingEventState ? (
-                <form
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    void handleCreateEventState();
-                  }}
-                  className="flex gap-2"
-                >
-                  <input
-                    type="text"
-                    value={newEventStateName}
-                    onChange={(event) => setNewEventStateName(event.target.value)}
-                    maxLength={100}
-                    placeholder="Libellé du nouvel état"
-                    aria-label="Libellé du nouvel état"
-                    autoFocus
-                    className="min-w-0 flex-1 rounded-lg border border-default bg-white p-2 text-sm"
-                  />
-                  <button
-                    type="submit"
-                    disabled={isCreatingEventState || !newEventStateName.trim() || !onCreateEventState}
-                    className="rounded-lg bg-primary-500 px-3 py-2 text-sm text-white hover:bg-primary-500-600 disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    {isCreatingEventState ? (
-                      <>
-                        <svg
-                          className="mr-2 h-4 w-4 animate-spin"
-                          fill="none"
-                          viewBox="0 0 24 24"
-                          aria-hidden="true"
-                        >
-                          <circle
-                            className="opacity-25"
-                            cx="12"
-                            cy="12"
-                            r="10"
-                            stroke="currentColor"
-                            strokeWidth="4"
-                          />
-                          <path
-                            className="opacity-75"
-                            fill="currentColor"
-                            d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
-                          />
-                        </svg>
-                        Création…
-                      </>
-                    ) : (
-                      'Créer'
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={cancelAddingEventState}
-                    disabled={isCreatingEventState}
-                    className="rounded-lg border border-default px-3 py-2 text-sm text-secondary disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    Annuler
-                  </button>
-                </form>
-              ) : (
-                <div className="flex items-center gap-2">
-                  <select
-                    id="appointment-state"
-                    value={currentEventStateId > 0 ? String(currentEventStateId) : ''}
-                    onChange={(event) => handleEventStateSelect(event.target.value)}
-                    className="min-w-0 flex-1 rounded-lg border border-default bg-white p-2 text-sm"
-                  >
-                    <option value="">Aucun état</option>
-                    {eventStates.map((state) => (
-                      <option
-                        key={state.IdPlanningEtat}
-                        value={state.IdPlanningEtat}
-                        disabled={!isEventStateActive(state)}
-                      >
-                        {state.LibellePlanningEtat || `État ${state.IdPlanningEtat}`}
-                        {!isEventStateActive(state) ? ' (inactif)' : ''}
-                      </option>
-                    ))}
-                  </select>
-                  {canEditAppearance && onCreateEventState && (
-                    <button
-                      type="button"
-                      onClick={startAddingEventState}
-                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary-500 text-xl text-white hover:bg-primary-500-600"
-                      title="Ajouter un état"
-                      aria-label="Ajouter un état"
-                    >
-                      +
-                    </button>
-                  )}
-                  {selectedEventState &&
-                    canEditAppearance &&
-                    onDeleteEventState &&
-                    onCheckEventStateDeleteImpact && (
-                      <button
-                        type="button"
-                        onClick={() => void handleCheckEventStateDeleteImpact(selectedEventState)}
-                        disabled={isDeletingEventState || isCheckingEventStateDeleteImpact}
-                        className="rounded-lg border border-red-200 p-2 text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
-                        title={
-                          isCheckingEventStateDeleteImpact ? 'Vérification…' : 'Supprimer cet état'
-                        }
-                        aria-label={`Supprimer l’état ${selectedEventState.LibellePlanningEtat}`}
-                        aria-busy={isCheckingEventStateDeleteImpact}
-                      >
-                        {isCheckingEventStateDeleteImpact ? (
-                          <svg
-                            className="h-4 w-4 animate-spin"
-                            fill="none"
-                            viewBox="0 0 24 24"
-                            aria-hidden="true"
-                          >
-                            <circle
-                              className="opacity-25"
-                              cx="12"
-                              cy="12"
-                              r="10"
-                              stroke="currentColor"
-                              strokeWidth="4"
-                            />
-                            <path
-                              className="opacity-75"
-                              fill="currentColor"
-                              d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
-                            />
-                          </svg>
-                        ) : (
-                          <svg
-                            className="h-4 w-4"
-                            fill="none"
-                            viewBox="0 0 24 24"
-                            stroke="currentColor"
-                          >
-                            <path
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              strokeWidth={2}
-                              d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
-                            />
-                          </svg>
-                        )}
-                      </button>
-                    )}
-                </div>
-              )}
-
-              {eventStateError && <p className="text-sm text-red-600">{eventStateError}</p>}
-
-              {eventStateForEditing && (
-                <div className="flex flex-col gap-3 border-t border-light pt-3">
-                  {eventStateColorFields.map(({ field, label, fallback }) => {
-                    const color = eventStateForEditing[field];
-                    return (
-                      <div key={field} className="flex flex-col gap-2">
-                        <label
-                          htmlFor={`state-${field}-inherit`}
-                          className="text-xs font-medium text-secondary"
-                        >
-                          {label}
-                        </label>
-                        <div className="flex items-center gap-3">
-                          <select
-                            id={`state-${field}-inherit`}
-                            value={color === null ? 'inherit' : 'custom'}
-                            onChange={(event) =>
-                              updateSelectedEventState(
-                                field,
-                                event.target.value === 'inherit' ? null : color || fallback
-                              )
-                            }
-                            disabled={!canEditAppearance}
-                            className="rounded-lg border border-default bg-white p-2 text-xs disabled:cursor-not-allowed disabled:opacity-60"
-                          >
-                            <option value="inherit">Hériter</option>
-                            <option value="custom">Couleur personnalisée</option>
-                          </select>
-                          {color !== null && (
-                            <ColorHexInput
-                              id={`state-${field}-color`}
-                              label="Couleur"
-                              value={color}
-                              fallbackColor={fallback}
-                              canEdit={canEditAppearance}
-                              onChange={(value) => updateSelectedEventState(field, value)}
-                            />
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-
-                  <div className="flex flex-col gap-2">
-                    <span className="text-xs font-medium text-secondary">Image</span>
-                    <div className="flex items-center gap-3">
-                      {eventStateForEditing.Image?.image ? (
-                        <img
-                          src={eventStateForEditing.Image.image}
-                          alt={eventStateForEditing.LibellePlanningEtat || 'Image de l’état'}
-                          className="h-10 w-10 rounded border border-default object-cover"
-                        />
-                      ) : (
-                        <span className="text-xs text-secondary">
-                          Image héritée de la ressource
-                        </span>
-                      )}
-                      <button
-                        type="button"
-                        onClick={openEventStateImageSelector}
-                        disabled={!canEditAppearance || !onOpenStateImageSelector}
-                        className="rounded-lg border border-default px-3 py-2 text-xs disabled:cursor-not-allowed disabled:opacity-60"
-                      >
-                        Choisir une image
-                      </button>
-                      {eventStateForEditing.Image && (
-                        <button
-                          type="button"
-                          onClick={() => updateSelectedEventImage(null)}
-                          disabled={!canEditAppearance}
-                          className="text-xs text-primary underline disabled:cursor-not-allowed disabled:opacity-60"
-                        >
-                          Hériter
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  <label className="flex items-center gap-2 text-sm text-primary">
-                    <input
-                      type="checkbox"
-                      checked={
-                        eventStateForEditing.EstHachurePlanningEtat === true ||
-                        Number(eventStateForEditing.EstHachurePlanningEtat) === 1
-                      }
-                      onChange={(event) =>
-                        updateSelectedEventState(
-                          'EstHachurePlanningEtat',
-                          event.target.checked ? 1 : 0
-                        )
-                      }
-                      disabled={!canEditAppearance}
-                      className="h-4 w-4 accent-primary"
-                    />
-                    Hachurer l’événement
-                  </label>
-                </div>
-              )}
-            </>
-          ) : (
-            <p className="text-sm text-secondary">
-              {selectedEventState?.LibellePlanningEtat ||
-                formDataAppointment.Etat?.LibellePlanningEtat ||
-                (currentEventStateId <= 0 ? 'Aucun état' : `État ${currentEventStateId}`)}
-            </p>
-          )}
-          <DeleteModal
-            isOpen={Boolean(
-              statePendingDeletion &&
-                !isCheckingEventStateDeleteImpact &&
-                (stateDeleteConflictMessage || stateDeleteConfirmationMessage)
-            )}
-            onClose={() => {
-              if (
-                !isCheckingEventStateDeleteImpact &&
-                !isDeletingEventState &&
-                !isDeactivatingEventState
-              ) {
-                setStatePendingDeletion(null);
-                setStateDeleteConflictMessage(null);
-                setStateDeleteConfirmationMessage(null);
-                setEventStateError(null);
-              }
-            }}
-            title={
-              stateDeleteConflictMessage
-                ? 'État utilisé'
-                : stateDeleteConfirmationMessage
-                  ? 'Confirmer la suppression'
-                  : 'Supprimer l’état'
-            }
-            scenario={{
-              title: stateDeleteConflictMessage
-                ? 'Cet état est utilisé par des événements'
-                : "Confirmer la suppression de l'état",
-              description: (
-                <>
-                  {stateDeleteConflictMessage ? (
-                    <>
-                      <p>{stateDeleteConflictMessage}</p>
-                      <p className="mt-2">
-                        Vous pouvez désactiver l’état{' '}
-                        <strong>{statePendingDeletion?.LibellePlanningEtat}</strong> à la place.
-                      </p>
-                      {eventStateError && (
-                        <p role="alert" className="mt-2 text-red-600">
-                          {eventStateError}
-                        </p>
-                      )}
-                    </>
-                  ) : (
-                    <>
-                      <p>
-                        {stateDeleteConfirmationMessage ||
-                          `Confirmez-vous la suppression de l'état « ${statePendingDeletion?.LibellePlanningEtat} » ?`}
-                      </p>
-                      {eventStateError && (
-                        <p role="alert" className="mt-2 text-red-600">
-                          {eventStateError}
-                        </p>
-                      )}
-                    </>
-                  )}
-                </>
-              ),
-              iconColor: stateDeleteConflictMessage ? 'orange' : 'red',
-              iconType: stateDeleteConflictMessage ? 'warning' : 'trash',
-              infoMessages:
-                stateDeleteConflictMessage || !stateDeleteConfirmationMessage
-                  ? []
-                  : [{ text: 'Cette action ne peut pas être annulée.', type: 'warning' }],
-              actions: [
-                ...(stateDeleteConflictMessage
-                  ? [
-                      {
-                        label: isDeactivatingEventState ? 'Désactivation…' : 'Désactiver l’état',
-                        onClick: () => void handleDeactivateEventState(),
-                        variant: 'secondary' as const,
-                        isLoading: isDeactivatingEventState,
-                        disabled: !onDeactivateEventState,
-                      },
-                    ]
-                  : stateDeleteConfirmationMessage
-                    ? [
-                        {
-                          label: isDeletingEventState ? 'Suppression…' : 'Supprimer',
-                          onClick: () => void handleDeleteEventState(),
-                          variant: 'primary' as const,
-                          isLoading: isDeletingEventState,
-                          disabled: !onDeleteEventState,
-                        },
-                      ]
-                    : []),
-                {
-                  label: 'Annuler',
-                  onClick: () => {
-                    if (
-                      !isCheckingEventStateDeleteImpact &&
-                      !isDeletingEventState &&
-                      !isDeactivatingEventState
-                    ) {
-                      setStatePendingDeletion(null);
-                      setStateDeleteConflictMessage(null);
-                      setStateDeleteConfirmationMessage(null);
-                      setEventStateError(null);
-                    }
-                  },
-                  variant: 'cancel' as const,
-                  disabled:
-                    isCheckingEventStateDeleteImpact ||
-                    isDeletingEventState ||
-                    isDeactivatingEventState,
-                },
-              ],
-            }}
-          />
-        </section>
-      )}
-
+      
       <form
         onSubmit={handleSubmit}
         className={`flex flex-col gap-4 w-full ${
-          hasPermissionsPanel
+          isEditingResource
+            ? 'lg:w-[480px] lg:max-w-[500px] lg:shrink-0 justify-between'
+            : hasPermissionsPanel
             ? 'lg:w-[360px] lg:shrink-0 justify-between'
             : 'max-w-[380px] min-w-[320px] flex-grow'
         }`}
@@ -1978,10 +1317,13 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
             onResourceFieldChange={handleResourceFieldChange}
             isMobile={isMobile}
           />
-
+          
           <FormPreview>
             <AppointmentItem
-              appointment={formDataAppointment}
+              appointment={{
+                ...formDataAppointment,
+                Etat: previewEventState ?? formDataAppointment.Etat,
+              }}
               event={formDataItemType}
               isFullDay={isFullDay}
               source="demo"
@@ -1994,6 +1336,36 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
               mainScrollRef={null}
             />
           </FormPreview>
+
+
+          <div className='border-t border-default'>
+            {isEditingResource &&
+              ['Chantier', 'Paie', 'Rubrique Perso'].includes(formDataItemType.Type) &&
+              onFetchEventStates &&
+              onSaveEventState &&
+              onCreateEventState &&
+              onDeleteEventState &&
+              onCheckEventStateDeleteImpact &&
+              onDeactivateEventState && (
+                <AppointmentStatesManager
+                  type={formDataItemType.Type}
+                  canEdit={canEditRessource}
+                  className="mt-4"
+                  onFetchEventStates={onFetchEventStates}
+                  onSaveEventState={onSaveEventState}
+                  onCreateEventState={onCreateEventState}
+                  onDeleteEventState={onDeleteEventState}
+                  onCheckEventStateDeleteImpact={onCheckEventStateDeleteImpact}
+                  onDeactivateEventState={onDeactivateEventState}
+                  onEventStateUpdated={onEventStateUpdated}
+                  onDraftStateChange={setPreviewEventState}
+                  onOpenStateImageSelector={onOpenStateImageSelector}
+                />
+              )}
+
+            </div>
+
+          
 
           {!isResourceMode && (
             <>
@@ -2097,7 +1469,14 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
           {hasPermissionsPanel && (
             <PermissionsPanel
               usersWithPermission={usersWithPermission}
+              availableUsers={availablePermissionUsers}
+              availableUsersError={permissionUsersError}
+              onAddUser={handleAddPermissionUser}
               onPermissionChange={handlePermissionChange}
+              hasUnsavedChanges={Object.keys(changedEmployeePermissions.current).length > 0}
+              isSaving={isSavingPermissions}
+              saveError={permissionSaveError}
+              onSave={handleSavePermissions}
               resourceAddable={formDataItemType.EstPlanifiablePlanningRessource === true}
               onResourceAddableChange={handleResourceAddableChange}
               title="Gestion des permissions"
@@ -2128,6 +1507,38 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
               error={tagError}
               canEdit={canEditRessource}
             />
+          )}
+
+          {isEditingAppointment && (
+            <div className="flex flex-col gap-2 rounded-lg ">
+              <label htmlFor="appointment-state" className="text-sm font-medium">
+                État de l’événement
+              </label>
+              <div className="flex items-center gap-2">
+                <select
+                  id="appointment-state"
+                  value={currentEventStateId > 0 ? String(currentEventStateId) : ''}
+                  onChange={(event) => handleEventStateSelect(event.target.value)}
+                  disabled={!canEditAppointment}
+                  className="min-w-0 flex-1 rounded-lg border border-default bg-white p-2 text-sm disabled:opacity-60"
+                >
+                  <option value="">Aucun état</option>
+                  {eventStates.map((state) => (
+                    <option
+                      key={state.IdPlanningEtat}
+                      value={state.IdPlanningEtat}
+                      disabled={!isEventStateActive(state)}
+                    >
+                      {state.LibellePlanningEtat || `État ${state.IdPlanningEtat}`}
+                      {!isEventStateActive(state) ? ' (inactif)' : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {eventStateError && (
+                <p className="text-sm text-red-600">{eventStateError}</p>
+              )}
+            </div>
           )}
         </div>
       )}
