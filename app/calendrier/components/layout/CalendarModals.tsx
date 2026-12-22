@@ -56,7 +56,7 @@ interface CalendarModalsProps {
     ) => Promise<{ success: boolean; message?: string }>;
     applyEventStateToAppointments: (state: AppointmentState) => void;
     handleAddManualRessource: (dimension: AutreItem) => Promise<{ success: boolean; message?: string }>;
-    handleEditRessource: (dimension: Item) => Promise<{ success: boolean; message?: string }>;
+    handleEditRessource: (dimension: Item, options?: { closeModal?: boolean }) => Promise<{ success: boolean; message?: string }>;
     handleDeleteManualRessource?: (dimensionId: number, forceDelete?: boolean) => any;
     handleDeactivateDimension?: (dimensionId: number) => any;
     setDeleteConfirmData?: (data: { item: Item; isUsedInPlanning: boolean; isActive: boolean } | null) => void;
@@ -140,6 +140,8 @@ export const CalendarModals = memo(({
     appointmentSettingsLoading,
     loadMobileAppointmentSettings,
     loadPcAppointmentDisplaySettings,
+    pcChantierDefaultColors,
+    loadPcChantierDefaultColors,
     isControlPanelModalOpen,
     setIsControlPanelModalOpen,
     isFilterModalOpen,
@@ -472,10 +474,13 @@ export const CalendarModals = memo(({
             },
             onChange: handleSaveEventAppointmentDisplay,
             options: appointmentFieldOptions,
+            pcChantierDefaultColors,
             isLoading: appointmentSettingsLoading,
             fetchFieldOptions: async (type: AppointmentDisplayType) => {
               try {
-                return await loadPcAppointmentDisplaySettings(type);
+                const displayResult = await loadPcAppointmentDisplaySettings(type);
+                if (!displayResult.success || type !== "Chantier") return displayResult;
+                return await loadPcChantierDefaultColors();
               } catch (error: any) {
                 return { success: false, message: error?.message || "Erreur lors du chargement des options" };
               }
@@ -584,6 +589,8 @@ export const CalendarModals = memo(({
     appointmentSettingsLoading,
     loadMobileAppointmentSettings,
     loadPcAppointmentDisplaySettings,
+    pcChantierDefaultColors,
+    loadPcChantierDefaultColors,
     DayTypes,
     user,
     availableConfigs,

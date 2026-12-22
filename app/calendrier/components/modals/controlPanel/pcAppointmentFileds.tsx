@@ -463,6 +463,9 @@ export const PcEventDisplayEditor = ({
                 <AppointmentItem
                   appointment={previewAppointmentForType}
                   event={previewItemForType}
+                  defaultChantierColors={
+                    selectedType === "Chantier" ? setting.pcChantierDefaultColors : undefined
+                  }
                   appointmentDisplayConfig={displayConfig}
                   appointmentFieldOptions={options}
                   isFullDay
@@ -477,6 +480,7 @@ export const PcEventDisplayEditor = ({
                   draggedFieldCode={draggedField || undefined}
                   dragOverInfo={dragOverInfo}
                   highlightedFieldCode={highlightedFieldCode || undefined}
+                  onFieldHighlightChange={setHighlightedFieldCode}
                   onFieldDragStart={(e, _column, fieldCode) => {
                     setDraggedField(fieldCode);
                     e.dataTransfer.effectAllowed = "move";
@@ -511,6 +515,9 @@ export const PcEventDisplayEditor = ({
                 <AppointmentItem
                   appointment={previewAppointmentForType}
                   event={previewItemForType}
+                  defaultChantierColors={
+                    selectedType === "Chantier" ? setting.pcChantierDefaultColors : undefined
+                  }
                   appointmentDisplayConfig={displayConfig}
                   appointmentFieldOptions={options}
                   isFullDay

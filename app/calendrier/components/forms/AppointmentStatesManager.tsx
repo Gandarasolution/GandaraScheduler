@@ -1,4 +1,4 @@
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, Plus, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AppointmentState, ImageType, Item } from '../../types';
 import { ColorHexInput, Loader } from '../ui';
@@ -9,11 +9,12 @@ export type AppointmentStatesManagerProps = {
   canEdit: boolean;
   className?: string;
   collapsible?: boolean;
+  deferSaveActions?: boolean;
   onFetchEventStates: (type: Item['Type']) => Promise<any>;
   onSaveEventState: (id: number, state: Record<string, unknown>) => Promise<any>;
   onCreateEventState: (
-    state: Omit<AppointmentState, 'IdPlanningEtat' | 'Image'> & {
-      Type: Item['Type'];
+    type: Item['Type'],
+    state: Omit<AppointmentState, 'IdPlanningEtat' | 'Image' | 'IdTypeDocument'> & {
       IdImagePlanningEtat?: string | null;
     }
   ) => Promise<any>;
@@ -75,6 +76,15 @@ const normalizeState = (value: unknown): AppointmentState => {
   };
 };
 
+const isStateLocked = (state: AppointmentState | null | undefined): boolean => {
+  const value = state?.EstVerrouillePlanningEtat;
+  return (
+    value === true ||
+    Number(value) === 1 ||
+    (typeof value === 'string' && value.trim().toLowerCase() === 'true')
+  );
+};
+
 const EMPTY_NEW_STATE: AppointmentState = {
   IdPlanningEtat: 0,
   IdTypeDocument: 0,
@@ -88,11 +98,17 @@ const EMPTY_NEW_STATE: AppointmentState = {
   Image: null,
 };
 
+const ROW_CLASS = 'grid grid-cols-[minmax(0,1fr)_130px] items-center gap-3';
+const LABEL_CLASS = 'text-xs font-medium text-secondary';
+const CONTROL_CLASS =
+  'h-10 w-full min-w-0 rounded-lg border border-default bg-white px-3 text-sm text-primary disabled:opacity-60';
+
 const AppointmentStatesManager: React.FC<AppointmentStatesManagerProps> = ({
   type,
   canEdit,
   className,
   collapsible = false,
+  deferSaveActions = false,
   onFetchEventStates,
   onSaveEventState,
   onCreateEventState,
@@ -128,6 +144,15 @@ const AppointmentStatesManager: React.FC<AppointmentStatesManagerProps> = ({
     () => states.find((state) => String(state.IdPlanningEtat) === selectedId) ?? null,
     [selectedId, states]
   );
+  const isSelectedStateLocked = isStateLocked(selectedState);
+  const isDraftDirty = Boolean(
+    draft && selectedState && JSON.stringify(draft) !== JSON.stringify(selectedState)
+  );
+  const isNewDraftDirty =
+    isAdding &&
+    (Boolean(newName.trim()) ||
+      JSON.stringify(newStateDraft) !== JSON.stringify(EMPTY_NEW_STATE));
+  const hasChanges = isDraftDirty || isNewDraftDirty;
 
   const loadStates = useCallback(async (preferredStateName?: string) => {
     setIsLoading(true);
@@ -185,6 +210,7 @@ const AppointmentStatesManager: React.FC<AppointmentStatesManagerProps> = ({
     key: K,
     value: AppointmentState[K]
   ) => {
+    if (key === 'LibellePlanningEtat' && isSelectedStateLocked) return;
     setDraft((previous) => (previous ? { ...previous, [key]: value } : previous));
   };
 
@@ -202,16 +228,10 @@ const AppointmentStatesManager: React.FC<AppointmentStatesManagerProps> = ({
       setError('Un état portant ce nom existe déjà.');
       return;
     }
-    const documentType = states[0]?.IdTypeDocument;
-    if (documentType === undefined || documentType === null) {
-      setError("Impossible de déterminer le type de document de l'état.");
-      return;
-    }
     setIsCreatingState(true);
     setError(null);
     try {
-      const response = await onCreateEventState({
-        IdTypeDocument: documentType,
+      const response = await onCreateEventState(type, {
         EstVerrouillePlanningEtat: newStateDraft.EstVerrouillePlanningEtat,
         EstHachurePlanningEtat: Number(newStateDraft.EstHachurePlanningEtat) === 1 ? 1 : 0,
         LibellePlanningEtat: name,
@@ -219,7 +239,6 @@ const AppointmentStatesManager: React.FC<AppointmentStatesManagerProps> = ({
         CouleurFondPlanningEtat: newStateDraft.CouleurFondPlanningEtat,
         CouleurBordurePlanningEtat: newStateDraft.CouleurBordurePlanningEtat,
         CouleurTextePlanningEtat: newStateDraft.CouleurTextePlanningEtat,
-        Type: type,
         IdImagePlanningEtat: newStateDraft.Image ? String(newStateDraft.Image.id) : null,
       });
       if (isOperationFailed(response)) {
@@ -239,6 +258,12 @@ const AppointmentStatesManager: React.FC<AppointmentStatesManagerProps> = ({
 
   const handleSave = async () => {
     if (!canEdit || !draft || !selectedState || isSaving) return;
+    const stateToSave = {
+      ...draft,
+      LibellePlanningEtat: isSelectedStateLocked
+        ? selectedState.LibellePlanningEtat
+        : draft.LibellePlanningEtat.trim(),
+    };
     setIsUpdatingState(true);
     setError(null);
     try {
@@ -247,7 +272,7 @@ const AppointmentStatesManager: React.FC<AppointmentStatesManagerProps> = ({
         IdTypeDocument: draft.IdTypeDocument,
         EstVerrouillePlanningEtat: draft.EstVerrouillePlanningEtat,
         EstHachurePlanningEtat: Number(draft.EstHachurePlanningEtat) === 1 ? 1 : 0,
-        LibellePlanningEtat: draft.LibellePlanningEtat.trim(),
+        LibellePlanningEtat: stateToSave.LibellePlanningEtat,
         ActifPlanningEtat: draft.ActifPlanningEtat,
         CouleurFondPlanningEtat: draft.CouleurFondPlanningEtat,
         CouleurBordurePlanningEtat: draft.CouleurBordurePlanningEtat,
@@ -259,10 +284,10 @@ const AppointmentStatesManager: React.FC<AppointmentStatesManagerProps> = ({
       }
       setStates((previous) =>
         previous.map((state) =>
-          Number(state.IdPlanningEtat) === Number(draft.IdPlanningEtat) ? draft : state
+          Number(state.IdPlanningEtat) === Number(draft.IdPlanningEtat) ? stateToSave : state
         )
       );
-      onEventStateUpdated?.(draft);
+      onEventStateUpdated?.(stateToSave);
     } catch (saveError) {
       console.error('Failed to save appointment state', saveError);
       setError((saveError as Error).message || "Erreur lors de l'enregistrement de l'état.");
@@ -271,8 +296,28 @@ const AppointmentStatesManager: React.FC<AppointmentStatesManagerProps> = ({
     }
   };
 
+  const handleCancelDraft = () => {
+    if (isSaving) return;
+
+    if (isAdding) {
+      setNewName('');
+      setNewStateDraft(EMPTY_NEW_STATE);
+      setIsNewImageCustom(false);
+      setError(null);
+      return;
+    }
+
+    setDraft(selectedState ? { ...selectedState } : null);
+    setIsImageCustom(Boolean(selectedState?.Image));
+    setError(null);
+  };
+
   const handleRequestDelete = async () => {
     if (!canEdit || !selectedState || isSaving) return;
+    if (isStateLocked(selectedState)) {
+      setError('Un état verrouillé ne peut pas être supprimé.');
+      return;
+    }
     setIsCheckingStateUsage(true);
     setError(null);
     try {
@@ -307,6 +352,10 @@ const AppointmentStatesManager: React.FC<AppointmentStatesManagerProps> = ({
 
   const handleConfirmDelete = async () => {
     if (!canEdit || !statePendingDeletion || isSaving) return;
+    if (isStateLocked(statePendingDeletion)) {
+      setError('Un état verrouillé ne peut pas être supprimé.');
+      return;
+    }
     setIsProcessingStateDeletion(true);
     setError(null);
     try {
@@ -350,406 +399,525 @@ const AppointmentStatesManager: React.FC<AppointmentStatesManagerProps> = ({
     setError(null);
   };
 
-  const stateImage = draft?.Image ?? null;
-
   if (isLoading) {
     return <Loader message="Chargement des états…" />;
   }
 
   return (
     <>
-    <section className={`flex flex-col gap-3 text-primary ${className || ''}`}>
-      <div className="flex items-center justify-between gap-2">
-        {collapsible ? (
-          <h3 className="text-sm font-semibold">
+      <section className={`flex flex-col gap-3 text-primary ${className || ''}`}>
+        <div className="flex items-center justify-between gap-2">
+          {collapsible ? (
+            <h3 className="text-sm font-semibold">
+              <button
+                type="button"
+                onClick={() => setIsExpanded((expanded) => !expanded)}
+                aria-expanded={isExpanded}
+                className="flex items-center gap-2 cursor-pointer"
+              >
+                Gestion des états
+                <ChevronDown
+                  size={16}
+                  aria-hidden="true"
+                  className={`transition-transform ${isExpanded ? 'rotate-180' : ''}`}
+                />
+              </button>
+            </h3>
+          ) : (
+            <h3 className="text-sm font-semibold">Gestion des états</h3>
+          )}
+          {canEdit && (
             <button
               type="button"
-              onClick={() => setIsExpanded((expanded) => !expanded)}
-              aria-expanded={isExpanded}
-              className="flex items-center gap-2 cursor-pointer"
+              onClick={() => {
+                if (deferSaveActions && isAdding) {
+                  setIsAdding(false);
+                  setNewName('');
+                  setNewStateDraft(EMPTY_NEW_STATE);
+                  setIsNewImageCustom(false);
+                  setError(null);
+                  return;
+                }
+                setNewName('');
+                setNewStateDraft(EMPTY_NEW_STATE);
+                setIsNewImageCustom(false);
+                setIsAdding(true);
+              }}
+              aria-label={deferSaveActions && isAdding ? "Annuler l'ajout" : 'Ajouter un état'}
+              title={deferSaveActions && isAdding ? "Annuler l'ajout" : 'Ajouter un état'}
+              className="inline-flex items-center justify-center rounded-lg bg-primary-500 px-3 py-1.5 text-sm text-white hover:bg-primary-500-600 cursor-pointer"
             >
-              Gestion des états
-              <ChevronDown
-                size={16}
-                aria-hidden="true"
-                className={`transition-transform ${isExpanded ? 'rotate-180' : ''}`}
-              />
+              {deferSaveActions && isAdding ? (
+                <X size={16} aria-hidden="true" />
+              ) : (
+                <Plus size={16} aria-hidden="true" />
+              )}
             </button>
-          </h3>
-        ) : (
-          <h3 className="text-sm font-semibold">Gestion des états</h3>
-        )}
-        {canEdit && (
-          <button
-            type="button"
-            onClick={() => {
-              setNewName('');
-              setNewStateDraft({
-                ...EMPTY_NEW_STATE,
-                IdTypeDocument: states[0]?.IdTypeDocument ?? 0,
-              });
-              setIsNewImageCustom(false);
-              setIsAdding(true);
-            }}
-            className="rounded-lg bg-primary-500 px-3 py-1.5 text-sm text-white hover:bg-primary-500-600 cursor-pointer"
-          >
-            Ajouter
-          </button>
-        )}
-      </div>
-      <div hidden={collapsible && !isExpanded}>
-        {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
-        <>
-          {isAdding ? (
-            <div className="flex flex-col gap-3 rounded-lg border border-light p-3">
-              <div className="flex gap-2">
-                <input
-                  autoFocus
-                  value={newName}
-                  onChange={(event) => setNewName(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter') {
-                      event.preventDefault();
-                      void handleCreate();
-                    }
-                  }}
-                  maxLength={100}
-                  aria-label="Libellé du nouvel état"
-                  placeholder="Libellé du nouvel état"
-                  className="min-w-0 flex-1 rounded-lg border border-default bg-white p-2 text-sm"
-                />
-                <button
-                  type="button"
-                  onClick={() => void handleCreate()}
-                  disabled={isSaving || !newName.trim()}
-                  aria-label="Créer l’état"
-                  className="rounded-lg bg-primary-500 px-3 py-2 text-sm text-white disabled:opacity-50"
-                >
-                  {isCreatingState ? (
-                    <Loader size="sm" className="text-white! cursor-pointer" />
-                  ) : (
-                    'Créer'
-                  )}
-                </button>
-                <button type="button" onClick={() => setIsAdding(false)} className="text-sm cursor-pointer">
-                  Annuler
-                </button>
-              </div>
-              {([
-                ['CouleurFondPlanningEtat', 'Couleur de fond', '#1E40AF'],
-                ['CouleurBordurePlanningEtat', 'Couleur de bordure', '#1E40AF'],
-                ['CouleurTextePlanningEtat', 'Couleur de texte', '#FFFFFF'],
-              ] as const).map(([field, label, fallback]) => (
-                <div key={field} className="flex flex-col gap-2">
-                  <label
-                    htmlFor={`new-state-${field}-mode`}
-                    className="text-xs font-medium text-secondary"
-                  >
-                    {label}
-                  </label>
-                  <div className="flex flex-wrap items-center gap-3">
-                    <select
-                      id={`new-state-${field}-mode`}
-                      value={newStateDraft[field] === null ? 'inherit' : 'custom'}
-                      onChange={(event) =>
-                        updateNewDraft(
-                          field,
-                          event.target.value === 'inherit'
-                            ? null
-                            : newStateDraft[field] || fallback
-                        )
-                      }
-                      disabled={!canEdit}
-                      className="rounded-lg border border-default bg-white p-2 text-xs disabled:opacity-60"
-                    >
-                      <option value="inherit">Hérité de la ressource</option>
-                      <option value="custom">Couleur personnalisée</option>
-                    </select>
-                    {newStateDraft[field] !== null && (
-                      <ColorHexInput
-                        id={`new-state-${field}`}
-                        label="Couleur"
-                        value={newStateDraft[field]}
-                        fallbackColor={fallback}
-                        canEdit={canEdit}
-                        onChange={(value) => updateNewDraft(field, value)}
-                      />
+          )}
+        </div>
+        <div hidden={collapsible && !isExpanded}>
+          {error && <p role="alert" className="text-sm text-red-600 mb-2">{error}</p>}
+          <>
+            {isAdding ? (
+              <div className="flex flex-col gap-3 rounded-lg border border-light p-3">
+                <div className={ROW_CLASS}>
+                  <div className="flex gap-2">
+                    <input
+                      id="new-state-name"
+                      autoFocus
+                      value={newName}
+                      onChange={(event) => setNewName(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') {
+                          event.preventDefault();
+                          void handleCreate();
+                        }
+                      }}
+                      maxLength={100}
+                      placeholder="Libellé du nouvel état"
+                      className={CONTROL_CLASS}
+                    />
+                    {!deferSaveActions && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => void handleCreate()}
+                          disabled={isSaving || !newName.trim()}
+                          aria-label="Créer l’état"
+                          className="shrink-0 rounded-lg bg-primary-500 px-3 py-2 text-sm text-white disabled:opacity-50"
+                        >
+                          {isCreatingState ? (
+                            <Loader size="sm" className="text-white! cursor-pointer" />
+                          ) : (
+                            'Créer'
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setIsAdding(false)}
+                          className="shrink-0 text-sm cursor-pointer"
+                        >
+                          Annuler
+                        </button>
+                      </>
                     )}
                   </div>
+                  <label htmlFor="new-state-name" className={LABEL_CLASS}>
+                    Libellé
+                  </label>
                 </div>
-              ))}
-              <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={
-                    newStateDraft.EstHachurePlanningEtat === true ||
-                    Number(newStateDraft.EstHachurePlanningEtat) === 1
-                  }
-                  onChange={(event) =>
-                    updateNewDraft('EstHachurePlanningEtat', event.target.checked ? 1 : 0)
-                  }
-                  disabled={!canEdit}
-                />
-                Hachurer l’événement
-              </label>
-              <div className="flex flex-col gap-2">
-                <label htmlFor="new-state-image-mode" className="text-xs font-medium text-secondary">
-                  Image
-                </label>
-                <div className="flex flex-wrap items-center gap-3">
-                  <select
-                    id="new-state-image-mode"
-                    value={isNewImageCustom ? 'custom' : 'inherit'}
-                    onChange={(event) => {
-                      if (event.target.value === 'inherit') {
-                        setIsNewImageCustom(false);
-                        updateNewDraft('Image', null);
-                      } else {
-                        setIsNewImageCustom(true);
-                      }
-                    }}
-                    disabled={!canEdit}
-                    className="rounded-lg border border-default bg-white p-2 text-xs disabled:opacity-60"
-                  >
-                    <option value="inherit">Hériter de la ressource</option>
-                    <option value="custom">Image personnalisée</option>
-                  </select>
-                  {isNewImageCustom && (
-                    <>
-                      {newStateDraft.Image?.image && (
-                        <img
-                          src={newStateDraft.Image.image}
-                          alt=""
-                          className="h-10 w-10 rounded border object-cover"
-                        />
-                      )}
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onOpenStateImageSelector?.(newStateDraft.Image ?? null, (image) =>
-                            updateNewDraft('Image', image)
+
+                {([
+                  ['CouleurFondPlanningEtat', 'Couleur de fond', '#1E40AF'],
+                  ['CouleurBordurePlanningEtat', 'Couleur de bordure', '#1E40AF'],
+                  ['CouleurTextePlanningEtat', 'Couleur de texte', '#FFFFFF'],
+                ] as const).map(([field, label, fallback]) => (
+                  <div key={field} className={ROW_CLASS}>
+                    <div className="flex items-center gap-2 min-w-0">
+                      <select
+                        id={`new-state-${field}-mode`}
+                        value={newStateDraft[field] === null ? 'inherit' : 'custom'}
+                        onChange={(event) =>
+                          updateNewDraft(
+                            field,
+                            event.target.value === 'inherit'
+                              ? null
+                              : newStateDraft[field] || fallback
                           )
                         }
-                        disabled={!canEdit || !onOpenStateImageSelector}
-                        className="rounded-lg border border-default px-3 py-2 text-xs disabled:opacity-50"
+                        disabled={!canEdit}
+                        className={`${CONTROL_CLASS} cursor-pointer`}
                       >
-                        {newStateDraft.Image ? 'Modifier l’image' : 'Choisir une image'}
-                      </button>
-                    </>
-                  )}
-                  {!isNewImageCustom && (
-                    <span className="text-xs text-secondary">Image héritée de la ressource</span>
-                  )}
-                </div>
-              </div>
-            </div>
-          ) : states.length === 0 ? (
-            <p className="text-sm text-secondary">Aucun état disponible.</p>
-          ) : (
-            <>
-              <div className="flex gap-2 mb-3">
-                <select
-                  aria-label="État à gérer"
-                  value={selectedId}
-                  onChange={(event) => setSelectedId(event.target.value)}
-                  className="min-w-0 flex-1 rounded-lg border border-default bg-white p-2 text-sm"
-                >
-                  {states.map((state) => (
-                    <option key={state.IdPlanningEtat} value={state.IdPlanningEtat}>
-                      {state.LibellePlanningEtat || `État ${state.IdPlanningEtat}`}
-                    </option>
-                  ))}
-                </select>
-                {canEdit && (
-                  <button
-                    type="button"
-                    onClick={() => void handleRequestDelete()}
-                    disabled={isSaving}
-                    aria-label="Supprimer l’état"
-                    className="rounded-lg border border-red-200 px-3 text-red-600 disabled:opacity-50 cursor-pointer"
-                    title="Supprimer ou désactiver cet état"
-                  >
-                    {isCheckingStateUsage ? (
-                      <Loader size="sm" className="text-red-600!" />
-                    ) : (
-                      'Supprimer'
-                    )}
-                  </button>
-                )}
-              </div>
-              {draft && (
-                <div className="flex flex-col gap-3 rounded-lg border border-light p-3">
-                  <label className="flex flex-col gap-1 text-xs font-medium text-secondary">
-                    Libellé
-                    <input
-                      value={draft.LibellePlanningEtat}
-                      maxLength={100}
-                      onChange={(event) => updateDraft('LibellePlanningEtat', event.target.value)}
-                      disabled={!canEdit}
-                      className="rounded-lg border border-default bg-white p-2 text-sm text-primary"
-                    />
-                  </label>
-                  {([
-                    ['CouleurFondPlanningEtat', 'Couleur de fond', '#1E40AF'],
-                    ['CouleurBordurePlanningEtat', 'Couleur de bordure', '#1E40AF'],
-                    ['CouleurTextePlanningEtat', 'Couleur de texte', '#FFFFFF'],
-                  ] as const).map(([field, label, fallback]) => (
-                    <div key={field} className="flex flex-col gap-2">
-                      <label
-                        htmlFor={`managed-state-${field}-mode`}
-                        className="text-xs font-medium text-secondary"
-                      >
-                        {label}
-                      </label>
-                      <div className="flex flex-wrap items-center gap-3">
-                        <select
-                          id={`managed-state-${field}-mode`}
-                          value={draft[field] === null ? 'inherit' : 'custom'}
-                          onChange={(event) =>
-                            updateDraft(
-                              field,
-                              event.target.value === 'inherit' ? null : draft[field] || fallback
-                            )
-                          }
-                          disabled={!canEdit}
-                          className="rounded-lg border border-default bg-white p-2 text-xs disabled:opacity-60 cursor-pointer"
-                        >
-                          <option value="inherit">Hérité de la ressource</option>
-                          <option value="custom">Couleur personnalisée</option>
-                        </select>
-                        {draft[field] !== null && (
+                        <option value="inherit">Hérité de la ressource</option>
+                        <option value="custom">Couleur personnalisée</option>
+                      </select>
+                      {newStateDraft[field] !== null && (
+                        <div className="shrink-0">
                           <ColorHexInput
-                            id={`managed-state-${field}`}
-                            label="Couleur"
-                            value={draft[field]}
+                            id={`new-state-${field}`}
+                            value={newStateDraft[field]}
                             fallbackColor={fallback}
                             canEdit={canEdit}
-                            onChange={(value) => updateDraft(field, value)}
+                            onChange={(value) => updateNewDraft(field, value)}
                           />
+                        </div>
+                      )}
+                    </div>
+                    <label htmlFor={`new-state-${field}-mode`} className={LABEL_CLASS}>
+                      {label}
+                    </label>
+                  </div>
+                ))}
+
+                <div className={ROW_CLASS}>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <select
+                      id="new-state-image-mode"
+                      value={isNewImageCustom ? 'custom' : 'inherit'}
+                      onChange={(event) => {
+                        if (event.target.value === 'inherit') {
+                          setIsNewImageCustom(false);
+                          updateNewDraft('Image', null);
+                        } else {
+                          setIsNewImageCustom(true);
+                        }
+                      }}
+                      disabled={!canEdit}
+                      className={`${CONTROL_CLASS} cursor-pointer`}
+                    >
+                      <option value="inherit">Hériter de la ressource</option>
+                      <option value="custom">Image personnalisée</option>
+                    </select>
+                    {isNewImageCustom && (
+                      <div
+                        className={`relative shrink-0 group ${canEdit ? 'cursor-pointer' : ''}`}
+                        onClick={() => {
+                          if (canEdit)
+                            onOpenStateImageSelector?.(newStateDraft.Image ?? null, (image) =>
+                              updateNewDraft('Image', image)
+                            );
+                        }}
+                      >
+                        {newStateDraft.Image?.image ? (
+                          <img
+                            src={newStateDraft.Image.image}
+                            alt=""
+                            className="h-10 w-10 rounded border object-cover"
+                          />
+                        ) : (
+                          <div className="h-10 w-10 rounded border border-default bg-gray-200 flex items-center justify-center text-gray-400">
+                            <svg
+                              xmlns="http://www.w3.org/2000/svg"
+                              fill="none"
+                              viewBox="0 0 24 24"
+                              strokeWidth={2}
+                              stroke="currentColor"
+                              className="w-5 h-5"
+                            >
+                              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                            </svg>
+                          </div>
+                        )}
+                        {canEdit && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onOpenStateImageSelector?.(newStateDraft.Image ?? null, (image) =>
+                                updateNewDraft('Image', image)
+                              );
+                            }}
+                            className="absolute -top-1 -right-1 w-4 h-4 bg-primary-500 text-white rounded-full flex items-center justify-center text-[10px] hover:bg-primary-500 transition-all duration-200 opacity-0 group-hover:opacity-100 shadow-sm cursor-pointer"
+                            title="Modifier l'image"
+                          >
+                            <svg width="8" height="8" viewBox="0 0 16 16" fill="currentColor">
+                              <path d="M12.146.146a.5.5 0 0 1 .708 0l3 3a.5.5 0 0 1 0 .708L10.5 8.207l-3-3L12.146.146zM11.207 9L8 5.793 1.146 12.646a.5.5 0 0 0-.146.354v2.5a.5.5 0 0 0 .5.5h2.5a.5.5 0 0 0 .354-.146L11.207 9zM4 15.5a.5.5 0 0 1-.5-.5v-2.293l8.5-8.5L14.293 6.5 5.793 15H4z" />
+                            </svg>
+                          </button>
                         )}
                       </div>
-                    </div>
-                  ))}
-                  
-                  <div className="flex gap-3 flex-col">
-                    <label htmlFor="managed-state-image-mode" className="text-xs font-medium text-secondary">
-                      Image
-                    </label>
-                    <div className="flex items-center gap-3">
-                      <select
-                        id="managed-state-image-mode"
-                        value={isImageCustom ? 'custom' : 'inherit'}
-                        onChange={(event) => {
-                          if (event.target.value === 'inherit') {
-                            setIsImageCustom(false);
-                            updateDraft('Image', null);
-                          } else {
-                            setIsImageCustom(true);
-                          }
-                        }}
-                        disabled={!canEdit}
-                        className="rounded-lg border border-default bg-white p-2 text-xs disabled:opacity-60 cursor-pointer"
-                      >
-                        <option value="inherit">Hériter de la ressource</option>
-                        <option value="custom">Image personnalisée</option>
-                      </select>
-                      {stateImage?.image && (
-                        <img src={stateImage.image} alt="" className="h-10 w-10 rounded border object-cover" />
-                      )}
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onOpenStateImageSelector?.(stateImage, (image) => updateDraft('Image', image))
-                        }
-                        disabled={!canEdit || !onOpenStateImageSelector || !isImageCustom}
-                        className={`cursor-pointer rounded-lg border border-default px-3 py-2 text-xs disabled:opacity-50 ${
-                          isImageCustom ? '' : 'hidden'
-                        }`}
-                      >
-                        {stateImage ? 'Modifier l’image' : 'Choisir une image'}
-                      </button>
-                    </div>
+                    )}
                   </div>
+                  <label htmlFor="new-state-image-mode" className={LABEL_CLASS}>
+                    Image
+                  </label>
+                </div>
 
-                  <label className="flex items-center gap-2 text-sm">
+                <div className={ROW_CLASS}>
+                  <label className="flex h-10 items-center gap-2 px-3 text-sm cursor-pointer">
                     <input
                       type="checkbox"
                       checked={
-                        draft.EstHachurePlanningEtat === true ||
-                        Number(draft.EstHachurePlanningEtat) === 1
+                        newStateDraft.EstHachurePlanningEtat === true ||
+                        Number(newStateDraft.EstHachurePlanningEtat) === 1
                       }
                       onChange={(event) =>
-                        updateDraft('EstHachurePlanningEtat', event.target.checked ? 1 : 0)
+                        updateNewDraft('EstHachurePlanningEtat', event.target.checked ? 1 : 0)
                       }
                       disabled={!canEdit}
                     />
                     Hachurer l’événement
                   </label>
-
-                  {canEdit && (
+                  <span className={LABEL_CLASS}>Options</span>
+                </div>
+              </div>
+            ) : states.length === 0 ? (
+              <p className="text-sm ">Aucun état disponible.</p>
+            ) : (
+              <>
+                <div className="flex gap-2 mb-3">
+                  <select
+                    aria-label="État à gérer"
+                    value={selectedId}
+                    onChange={(event) => setSelectedId(event.target.value)}
+                    className={`${CONTROL_CLASS} flex-1 cursor-pointer`}
+                  >
+                    {states.map((state) => (
+                      <option key={state.IdPlanningEtat} value={state.IdPlanningEtat}>
+                        {state.LibellePlanningEtat || `État ${state.IdPlanningEtat}`}
+                      </option>
+                    ))}
+                  </select>
+                  {canEdit && !isSelectedStateLocked && (
                     <button
                       type="button"
-                      onClick={() => void handleSave()}
-                      disabled={isSaving || !draft.LibellePlanningEtat.trim()}
-                      aria-label="Enregistrer l’état"
-                      className="self-start rounded-lg bg-primary-500 px-3 py-2 text-sm text-white disabled:opacity-50 cursor-pointer"
+                      onClick={() => void handleRequestDelete()}
+                      disabled={isSaving}
+                      aria-label="Supprimer l’état"
+                      className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-red-200 px-3 py-1.5 text-sm text-red-600 hover:bg-red-50 disabled:opacity-50 cursor-pointer"
+                      title="Supprimer ou désactiver cet état"
                     >
-                      {isUpdatingState ? (
-                        <Loader size="sm" className="text-white!" />
+                      {isCheckingStateUsage ? (
+                        <Loader size="sm" className="text-red-600!" />
                       ) : (
-                        'Enregistrer l’état'
+                        <Trash2 size={16} aria-hidden="true" />
                       )}
                     </button>
                   )}
                 </div>
-              )}
-          </>
-          )}
-        </>
-      </div>
-    </section>
-    <DeleteModal
-      isOpen={Boolean(statePendingDeletion)}
-      onClose={closeDeleteModal}
-      title={isPendingStateUsed ? 'État utilisé' : 'Supprimer un état'}
-      scenario={{
-        title: isPendingStateUsed ? 'Cet état est utilisé' : 'Confirmer la suppression',
-        description: (
-          <div className="space-y-2">
-            <p>
-              {stateDeleteMessage ||
-                `Confirmez-vous la suppression de l’état « ${statePendingDeletion?.LibellePlanningEtat} » ?`}
-            </p>
-            {isPendingStateUsed && (
-              <p>Cet état ne sera pas supprimé ; il sera désactivé.</p>
+
+                {draft && (
+                  <div className="flex flex-col gap-3 rounded-lg border border-light p-3">
+                    <div className={ROW_CLASS}>
+                      {isSelectedStateLocked ? (
+                        <span className="h-10 px-3 flex items-center text-sm font-semibold text-primary">
+                          {draft.LibellePlanningEtat}
+                        </span>
+                      ) : (
+                        <input
+                          id="managed-state-name"
+                          value={draft.LibellePlanningEtat}
+                          maxLength={100}
+                          onChange={(event) => updateDraft('LibellePlanningEtat', event.target.value)}
+                          disabled={!canEdit}
+                          className={CONTROL_CLASS}
+                        />
+                      )}
+                      <label htmlFor="managed-state-name" className={LABEL_CLASS}>
+                        Libellé
+                      </label>
+                    </div>
+
+                    {([
+                      ['CouleurFondPlanningEtat', 'Couleur de fond', '#1E40AF'],
+                      ['CouleurBordurePlanningEtat', 'Couleur de bordure', '#1E40AF'],
+                      ['CouleurTextePlanningEtat', 'Couleur de texte', '#FFFFFF'],
+                    ] as const).map(([field, label, fallback]) => (
+                      <div key={field} className={ROW_CLASS}>
+                        <div className="flex items-center gap-2 min-w-0">
+                          <select
+                            id={`managed-state-${field}-mode`}
+                            value={draft[field] === null ? 'inherit' : 'custom'}
+                            onChange={(event) =>
+                              updateDraft(
+                                field,
+                                event.target.value === 'inherit' ? null : draft[field] || fallback
+                              )
+                            }
+                            disabled={!canEdit}
+                            className={`${CONTROL_CLASS} cursor-pointer`}
+                          >
+                            <option value="inherit">Hérité de la ressource</option>
+                            <option value="custom">Couleur personnalisée</option>
+                          </select>
+                          {draft[field] !== null && (
+                            <div className="shrink-0">
+                              <ColorHexInput
+                                id={`managed-state-${field}`}
+                                value={draft[field]}
+                                fallbackColor={fallback}
+                                canEdit={canEdit}
+                                onChange={(value) => updateDraft(field, value)}
+                              />
+                            </div>
+                          )}
+                        </div>
+                        <label htmlFor={`managed-state-${field}-mode`} className={LABEL_CLASS}>
+                          {label}
+                        </label>
+                      </div>
+                    ))}
+
+                    <div className={ROW_CLASS}>
+                      <div className="flex items-center gap-2 min-w-0">
+                        <select
+                          id="managed-state-image-mode"
+                          value={isImageCustom ? 'custom' : 'inherit'}
+                          onChange={(event) => {
+                            if (event.target.value === 'inherit') {
+                              setIsImageCustom(false);
+                              updateDraft('Image', null);
+                            } else {
+                              setIsImageCustom(true);
+                            }
+                          }}
+                          disabled={!canEdit}
+                          className={`${CONTROL_CLASS} cursor-pointer`}
+                        >
+                          <option value="inherit">Hériter de la ressource</option>
+                          <option value="custom">Image personnalisée</option>
+                        </select>
+
+                        {isImageCustom && (
+                          <div
+                            className={`relative shrink-0 group ${canEdit ? 'cursor-pointer' : ''}`}
+                            onClick={() => {
+                              if (canEdit)
+                                onOpenStateImageSelector?.(newStateDraft.Image ?? null, (image) =>
+                                  updateNewDraft('Image', image)
+                                );
+                            }}
+                          >
+                            {newStateDraft.Image?.image ? (
+                              <img
+                                src={newStateDraft.Image.image}
+                                alt=""
+                                className="h-10 w-10 rounded border object-cover"
+                              />
+                            ) : (
+                              <div className="h-10 w-10 rounded border border-default bg-gray-200 flex items-center justify-center text-gray-400">
+                                <svg
+                                  xmlns="http://www.w3.org/2000/svg"
+                                  fill="none"
+                                  viewBox="0 0 24 24"
+                                  strokeWidth={2}
+                                  stroke="currentColor"
+                                  className="w-5 h-5"
+                                >
+                                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                                </svg>
+                              </div>
+                            )}
+                            {canEdit && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onOpenStateImageSelector?.(newStateDraft.Image ?? null, (image) =>
+                                    updateNewDraft('Image', image)
+                                  );
+                                }}
+                                className="absolute -top-1 -right-1 w-4 h-4 bg-primary-500 text-white rounded-full flex items-center justify-center text-[10px] hover:bg-primary-500 transition-all duration-200 opacity-0 group-hover:opacity-100 shadow-sm cursor-pointer"
+                                title="Modifier l'image"
+                              >
+                                <svg width="8" height="8" viewBox="0 0 16 16" fill="currentColor">
+                                  <path d="M12.146.146a.5.5 0 0 1 .708 0l3 3a.5.5 0 0 1 0 .708L10.5 8.207l-3-3L12.146.146zM11.207 9L8 5.793 1.146 12.646a.5.5 0 0 0-.146.354v2.5a.5.5 0 0 0 .5.5h2.5a.5.5 0 0 0 .354-.146L11.207 9zM4 15.5a.5.5 0 0 1-.5-.5v-2.293l8.5-8.5L14.293 6.5 5.793 15H4z" />
+                                </svg>
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                      <label htmlFor="managed-state-image-mode" className={LABEL_CLASS}>
+                        Icône
+                      </label>
+                    </div>
+
+                    <div className={ROW_CLASS}>
+                      <label className="flex h-10 items-center gap-2 text-sm cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={
+                            draft.EstHachurePlanningEtat === true ||
+                            Number(draft.EstHachurePlanningEtat) === 1
+                          }
+                          onChange={(event) =>
+                            updateDraft('EstHachurePlanningEtat', event.target.checked ? 1 : 0)
+                          }
+                          disabled={!canEdit}
+                        />
+                        Hachurer l’événement
+                      </label>
+                      <span className={LABEL_CLASS}>Options</span>
+                    </div>
+
+                    {canEdit && !deferSaveActions && (
+                      <button
+                        type="button"
+                        onClick={() => void handleSave()}
+                        disabled={isSaving || !draft.LibellePlanningEtat.trim()}
+                        aria-label="Enregistrer l’état"
+                        className="self-start rounded-lg bg-primary-500 px-3 py-2 text-sm text-white disabled:opacity-50 cursor-pointer"
+                      >
+                        {isUpdatingState ? (
+                          <Loader size="sm" className="text-white!" />
+                        ) : (
+                          'Enregistrer l’état'
+                        )}
+                      </button>
+                    )}
+                  </div>
+                )}
+              </>
             )}
-            {error && <p role="alert" className="text-red-600">{error}</p>}
-          </div>
-        ),
-        iconColor: isPendingStateUsed ? 'orange' : 'red',
-        iconType: isPendingStateUsed ? 'warning' : 'trash',
-        actions: [
-          {
-            label: isProcessingStateDeletion
-              ? ''
-              : isPendingStateUsed
-                ? 'Désactiver'
-                : 'Supprimer',
-            ariaLabel: isPendingStateUsed ? 'Désactiver cet état' : 'Supprimer cet état',
-            onClick: () => void handleConfirmDelete(),
-            variant: isPendingStateUsed ? 'secondary' : 'primary',
-            isLoading: isProcessingStateDeletion,
-            disabled: isSaving,
-          },
-          {
-            label: 'Annuler',
-            onClick: closeDeleteModal,
-            variant: 'cancel',
-            disabled: isSaving,
-          },
-        ],
-      }}
-    />
+          </>
+        </div>
+        <div className="mt-auto grid grid-cols-2 gap-3 border-t border-light pt-4">
+          <button
+            type="button"
+            onClick={() => void (isAdding ? handleCreate() : handleSave())}
+            disabled={
+              !canEdit ||
+              !hasChanges ||
+              isSaving ||
+              (isAdding ? !newName.trim() : !draft?.LibellePlanningEtat.trim())
+            }
+            className="cursor-pointer min-h-12 rounded-lg bg-primary-500 px-4 py-3 text-sm font-medium text-white hover:bg-primary-600 disabled:opacity-50"
+          >
+            {isSaving ? <Loader size="sm" className="text-white!" /> : 'Enregistrer'}
+          </button>
+          <button
+            type="button"
+            onClick={handleCancelDraft}
+            disabled={!canEdit || !hasChanges || isSaving}
+            className="cursor-pointer min-h-12 rounded-lg border border-default bg-white px-4 py-3 text-sm font-medium text-primary hover:bg-gray-50 disabled:opacity-50"
+          >
+            Annuler
+          </button>
+        </div>
+      </section>
+      <DeleteModal
+        isOpen={Boolean(statePendingDeletion)}
+        onClose={closeDeleteModal}
+        title={isPendingStateUsed ? 'État utilisé' : 'Supprimer un état'}
+        scenario={{
+          title: isPendingStateUsed ? 'Cet état est utilisé' : 'Confirmer la suppression',
+          description: (
+            <div className="space-y-2">
+              <p>
+                {stateDeleteMessage ||
+                  `Confirmez-vous la suppression de l’état « ${statePendingDeletion?.LibellePlanningEtat} » ?`}
+              </p>
+              {isPendingStateUsed && (
+                <p>Cet état ne sera pas supprimé ; il sera désactivé.</p>
+              )}
+              {error && <p role="alert" className="text-red-600">{error}</p>}
+            </div>
+          ),
+          iconColor: isPendingStateUsed ? 'orange' : 'red',
+          iconType: isPendingStateUsed ? 'warning' : 'trash',
+          actions: [
+            {
+              label: isProcessingStateDeletion
+                ? ''
+                : isPendingStateUsed
+                  ? 'Désactiver'
+                  : 'Supprimer',
+              ariaLabel: isPendingStateUsed ? 'Désactiver cet état' : 'Supprimer cet état',
+              onClick: () => void handleConfirmDelete(),
+              variant: isPendingStateUsed ? 'secondary' : 'primary',
+              isLoading: isProcessingStateDeletion,
+              disabled: isSaving,
+            },
+            {
+              label: 'Annuler',
+              onClick: closeDeleteModal,
+              variant: 'cancel',
+              disabled: isSaving,
+            },
+          ],
+        }}
+      />
     </>
   );
 };

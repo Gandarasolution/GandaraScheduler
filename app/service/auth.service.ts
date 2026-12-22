@@ -21,19 +21,23 @@ type ResolvedClientEnvironment = {
 };
 
 async function login(payload: LoginPayload) {
-  return await postRequest("/demo/login", payload, "login");
+  return await postRequest("/api/login", payload, "login");
 }
 
 async function me() {
-  return await getRequest("/demo/me", "me");
+  return await getRequest("/api/me", "me");
 }
 
 async function logout() {
-  return await postRequest("/demo/logout", {}, "logout");
+  return await postRequest("/api/logout", {}, "logout");
 }
 
 async function refreshToken() {
-  return await postRequest("/demo/token/refresh", {}, "refreshToken");
+  return await postRequest("/api/token/refresh", {}, "refreshToken");
+}
+
+async function invalidateToken() {
+  return await postRequest("/api/token/invalidate", {}, "invalidateToken");
 }
 
 async function isApiReachable(url: string | null | undefined, timeoutMs = 10000): Promise<boolean> {
@@ -206,4 +210,5 @@ export default {
   resolveApiEnvironment,
   SchedulerIsURICannonical,
   SchedulerGetAPI,
+  invalidateToken,
 };

@@ -23,6 +23,7 @@ import {
 import { isSameDay } from 'date-fns';
 import { useSmartScroll } from '../../hooks/interactions/useSmartScroll';
 import { useAutoScrollOnDrag } from '../../hooks/interactions/useAutoScrollOnDrag';
+import type { PcChantierDefaultColors } from '@/app/service/displaySettings.service';
 import {
   useCalendarVirtualization,
   useCalendarColumns,
@@ -44,6 +45,7 @@ interface DesktopCalendarGridProps {
   HALF_DAY_INTERVALS: HalfDayInterval[];
   isFullDay: boolean;
   events: Record<number, Item>;
+  defaultChantierColors?: PcChantierDefaultColors | null;
   nonWorkingDates: Record<string, { Id: number; TypeJourCode: string }>;
   isDisplayWeekend: boolean;
   tagPlacement?: 'hover' | 'fixed';
@@ -86,7 +88,8 @@ const DesktopCalendarGrid: React.FC<DesktopCalendarGridProps> = ({
   selectedCell, initialEmployeeId, selectedAppointmentId, onSelectCell, onSelectAppointment, calendarConfig,
   onCalendarConfigChange, availableConfigs, mainScrollRef, handleScrollY, columnEmployeeRef, tableRef, initialTeams,
   poleActivites, onLoadAppointmentsInRange, updateHighlightedEmployeeRow, handleMouseOver, handleMouseOut,
-  hoverColumnLeft, isDisplayWeekend, tagPlacement = 'hover', overlapDisplayMode = 'button', onLockedError, mouseUpAfterScroll
+  hoverColumnLeft, isDisplayWeekend, tagPlacement = 'hover', overlapDisplayMode = 'button', onLockedError,
+  mouseUpAfterScroll, defaultChantierColors
 }) => {
   const [expandedOverlapRows, setExpandedOverlapRows] = useState<Record<number, boolean>>({});
   const [expandedOverlapCounts, setExpandedOverlapCounts] = useState<Record<number, number>>({});
@@ -489,6 +492,7 @@ const DesktopCalendarGrid: React.FC<DesktopCalendarGridProps> = ({
             appointmentsByEmployee={appointmentsByEmployee}
             EMPTY_APPOINTMENTS={EMPTY_APPOINTMENTS}
             events={events}
+            defaultChantierColors={defaultChantierColors}
             visibleWindowStart={visibleWindowStart}
             visibleWindowEnd={visibleWindowEnd}
             isDisplayWeekend={isDisplayWeekend}

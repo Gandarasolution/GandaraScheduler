@@ -131,11 +131,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const logout = useCallback(async (reason?: 'inactive' | 'expired') => {
-    try {
-      await axiosAgent.post('/demo/token/invalidate');
-    } catch {
-      // On poursuit le nettoyage local même si l'appel échoue
-    }
+    
+    await authService.invalidateToken();
 
     localStorage.removeItem(AUTH_STATE_KEY);
     if (reason) {

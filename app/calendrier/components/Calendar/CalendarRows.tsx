@@ -3,6 +3,7 @@ import { Appointment, Item } from '../../types';
 import EmployeeRow from './EmployeeRow';
 import GroupRow from './GroupRow';
 import { VisibleCalendarRow } from '../../hooks/calendar/useCalendarVirtualization';
+import type { PcChantierDefaultColors } from '@/app/service/displaySettings.service';
 
 interface CalendarRowsProps {
   mainScrollRef: React.RefObject<HTMLDivElement>;
@@ -14,6 +15,7 @@ interface CalendarRowsProps {
   appointmentsByEmployee: Record<number, Appointment[]>;
   EMPTY_APPOINTMENTS: Appointment[];
   events: Record<number, Item>;
+  defaultChantierColors?: PcChantierDefaultColors | null;
   visibleWindowStart: number;
   visibleWindowEnd: number;
   isDisplayWeekend: boolean;
@@ -42,6 +44,7 @@ const CalendarRows: React.FC<CalendarRowsProps> = memo(({
   appointmentsByEmployee,
   EMPTY_APPOINTMENTS,
   events,
+  defaultChantierColors,
   visibleWindowStart,
   visibleWindowEnd,
   isDisplayWeekend,
@@ -91,6 +94,7 @@ const CalendarRows: React.FC<CalendarRowsProps> = memo(({
             rowHeight={row.height}
             isFullDay={isFullDay}
             events={events}
+            defaultChantierColors={defaultChantierColors}
             visibleWindowStart={visibleWindowStart}
             visibleWindowEnd={visibleWindowEnd}
             isDisplayWeekend={isDisplayWeekend}

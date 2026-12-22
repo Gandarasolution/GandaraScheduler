@@ -1,12 +1,12 @@
 import { getRequest, patchRequest } from "./axios.service";
 
 async function getNotificationsByUserId() {
-  return await getRequest(`/demo/notifications`, 'getNotificationsByUserId');
+  return await getRequest(`/api/notifications`, 'getNotificationsByUserId');
 }
 
 async function markNotificationAsRead(notificationIds: string[]) {
   return await patchRequest(
-    `/demo/notifications/read`,
+    `/api/notifications/read`,
     {notificationIds},
     'markNotificationAsRead'
   );

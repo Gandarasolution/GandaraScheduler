@@ -233,6 +233,11 @@ export interface ActionButtonsProps {
   /** Disabled */
   disabledPrimary?: boolean;
   disabledSecondary?: boolean;
+  showPrimary?: boolean;
+  /** Classes personnalisées pour conserver une mise en page propre au formulaire */
+  containerClassName?: string;
+  primaryClassName?: string;
+  secondaryClassName?: string;
 }
 
 /**
@@ -246,22 +251,28 @@ export const ActionButtons: React.FC<ActionButtonsProps> = ({
   primaryType = 'submit',
   disabledPrimary = false,
   disabledSecondary = false,
+  showPrimary = true,
+  containerClassName = "flex flex-col sm:flex-row justify-between gap-3 mt-auto pt-5",
+  primaryClassName = "px-4 py-3 bg-primary-500 cursor-pointer text-white rounded-xl flex-1 sm:flex-none sm:w-[110px] flex items-center poppins text-sm justify-center font-medium touch-manipulation disabled:opacity-50 disabled:cursor-not-allowed",
+  secondaryClassName = "px-4 py-3 bg-primary-500 cursor-pointer text-white rounded-xl flex-1 sm:flex-none sm:w-[110px] flex items-center poppins text-sm justify-center font-medium touch-manipulation disabled:opacity-50 disabled:cursor-not-allowed",
 }) => {
   return (
-    <div className="flex flex-col sm:flex-row justify-between gap-3 mt-auto pt-5">
-      <button
-        type={primaryType}
-        className="px-4 py-3 bg-primary-500 cursor-pointer text-white rounded-xl flex-1 sm:flex-none sm:w-[110px] flex items-center poppins text-sm justify-center font-medium touch-manipulation disabled:opacity-50 disabled:cursor-not-allowed"
-        disabled={disabledPrimary}
-      >
-        {primaryLabel}
-      </button>
+    <div className={containerClassName}>
+      {showPrimary && (
+        <button
+          type={primaryType}
+          className={primaryClassName}
+          disabled={disabledPrimary}
+        >
+          {primaryLabel}
+        </button>
+      )}
     
       <button
         type="button"
         onClick={onSecondary}
         disabled={disabledSecondary}
-        className="px-4 py-3 bg-primary-500 cursor-pointer text-white rounded-xl flex-1 sm:flex-none sm:w-[110px] flex items-center poppins text-sm justify-center font-medium touch-manipulation disabled:opacity-50 disabled:cursor-not-allowed"
+        className={secondaryClassName}
       >
         {secondaryLabel}
       </button>

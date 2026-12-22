@@ -1,8 +1,9 @@
 "use client";
-import { useId, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import type { DroitsRessource } from '../../types';
 import Combobox from '../ui/Combobox';
+import { Loader } from '../ui';
 
 const RESOURCE_RIGHTS: { key: keyof DroitsRessource; label: string }[] = [
   { key: 'canView', label: 'Consulter' },
@@ -126,6 +127,7 @@ export function PermissionsPanel({
         })),
     [availableUsers, usersWithPermission]
   );
+
   return (
     <section
       className={`flex h-full flex-col overflow-hidden rounded-xl border border-default bg-card ${className}`}
@@ -154,7 +156,6 @@ export function PermissionsPanel({
       </div>
 
       <div className="flex flex-1 flex-col gap-3 p-4">
-
         <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-default bg-secondary px-3.5 py-2.5 text-sm font-medium text-primary transition-colors hover:border-primary/50">
           <StyledCheckbox
             checked={resourceAddable}
@@ -163,7 +164,6 @@ export function PermissionsPanel({
           Ressource ajoutable au planning
         </label>
 
-
         <div className="flex items-center gap-2">
           <div className="min-w-0 flex-1">
             <Combobox
@@ -171,7 +171,7 @@ export function PermissionsPanel({
               options={availableUserOptions}
               value={selectedUserIds}
               onValueChange={setSelectedUserIds}
-              placeholder="Sélectionner des employés..."
+              placeholder={searchPlaceholder}
               disabled={isSaving}
             />
           </div>
@@ -201,12 +201,8 @@ export function PermissionsPanel({
           </p>
         )}
 
-        <div
-          className={`min-h-0 flex-1 overflow-auto rounded-lg border border-default`}
-        >
-          <table
-            className="w-full min-w-[32rem] text-xs"
-          >
+        <div className="min-h-0 flex-1 overflow-auto rounded-lg border border-default">
+          <table className="w-full min-w-[32rem] text-xs">
             <thead className="sticky top-0 z-10 bg-secondary">
               <tr>
                 <th
@@ -318,9 +314,16 @@ export function PermissionsPanel({
           type="button"
           onClick={onSave}
           disabled={!hasUnsavedChanges || isSaving}
-          className="cursor-pointer w-full rounded-lg bg-primary-500 px-4 py-2.5 text-sm font-semibold text-white transition-opacity disabled:cursor-not-allowed disabled:opacity-50"
+          className="cursor-pointer w-full inline-flex items-center justify-center gap-2 rounded-lg bg-primary-500 px-4 py-2.5 text-sm font-semibold text-white transition-opacity disabled:cursor-not-allowed disabled:opacity-50"
         >
-          {isSaving ? 'Enregistrement...' : 'Enregistrer les permissions'}
+          {isSaving ? (
+            <>
+              <Loader size="sm" className="text-white!" />
+              <span>Enregistrement...</span>
+            </>
+          ) : (
+            'Enregistrer les permissions'
+          )}
         </button>
       </div>
     </section>

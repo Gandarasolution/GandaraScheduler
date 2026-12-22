@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback, useMemo } from 'react';
+import { useState, useRef, useCallback, useMemo, useEffect } from 'react';
 import { addDays, addMonths, addWeeks, eachDayOfInterval } from "date-fns";
 import { Appointment, User, HistoryAction, Item, Tag, AutreItem, ImageType, AppointmentState } from '../../types';
 import { getNextWorkedDay, getWorkedDayIntervals, isWeekend } from "../../utils/dates";
@@ -193,6 +193,8 @@ export const useAppointmentLogic = ({
   const [selectedAppointment, setSelectedAppointment] = useState<Appointment | null>(null);
   const [selectedCell, setSelectedCell] = useState<{ employeeId: number; date: number } | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const wasModalOpenRef = useRef(isModalOpen);
+  const resourceRefreshPendingRef = useRef(false);
   const [newAppointmentInfo, setNewAppointmentInfo] = useState<{ date: number; employeeId: number } | null>(null);
   const [selectedItem, setSelectedItem] = useState<Item | null>(null);
   const [selectedEmployee, setSelectedEmployee] = useState<User | null>(null);
@@ -239,6 +241,16 @@ export const useAppointmentLogic = ({
     setIsSearchOverlayOpen,
     setDimensionsSearchInput,
   };
+
+  useEffect(() => {
+    const wasOpen = wasModalOpenRef.current;
+    wasModalOpenRef.current = isModalOpen;
+
+    if (wasOpen && !isModalOpen && resourceRefreshPendingRef.current) {
+      resourceRefreshPendingRef.current = false;
+      latestRef.current.onUpdate();
+    }
+  }, [isModalOpen]);
 
   // --- Helpers internes ---
   const addMissingResourcesToCache = useCallback(
@@ -1925,7 +1937,7 @@ export const useAppointmentLogic = ({
   );
 
   const handleEditRessource = useCallback(
-    async (dimension: Item): Promise<{ success: boolean; message?: string }> => {
+    async (dimension: Item, options?: { closeModal?: boolean }): Promise<{ success: boolean; message?: string }> => {
       try {
         const imgResult = await uploadImageIfNeeded(dimension.Image);
         if (!imgResult.success) {
@@ -1962,8 +1974,10 @@ export const useAppointmentLogic = ({
         return { success: false, message: 'Erreur réseau' };
       }
 
-      setIsModalOpen(false);
-      latestRef.current.onUpdate();
+      resourceRefreshPendingRef.current = true;
+      if (options?.closeModal !== false) {
+        setIsModalOpen(false);
+      }
       return { success: true };
     },
     [uploadImageIfNeeded]

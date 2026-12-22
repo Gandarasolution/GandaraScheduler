@@ -19,6 +19,7 @@ import { useCalendarView } from '../../hooks';
 import { evenementService } from '@/app/service';
 import { DragOverTarget } from './MobileCalendar/AppointmentList';
 import { getAppointmentImageFieldCode } from '../../utils/appointmentDisplay';
+import type { PcChantierDefaultColors } from '@/app/service/displaySettings.service';
 
 const MAX_PC_REGULAR_FIELDS_PER_ROW = 2;
 const MAX_PC_SPECIAL_FIELDS_PER_ROW = 1;
@@ -37,6 +38,7 @@ interface AppointmentItemProps {
   absoluteWidth?: number;
   absoluteTop?: number;
   event: Item;
+  defaultChantierColors?: PcChantierDefaultColors | null;
   appointmentDisplayConfig?: AppointmentDisplayConfig | null;
   appointmentFieldOptions?: AppointmentFieldOption[];
   chargeeAffaire: string;
@@ -51,6 +53,7 @@ interface AppointmentItemProps {
   draggedFieldCode?: string;
   dragOverInfo?: DragOverTarget;
   highlightedFieldCode?: string;
+  onFieldHighlightChange?: (fieldCode: string | null) => void;
   onClick?: (app: Appointment) => void;
   onDoubleClick?: (app: Appointment) => void;
   onAppointmentResize?: (id: number, newStart: number, newEnd: number, resizeDirection: 'left' | 'right', priority: number) => void;
@@ -105,7 +108,9 @@ const TAG_ICON_SVG = (
 const AppointmentItem: React.FC<AppointmentItemProps> = ({
   appointment,
   isFullDay,
+  isMobile,
   event,
+  defaultChantierColors,
   appointmentDisplayConfig,
   appointmentFieldOptions: propFieldOptions,
   employeeName,
@@ -128,6 +133,7 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
   draggedFieldCode,
   dragOverInfo = null,
   highlightedFieldCode,
+  onFieldHighlightChange,
   onClick,
   onDoubleClick,
   onAppointmentResize,
@@ -535,12 +541,22 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
   const previewImageColumn = previewImageIndex + 1;
 
   // Priorité aux couleurs de l'état si renseignées, sinon celles de la ressource
+  const isDesktopChantier = !isMobile && event?.Type === 'Chantier';
   const appointmentColor =
-    appointment.Etat?.CouleurFondPlanningEtat || event?.CouleurFondPlanningRessource || '#1E40AF';
+    appointment.Etat?.CouleurFondPlanningEtat ||
+    (isDesktopChantier ? defaultChantierColors?.CouleurFondParDefaut : undefined) ||
+    event?.CouleurFondPlanningRessource ||
+    '#1E40AF';
   const appointmentBorderColor =
-    appointment.Etat?.CouleurBordurePlanningEtat || event?.CouleurBordurePlanningRessource || '#1E40AF';
+    appointment.Etat?.CouleurBordurePlanningEtat ||
+    (isDesktopChantier ? defaultChantierColors?.CouleurBordureParDefaut : undefined) ||
+    event?.CouleurBordurePlanningRessource ||
+    '#1E40AF';
   const appointmentTextColor =
-    appointment.Etat?.CouleurTextePlanningEtat || event?.CouleurTextePlanningRessource || '#FFFFFF';
+    appointment.Etat?.CouleurTextePlanningEtat ||
+    (isDesktopChantier ? defaultChantierColors?.CouleurTexteParDefaut : undefined) ||
+    event?.CouleurTextePlanningRessource ||
+    '#FFFFFF';
 
   const containerStyle = useMemo<React.CSSProperties>(() => {
     let transitionValue =
@@ -670,10 +686,13 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
       const special = isSpecialField(fieldCode);
       const fieldLabel = displayConfig?.fieldLabels?.[fieldCode] || option?.Libelle || fieldCode;
       const label = fieldCode === imageFieldCode ? `${fieldLabel} (2 lignes)` : fieldLabel;
+      const isHighlighted = highlightedFieldCode === fieldCode;
 
       return (
         <div
           draggable
+          onMouseEnter={() => onFieldHighlightChange?.(fieldCode)}
+          onMouseLeave={() => onFieldHighlightChange?.(null)}
           onDragStart={(e) => {
             e.stopPropagation();
             onFieldDragStart?.(e, column, fieldCode);
@@ -682,7 +701,7 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
             special
               ? 'bg-amber-400/25 ring-1 ring-amber-200/80 font-mono font-bold text-amber-100 hover:bg-amber-400/35'
               : 'bg-black/25 hover:bg-black/35 ring-1 ring-white/30'
-          } ${highlightedFieldCode === fieldCode ? 'ring-2 ring-white bg-white/30' : ''}`}
+          } ${isHighlighted ? '!ring-2 !ring-white border border-white bg-white/30' : ''}`}
         >
           <span className="min-w-0 truncate">{label}</span>
           <button
@@ -839,12 +858,14 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
           {/* Tuile Image draggable sur 2 lignes */}
           <div
             draggable
+            onMouseEnter={() => onFieldHighlightChange?.(previewImageCode)}
+            onMouseLeave={() => onFieldHighlightChange?.(null)}
             onDragStart={(e) => {
               e.stopPropagation();
               onFieldDragStart?.(e, 'primaryFields', previewImageCode);
             }}
             className={`relative group/field flex min-w-0 cursor-grab active:cursor-grabbing items-center justify-center overflow-hidden rounded bg-black/25 ring-1 ring-white/50 ${
-              highlightedFieldCode === previewImageCode ? 'ring-2 ring-white bg-white/30' : ''
+              highlightedFieldCode === previewImageCode ? '!ring-2 !ring-white border border-white bg-white/30' : ''
             }`}
             style={{
               gridColumn: hasBeforeSlots ? 2 : 1,
@@ -950,7 +971,6 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
     };
   }, [mainScrollRef, isGhost, source, appointmentWidthPx, computedLeft]);
 
-  console.log(source, event.droits)
   if (source !== 'demo' && event.droits?.canView !== true) return null;
 
   return (

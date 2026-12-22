@@ -136,6 +136,7 @@ export const SelectableEntityRow: React.FC<SelectableEntityRowProps> = ({
       ? parseInt(confirmInput.trim(), 10) !== deleteModal.expectedCount
       : !confirmInput.trim());
 
+      console.log(onCardClick, )
   return (
     <div
       onClick={(event) => {

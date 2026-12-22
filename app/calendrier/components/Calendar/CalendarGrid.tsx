@@ -6,11 +6,13 @@ import { useCalendarInteractions } from '@/app/calendrier/hooks';
 import { DesktopCalendarGrid, MobileCalendar } from '@/app/calendrier/components';
 import type { MobileCalendarState } from './MobileCalendar';
 import { CELL_WIDTH } from '../../utils/constants';
+import type { PcChantierDefaultColors } from '@/app/service/displaySettings.service';
 
 interface CalendarGridProps {
   employees: User[];
   appointments: Appointment[];
   events: Record<number, Item>;
+  defaultChantierColors?: PcChantierDefaultColors | null;
   initialTeams: Record<number, Equipe>;
   poleActivites: Record<number, PoleActivite>;
   user: User;
@@ -57,6 +59,7 @@ const CalendarGrid: React.FC<CalendarGridProps> = ({
   HALF_DAY_INTERVALS,
   isFullDay,
   events,
+  defaultChantierColors,
   user,
   nonWorkingDates,
   isMobile,
@@ -198,6 +201,7 @@ const CalendarGrid: React.FC<CalendarGridProps> = ({
       HALF_DAY_INTERVALS={HALF_DAY_INTERVALS}
       isFullDay={isFullDay}
       events={events}
+      defaultChantierColors={defaultChantierColors}
       nonWorkingDates={nonWorkingDates}
       isDisplayWeekend={isDisplayWeekend}
       tagPlacement={tagPlacement}

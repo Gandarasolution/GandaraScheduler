@@ -176,6 +176,7 @@ function HomePageContent({
 
     mobileAppointmentDisplay,
     mobileAppointmentDisplays,
+    pcChantierDefaultColors,
 
     viewType,
     setIsViewDropdownOpen,
@@ -1170,6 +1171,7 @@ function HomePageContent({
                               overlapDisplayMode={overlapDisplayMode}
                               mobileAppointmentDisplay={mobileAppointmentDisplay}
                               mobileAppointmentDisplays={mobileAppointmentDisplays}
+                              defaultChantierColors={pcChantierDefaultColors}
                               HALF_DAY_INTERVALS={constants.intervals}
 
                               /* Config Calendrier */

@@ -67,7 +67,7 @@ export const previewItem = {
   CouleurTextePlanningRessource: "#0d1a0d",
   CodePlanningRessource: "16894",
   Type: "Projet",
-  Image: {image: "/demo/images/5", id: "5"},
+  Image: {image: "/api/images/5", id: "5"},
   ChefChantier: "MONNOT Romain",
   ChargeAffaire: "DECREUSE Vivien",
   AdresseChantier: "Rue Jean Wyrsch 25000 BESANCON",
@@ -116,7 +116,7 @@ export const getPreviewItem = (type: AppointmentDisplayType): Item => {
     };
   }
 
-  return previewItem;
+  return { ...previewItem, Type: "Chantier" } as Item;
 };
 
 export const previewEmployee: User = {

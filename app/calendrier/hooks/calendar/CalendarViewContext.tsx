@@ -27,6 +27,7 @@ import { useCalendarConfig } from '@/app/calendrier';
 import { DAY_INTERVALS, HALF_DAY_INTERVALS } from '../../utils/constants';
 import { axiosAgent } from '@/app/service/axios.service';
 import { calendarConfigService, parametreService } from '@/app/service';
+import displaySettingsService, { PcChantierDefaultColors } from '@/app/service/displaySettings.service';
 import { useAuth } from '../utils/AuthContext';
 
 export type ViewType =
@@ -560,6 +561,8 @@ type CalendarViewContextValue = {
   eventAppointmentDisplays: AppointmentDisplayConfigByType;
   appointmentFieldOptions: AppointmentFieldOption[];
   appointmentSettingsLoading: boolean;
+  pcChantierDefaultColors: PcChantierDefaultColors | null;
+  loadPcChantierDefaultColors: () => Promise<{ success: boolean; message?: string }>;
   loadMobileAppointmentSettings: (type: AppointmentDisplayType) => Promise<{ success: boolean; message?: string }>;
   loadPcAppointmentDisplaySettings: (type?: AppointmentDisplayType) => Promise<{ success: boolean; message?: string }>;
   handleSaveMobileAppointmentDisplay: (
@@ -869,8 +872,42 @@ export const CalendarViewProvider: React.FC<CalendarViewProviderProps> = ({
     );
   const [eventAppointmentDisplays, setEventAppointmentDisplays] =
     useState<AppointmentDisplayConfigByType>(createDefaultAppointmentDisplays);
+  const [pcChantierDefaultColors, setPcChantierDefaultColors] =
+    useState<PcChantierDefaultColors | null>(null);
   const [appointmentFieldOptions, setAppointmentFieldOptions] = useState<AppointmentFieldOption[]>([]);
   const [appointmentSettingsLoading, setAppointmentSettingsLoading] = useState(false);
+
+  const loadPcChantierDefaultColors = useCallback(async (): Promise<{ success: boolean; message?: string }> => {
+    try {
+      const result = await displaySettingsService.getDisplaySettings();
+      const settings = result?.data;
+      if (
+        result?.success === false ||
+        !settings ||
+        typeof settings.CouleurFondParDefaut !== 'string' ||
+        typeof settings.CouleurBordureParDefaut !== 'string' ||
+        typeof settings.CouleurTexteParDefaut !== 'string'
+      ) {
+        return {
+          success: false,
+          message: result?.message || "Impossible de charger les couleurs par défaut des chantiers.",
+        };
+      }
+
+      setPcChantierDefaultColors({
+        CouleurFondParDefaut: settings.CouleurFondParDefaut,
+        CouleurBordureParDefaut: settings.CouleurBordureParDefaut,
+        CouleurTexteParDefaut: settings.CouleurTexteParDefaut,
+      });
+      return { success: true };
+    } catch (error) {
+      console.error("Erreur lors du chargement des couleurs par défaut des chantiers :", error);
+      return {
+        success: false,
+        message: "Erreur lors du chargement des couleurs par défaut des chantiers.",
+      };
+    }
+  }, []);
 
   const handleSaveEventAppointmentDisplay = useCallback(
     async (
@@ -1383,6 +1420,8 @@ export const CalendarViewProvider: React.FC<CalendarViewProviderProps> = ({
       mobileAppointmentDisplays,
       eventAppointmentDisplay,
       eventAppointmentDisplays,
+      pcChantierDefaultColors,
+      loadPcChantierDefaultColors,
       appointmentFieldOptions,
       appointmentSettingsLoading,
       loadMobileAppointmentSettings,
@@ -1452,6 +1491,8 @@ export const CalendarViewProvider: React.FC<CalendarViewProviderProps> = ({
       mobileAppointmentDisplays,
       eventAppointmentDisplay,
       eventAppointmentDisplays,
+      pcChantierDefaultColors,
+      loadPcChantierDefaultColors,
       appointmentFieldOptions,
       appointmentSettingsLoading,
       loadMobileAppointmentSettings,

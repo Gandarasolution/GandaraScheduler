@@ -16,7 +16,7 @@ export const normalizeColorForInput = (color: string | undefined, fallback: stri
 
 type ColorHexInputProps = {
   id: string;
-  label: string;
+  label?: string;
   value?: string;
   fallbackColor: string;
   canEdit?: boolean;
@@ -78,14 +78,14 @@ export const ColorHexInput = ({
   }, [isOpen]);
 
   return (
-    <div ref={containerRef} className="relative flex items-center gap-3">
+    <div ref={containerRef} className={`relative flex items-center ${label ? 'gap-3' : ''}`}>
       {/* Pastille cliquable */}
       <button
         type="button"
         onClick={() => {if (canEdit) setIsOpen((prev) => !prev);}}
         className={"w-4 h-4 border border-default transition-transform shrink-0 shadow-sm" + (canEdit ? " cursor-pointer hover:scale-105" : " cursor-default")}
         style={{ backgroundColor: displayColor }}
-        title={`Choisir ${label.toLowerCase()}`}
+        title={`Choisir ${label?.toLowerCase() || 'la couleur' } `}
         aria-expanded={isOpen}
       />
       <label

@@ -5,6 +5,7 @@ import { getRowId } from '../../utils/domIds';
 import { AppointmentItem } from './index';
 import { calculateWidthPx, calculateLeftPx, isEventHalfDay } from '../../hooks';
 import { isSameDay } from 'date-fns';
+import type { PcChantierDefaultColors } from '@/app/service/displaySettings.service';
 
 interface EmployeeRowProps {
   employee: User;
@@ -33,6 +34,7 @@ interface EmployeeRowProps {
   mainScrollRef: React.RefObject<HTMLDivElement>;
   onLockedError: (message: string) => void;
   rowBackgroundColor?: string;
+  defaultChantierColors?: PcChantierDefaultColors | null;
 }
 
 const EmployeeRow: React.FC<EmployeeRowProps> = ({
@@ -61,7 +63,8 @@ const EmployeeRow: React.FC<EmployeeRowProps> = ({
   expandTrigger,
   mainScrollRef,
   onLockedError,
-  rowBackgroundColor = 'transparent'
+  rowBackgroundColor = 'transparent',
+  defaultChantierColors
 }) => {
 
   const overlappingGroups = useMemo(() => {
@@ -375,6 +378,7 @@ const EmployeeRow: React.FC<EmployeeRowProps> = ({
                   isDisplayWeekend={isDisplayWeekend}
                   tagPlacement={tagPlacement}
                   event={ressource}
+                  defaultChantierColors={defaultChantierColors}
                   employeeName={`${employee.Prenom} ${employee.Nom}`.trim()}
                   timelineStart={timelineStart}
                   timelineEnd={timelineEnd}

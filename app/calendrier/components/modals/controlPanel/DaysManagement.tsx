@@ -361,6 +361,8 @@ const DayTypeSingleEditor = ({
     }
   };
 
+
+
   return (
     <div
       draggable={canEdit}
@@ -389,7 +391,7 @@ const DayTypeSingleEditor = ({
           </>
         }
         onSelect={onSelect}
-        onCardClick={onSelect}
+        onCardClick={dayType.viewDay ? () => onSelect() : undefined}
         onSave={handleSave}
         onCheckDelete={onCheckDelete ? () => onCheckDelete(dayType.Code) : undefined}
         onDelete={handleDelete}
@@ -414,23 +416,57 @@ const DayTypeSingleEditor = ({
         </div>
 
         <div className="grid w-full min-w-0 flex-1 grid-cols-1 gap-x-4 gap-y-2.5 md:grid-cols-[minmax(0,220px)_minmax(0,200px)_auto] md:grid-rows-2">
+          
           <div
             className={`flex w-full max-w-[200px] flex-col gap-1 md:col-start-1 ${
-              dayType.isLocked ? "md:row-span-2 md:justify-center" : "md:row-start-1"
+              dayType.isLocked ? "md:row-span-2" : "md:row-start-1"
             }`}
           >
-            <label htmlFor={`dayTypeLabelInput-${dayType.Code}`} className="text-xs text-secondary font-medium poppins">
-              Libellé
-            </label>
-            <input
-              id={`dayTypeLabelInput-${dayType.Code}`}
-              type="text"
-              value={localType.Libelle || ""}
-              onChange={(e) => handleLabelChange(e.target.value)}
-              placeholder="Ex: Jour Férié..."
-              className="w-full max-w-[200px] border border-default rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary transition-all duration-200 poppins text-xs bg-primary shadow-sm hover:shadow-md"
-              disabled={dayType.isLocked || !canEdit}
-            />
+            {dayType.isLocked && (
+              <span
+                className="w-fit inline-flex items-center gap-1 py-0.5 rounded text-[10px] font-medium bg-secondary/10 text-secondary"
+                title="Ce libellé système ne peut pas être modifié"
+              >
+                <svg className="w-2.5 h-2.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"
+                  />
+                </svg>
+                Type système
+              </span>
+            )}
+
+            <div className={`flex flex-col gap-1 ${dayType.isLocked ? "flex-1 justify-center" : ""}`}>
+              <label
+                htmlFor={!dayType.isLocked ? `dayTypeLabelInput-${dayType.Code}` : undefined}
+                className="flex items-center gap-1.5 text-xs text-secondary font-medium poppins"
+              >
+                Libellé
+              </label>
+
+              {dayType.isLocked ? (
+                <div
+                  className="flex items-center gap-2 py-1 text-xs font-semibold text-primary poppins cursor-not-allowed select-text"
+                  title="Libellé système non modifiable"
+                >
+                  <span className="truncate">{localType.Libelle || "—"}</span>
+                </div>
+              ) : (
+                <input
+                  id={`dayTypeLabelInput-${dayType.Code}`}
+                  type="text"
+                  value={localType.Libelle || ""}
+                  onChange={(e) => handleLabelChange(e.target.value)}
+                  placeholder="Ex: Jour Férié..."
+                  className={`w-full max-w-[200px] border border-default rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary transition-all duration-200 poppins text-xs bg-primary shadow-sm hover:shadow-md ${
+                    !canEdit ? "cursor-not-allowed opacity-70" : "cursor-text"
+                  }`}
+                  disabled={!canEdit}
+                />
+              )}
+            </div>
           </div>
 
           {!dayType.isLocked && (
@@ -1767,27 +1803,24 @@ export const DaysManagementCategoryContent: React.FC<{
               <span className="text-xs text-secondary font-medium poppins whitespace-nowrap">
                 Vue chargée :
               </span>
-              <span className="text-xs font-semibold text-primary poppins truncate">
-                {activeViewLabel}
-              </span>
-            </div>
-            <select
-              id="loaded-view-select"
-              value={activeViewId ?? ""}
-              disabled={isLoadingDayTypes}
-              onChange={(e) => {
-                const nextId = e.target.value ? Number(e.target.value) : null;
-                setActiveViewId(nextId);
-                setSelectedDayTypeId(null);
-              }}
-              className="border border-default rounded-xl px-3 py-1.5 text-xs bg-primary font-medium focus:outline-none focus:ring-2 focus:ring-primary shadow-sm disabled:opacity-50"
-            >
-              {calendarViews.map((view) => (
-                <option key={view.IdPlanningVue} value={view.IdPlanningVue}>
-                  {view.LibellePlanningVue}
-                </option>
-              ))}
-            </select>
+              <select
+                id="loaded-view-select"
+                value={activeViewId ?? ""}
+                disabled={isLoadingDayTypes}
+                onChange={(e) => {
+                  const nextId = e.target.value ? Number(e.target.value) : null;
+                  setActiveViewId(nextId);
+                  setSelectedDayTypeId(null);
+                }}
+                className="border border-default rounded-xl px-3 py-1.5 text-xs bg-primary font-medium focus:outline-none focus:ring-2 focus:ring-primary shadow-sm disabled:opacity-50"
+              >
+                {calendarViews.map((view) => (
+                  <option key={view.IdPlanningVue} value={view.IdPlanningVue}>
+                    {view.LibellePlanningVue}
+                  </option>
+                ))}
+              </select>
+            </div>   
           </div>
 
           {/* Zone fixe en haut (hors scroll) */}

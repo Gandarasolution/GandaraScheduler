@@ -16,48 +16,55 @@ export const AvailableFieldsPalette = ({
   onDragStartField: (event: React.DragEvent<HTMLDivElement>, fieldCode: string) => void;
   description: string;
 }) => {
-  const { normalAvailableOptions, specialAvailableOptions, totalAvailableCount } = useMemo(() => {
-    const unassigned = options.filter((opt) => !usedFieldCodes.includes(opt.Code));
+  const { normalOptions, specialOptions, totalCount } = useMemo(() => {
     return {
-      normalAvailableOptions: unassigned.filter((opt) => !opt.CaractereSpecial),
-      specialAvailableOptions: unassigned.filter((opt) => opt.CaractereSpecial),
-      totalAvailableCount: unassigned.length,
+      normalOptions: options.filter((opt) => !opt.CaractereSpecial),
+      specialOptions: options.filter((opt) => opt.CaractereSpecial),
+      totalCount: options.length,
     };
-  }, [options, usedFieldCodes]);
+  }, [options]);
+
+  const renderFieldChip = (option: AppointmentFieldOption) => {
+    const isHighlighted = highlightedFieldCode === option.Code;
+
+    return (
+      <div
+        key={option.Code}
+        draggable
+        onDragStart={(event) => {
+          event.stopPropagation();
+          onDragStartField(event, option.Code);
+          event.dataTransfer.effectAllowed = "move";
+          event.dataTransfer.setData("text/plain", option.Code);
+        }}
+        onMouseEnter={() => onHighlightChange(option.Code)}
+        onMouseLeave={() => onHighlightChange(null)}
+        className={`flex cursor-grab items-center gap-1 rounded-lg border px-2 py-1 text-xs shadow-2xs active:cursor-grabbing transition-all ${
+          isHighlighted
+            ? "border-solid border-primary-500 bg-primary-500/10 text-primary"
+            : "border-dashed border-default bg-primary text-primary hover:border-primary"
+        }`}
+      >
+        <span className="font-medium truncate">{option.Libelle}</span>
+      </div>
+    );
+  };
 
   return (
     <div className="rounded-xl border border-default bg-secondary/50 p-2.5 space-y-3">
       <div className="flex items-center justify-between">
         <span className="text-[11px] font-semibold text-secondary">
-          Champs disponibles ({totalAvailableCount})
+          Champs disponibles ({totalCount})
         </span>
       </div>
 
       <div>
         <span className="text-[10px] font-medium text-secondary uppercase tracking-wider block mb-1">
-          Champs standards ({normalAvailableOptions.length})
+          Champs standards ({normalOptions.length})
         </span>
         <div className="flex flex-wrap gap-1.5">
-          {normalAvailableOptions.map((option) => (
-            <div
-              key={option.Code}
-              draggable
-              onDragStart={(event) => {
-                event.stopPropagation();
-                onDragStartField(event, option.Code);
-                event.dataTransfer.effectAllowed = "move";
-                event.dataTransfer.setData("text/plain", option.Code);
-              }}
-              onMouseEnter={() => onHighlightChange(option.Code)}
-              onMouseLeave={() => onHighlightChange(null)}
-              className={`flex cursor-grab items-center gap-1 rounded-lg border border-dashed border-default bg-primary px-2 py-1 text-xs text-primary shadow-2xs active:cursor-grabbing hover:border-primary transition-colors ${
-                highlightedFieldCode === option.Code ? "ring-2 ring-primary ring-offset-1" : ""
-              }`}
-            >
-              <span className="font-medium truncate">{option.Libelle}</span>
-            </div>
-          ))}
-          {normalAvailableOptions.length === 0 && (
+          {normalOptions.map(renderFieldChip)}
+          {normalOptions.length === 0 && (
             <span className="text-[11px] text-secondary/60 italic">Aucun champ standard</span>
           )}
         </div>
@@ -65,29 +72,11 @@ export const AvailableFieldsPalette = ({
 
       <div>
         <span className="text-[10px] font-medium text-secondary uppercase tracking-wider block mb-1">
-          Caractères / Séparateurs ({specialAvailableOptions.length})
+          Caractères / Séparateurs ({specialOptions.length})
         </span>
         <div className="flex flex-wrap gap-1.5">
-          {specialAvailableOptions.map((option) => (
-            <div
-              key={option.Code}
-              draggable
-              onDragStart={(event) => {
-                event.stopPropagation();
-                onDragStartField(event, option.Code);
-                event.dataTransfer.effectAllowed = "move";
-                event.dataTransfer.setData("text/plain", option.Code);
-              }}
-              onMouseEnter={() => onHighlightChange(option.Code)}
-              onMouseLeave={() => onHighlightChange(null)}
-              className={`flex cursor-grab items-center gap-1 rounded-lg border border-dashed border-default bg-primary px-2 py-1 text-xs text-primary shadow-2xs active:cursor-grabbing hover:border-primary transition-colors ${
-                highlightedFieldCode === option.Code ? "ring-2 ring-primary ring-offset-1" : ""
-              }`}
-            >
-              <span className="font-medium truncate">{option.Libelle}</span>
-            </div>
-          ))}
-          {specialAvailableOptions.length === 0 && (
+          {specialOptions.map(renderFieldChip)}
+          {specialOptions.length === 0 && (
             <span className="text-[11px] text-secondary/60 italic">Aucun caractère spécial</span>
           )}
         </div>
