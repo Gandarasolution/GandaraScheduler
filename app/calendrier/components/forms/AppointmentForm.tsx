@@ -157,7 +157,7 @@ const normalizeEventStateImage = (
     imageId !== '' &&
     Number.isFinite(Number(imageId))
   ) {
-    return { id: Number(imageId), image: `/api/images/${imageId}` };
+    return { id: Number(imageId), image: `/demo/images/${imageId}` };
   }
   return null;
 };
@@ -1469,7 +1469,7 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
             }
             secondaryClassName={
               isEditingResource
-                ? 'col-start-2 cursor-pointer min-h-12 rounded-lg border border-default bg-white px-4 py-3 text-sm font-medium text-primary hover:bg-gray-50'
+                ? 'col-start-2 cursor-pointer min-h-12 rounded-lg border border-default bg-primary-500 px-4 py-3 text-sm font-medium text-white hover:bg-primary-600'
                 : 'ml-auto px-4 py-3 bg-primary-500 cursor-pointer text-white rounded-xl flex-1 sm:flex-none sm:w-[110px] flex items-center poppins text-sm justify-center font-medium touch-manipulation disabled:opacity-50 disabled:cursor-not-allowed'
             }
           />
@@ -1478,23 +1478,7 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
         </div>
       </form>
 
-      {isResourceMode && formDataItemType?.Type === 'Chantier' && (
-        <div className="w-full lg:w-[320px] pl-4 flex flex-col border-l border-light ">
-          <div className="rounded-xl border border-light bg-white p-5 h-full shadow-sm">
-            <TagsManager
-              tags={resourceTags}
-              onAddTag={handleCreateTag}
-              onRemoveTag={handleDeleteTag}
-              isTagUsed={isTagUsedCheck}
-              variant="compact"
-              title="Étiquettes"
-              isDeleting={DeletingTag}
-              isCreating={isCreatingTag}
-              error={tagError}
-            />
-          </div>
-        </div>
-      )}
+
 
       {isExpanded && (
         <div
@@ -1555,7 +1539,7 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
               isDeleting={DeletingTag}
               isCreating={isCreatingTag}
               error={tagError}
-              canEdit={canEditRessource}
+              canEdit={canEditAppointment}
             />
           )}
 

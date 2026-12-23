@@ -8,6 +8,7 @@ import { useCalendarView } from '../../hooks';
 import type { NotificationsState } from '../../hooks/utils/useNotifications';
 import type { ViewType } from '../../hooks/calendar/CalendarViewContext';
 import { useChantierContext } from '../../hooks/data/ChantierContext';
+import { ArrowRightLeft } from 'lucide-react';
 
 const SelectedCheck = () => (
   <div
@@ -145,6 +146,7 @@ interface CalendarHeaderProps {
   user: User;
   notifications: NotificationsState;
   handleAddModal: (appointment: Appointment) => void;
+  onTransferPlanning: () => void;
   onNavigateDate: (date: number) => void;
   chantierViewsControlProps?: ChantierViewsControlProps;
 }
@@ -154,6 +156,7 @@ export const CalendarHeader = memo(({
   user,
   notifications,
   handleAddModal,
+  onTransferPlanning,
   onNavigateDate,
   chantierViewsControlProps,
 }: CalendarHeaderProps) => {
@@ -788,6 +791,17 @@ export const CalendarHeader = memo(({
           )}
 
           {/* Bouton Ajouter Évènement / Ressource */}
+          {viewType === 'employee-table' && hasPermission(234, 3) && (
+            <button
+              className="flex items-center gap-2 transition px-3 py-2 rounded-2xl cursor-pointer text-white font-semibold shadow active:scale-95 pointer-events-auto bg-primary-500"
+              type="button"
+              onClick={onTransferPlanning}
+              title="Transférer le planning"
+            >
+              <ArrowRightLeft className="w-4 h-4" /> 
+              Transférer le planning
+            </button>
+          )}
           {(hasPermission(231, 3) || hasPermission(232, 3) || hasPermission(233, 3)) && (viewType === 'calendar' || (viewType === 'manual-event-table' && hasPermission(233, 3))) && (
             <button
               className="transition px-3 py-2 rounded-2xl cursor-pointer text-white font-semibold shadow active:scale-95 pointer-events-auto bg-primary-500"

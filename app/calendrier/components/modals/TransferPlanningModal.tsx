@@ -16,7 +16,7 @@ type TransferPlanningModalProps = {
 };
 
 interface TransferPlanningResult {
-  NombreEvenementsTransferes: number | string;
+  NombreEvenementsTransfere: number | string;
   NomPersonnelSource: string;
   NomPersonnelCible: string;
 }
@@ -30,7 +30,7 @@ type ApiResponse<T> = {
 const fieldClassName = [
   "w-full min-h-12 px-4 py-3",
   "rounded-xl border border-default",
-  "bg-secondary text-primary",
+  "bg-primary text-primary",
   "text-sm transition-colors duration-200",
   "hover:border-gray-400",
   "focus:outline-none focus:border-focus",
@@ -48,13 +48,9 @@ function getResponseData<T>(response: ApiResponse<T> | T): T | null {
 function isTransferPlanningResult(data: unknown): data is TransferPlanningResult {
   if (typeof data !== "object" || data === null) return false;
   return (
-    "NombreEvenementsTransferes" in data &&
-    (typeof data.NombreEvenementsTransferes === "number" ||
-      typeof data.NombreEvenementsTransferes === "string") &&
-    "NomPersonnelSource" in data &&
-    typeof data.NomPersonnelSource === "string" &&
-    "NomPersonnelCible" in data &&
-    typeof data.NomPersonnelCible === "string"
+    "NombreEvenementsTransfere" in data &&
+    (typeof data.NombreEvenementsTransfere === "number" ||
+      typeof data.NombreEvenementsTransfere === "string")
   );
 }
 
@@ -65,6 +61,7 @@ export default function TransferPlanningModal({
   onSuccess,
 }: TransferPlanningModalProps) {
   const [targetEmployeeId, setTargetEmployeeId] = useState("");
+  const [sourceEmployeeId, setSourceEmployeeId] = useState("");
   const [employees, setEmployees] = useState<User[]>([]);
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
@@ -80,15 +77,11 @@ export default function TransferPlanningModal({
     setEndDate("");
     setError(null);
 
-    const employeeId = sourceEmployee?.IdPersonnel;
-    if (!employeeId || !Number.isFinite(employeeId) || employeeId <= 0) {
-      setError("Identifiant du personnel invalide.");
-      setIsLoading(false);
-      return;
-    }
-
     let isMounted = true;
     setIsLoading(true);
+    setSourceEmployeeId(
+      sourceEmployee?.IdPersonnel ? String(sourceEmployee.IdPersonnel) : ""
+    );
 
     const loadEmployees = async () => {
       try {
@@ -101,7 +94,12 @@ export default function TransferPlanningModal({
 
         if (isMounted) {
           setEmployees(loadedEmployees);
-          if (!loadedEmployees.some((emp) => Number(emp.IdPersonnel) === Number(employeeId))) {
+          if (
+            sourceEmployee &&
+            !loadedEmployees.some(
+              (emp) => Number(emp.IdPersonnel) === Number(sourceEmployee.IdPersonnel)
+            )
+          ) {
             setError("Le personnel sélectionné est introuvable.");
           }
         }
@@ -121,11 +119,37 @@ export default function TransferPlanningModal({
     return () => {
       isMounted = false;
     };
-  }, [isOpen, sourceEmployee?.IdPersonnel]);
+  }, [isOpen, sourceEmployee]);
+
+  const selectedSourceEmployee = useMemo(
+    () =>
+      employees.find(
+        (employee) => Number(employee.IdPersonnel) === Number(sourceEmployeeId)
+      ) ?? null,
+    [employees, sourceEmployeeId]
+  );
 
   const targetEmployees = useMemo(
-    () => employees.filter((employee) => employee.IdPersonnel !== sourceEmployee?.IdPersonnel),
-    [employees, sourceEmployee?.IdPersonnel]
+    () =>
+      employees.filter(
+        (employee) => Number(employee.IdPersonnel) !== Number(sourceEmployeeId)
+      ),
+    [employees, sourceEmployeeId]
+  );
+
+  const sourceEmployeeOptions: ComboboxOption[] = useMemo(
+    () =>
+      employees.map((employee) => ({
+        value: String(employee.IdPersonnel),
+        label: `${employee.Prenom ?? ""} ${employee.Nom}`.trim(),
+        isActif: employee.Actif !== false,
+        icon: employee.Actif !== false ? (
+          <UserCheck className="h-4 w-4 shrink-0 text-emerald-500" />
+        ) : (
+          <UserX className="h-4 w-4 shrink-0 text-amber-500/80" />
+        ),
+      })),
+    [employees]
   );
 
   const targetEmployeeOptions: ComboboxOption[] = useMemo(
@@ -149,7 +173,7 @@ export default function TransferPlanningModal({
     event.preventDefault();
     setError(null);
 
-    if (!sourceEmployee) {
+    if (!selectedSourceEmployee) {
       setError("Le personnel source est invalide.");
       return;
     }
@@ -169,7 +193,7 @@ export default function TransferPlanningModal({
     setIsSubmitting(true);
     try {
       const response = (await evenementService.transferPlanning({
-        sourceEmployeeId: sourceEmployee.IdPersonnel,
+        sourceEmployeeId: selectedSourceEmployee.IdPersonnel,
         targetEmployeeId: Number(targetEmployeeId),
         startDate,
         endDate,
@@ -228,21 +252,22 @@ export default function TransferPlanningModal({
           <form onSubmit={handleSubmit} className="space-y-6">
             {/* Personnel source */}
             <section>
-              <div className="mb-2.5 flex items-center justify-between">
-                <label className="text-sm font-semibold text-primary">Personnel source</label>
-                <span className="text-xs text-secondary">Point de départ</span>
-              </div>
-              <div className="flex items-center gap-3 rounded-xl border border-default bg-secondary p-4">
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary-500-50 text-sm font-bold text-primary-600">
-                  {sourceEmployee?.Prenom?.charAt(0) ?? ""}{" "}
-                  {sourceEmployee?.Nom?.charAt(0) ?? ""}
-                </div>
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-primary">
-                    {sourceEmployee?.Prenom} {sourceEmployee?.Nom}
-                  </p>
-                </div>
-              </div>
+              <label className="mb-2.5 block text-sm font-semibold text-primary">
+                Personnel source <span className="ml-1 text-error">*</span>
+              </label>
+              <Combobox
+                multiple={false}
+                options={sourceEmployeeOptions}
+                value={sourceEmployeeId}
+                onValueChange={(value: string) => {
+                  setSourceEmployeeId(value);
+                  setTargetEmployeeId("");
+                  setError(null);
+                }}
+                placeholder="Sélectionnez le personnel source"
+                disabled={isSubmitting || isLoading}
+                showInactiveToggle={true}
+              />
             </section>
 
             {/* Personnel destinataire */}
@@ -257,7 +282,7 @@ export default function TransferPlanningModal({
                 value={targetEmployeeId}
                 onValueChange={(val: string) => setTargetEmployeeId(val)}
                 placeholder="Sélectionnez un collaborateur"
-                disabled={isSubmitting || targetEmployees.length === 0}
+                disabled={isSubmitting || !selectedSourceEmployee || targetEmployees.length === 0}
                 showInactiveToggle={true}
               />
 
@@ -318,7 +343,7 @@ export default function TransferPlanningModal({
               </button>
               <button
                 type="submit"
-                disabled={isSubmitting || !sourceEmployee || targetEmployees.length === 0}
+                disabled={isSubmitting || !selectedSourceEmployee || targetEmployees.length === 0}
                 className="cursor-pointer inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-primary-500 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-primary-500-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-color focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {isSubmitting ? (

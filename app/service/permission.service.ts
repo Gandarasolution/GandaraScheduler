@@ -8,7 +8,7 @@ function getPermissionResourcePath(typeRessource: PermissionResourceType): strin
 }
 
 async function getPermissions(idRessource: number) {
-  const uri = `/api/permissions/rubrique/${idRessource}`;
+  const uri = `/demo/permissions/rubrique/${idRessource}`;
   return await getRequest(uri, 'getPermissions');
 }
 
@@ -17,7 +17,7 @@ async function setPermissions(
   typeRessource: PermissionResourceType,
   data: { IdPersonnel: number; droits: DroitsRessource }[]
 ) {
-  const uri = `/api/permissions/${getPermissionResourcePath(typeRessource)}/${idRessource}`;
+  const uri = `/demo/permissions/${getPermissionResourcePath(typeRessource)}/${idRessource}`;
   const response = await axiosAgent.put(uri, data);
   return response.data;
 }

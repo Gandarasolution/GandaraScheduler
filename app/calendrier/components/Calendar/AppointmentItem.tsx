@@ -691,27 +691,28 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
       return (
         <div
           draggable
+          title={fieldLabel}
           onMouseEnter={() => onFieldHighlightChange?.(fieldCode)}
           onMouseLeave={() => onFieldHighlightChange?.(null)}
           onDragStart={(e) => {
             e.stopPropagation();
             onFieldDragStart?.(e, column, fieldCode);
           }}
-          className={`relative group/field inline-flex min-w-0 max-w-full items-center gap-1 rounded px-1.5 py-0.5 cursor-grab active:cursor-grabbing transition-all ${
+          className={`relative group/field flex h-full w-full min-w-0 items-center justify-center rounded px-2 py-0.5 cursor-grab active:cursor-grabbing transition-all ${
             special
-              ? 'bg-amber-400/25 ring-1 ring-amber-200/80 font-mono font-bold text-amber-100 hover:bg-amber-400/35'
-              : 'bg-black/25 hover:bg-black/35 ring-1 ring-white/30'
-          } ${isHighlighted ? '!ring-2 !ring-white border border-white bg-white/30' : ''}`}
+              ? 'bg-amber-400/25 ring-1 ring-inset ring-amber-200/80 font-mono font-bold text-amber-100 hover:bg-amber-400/35'
+              : 'bg-black/25 hover:bg-black/35 ring-1 ring-inset ring-white/30'
+          } ${isHighlighted ? '!ring-2 !ring-white bg-white/30' : ''}`}
         >
-          <span className="min-w-0 truncate">{label}</span>
+          <span className="min-w-0 flex-1 truncate text-center">{label}</span>
           <button
             type="button"
             onClick={(e) => {
               e.stopPropagation();
               onRemoveField?.(column, fieldCode);
             }}
-            className="cursor-pointer shrink-0 opacity-0 group-hover/field:opacity-100 rounded p-0.5 hover:bg-red-500/80 transition-opacity"
-            title="Retirer ce champ"
+            className="absolute right-1 top-1/2 -translate-y-1/2 cursor-pointer opacity-0 group-hover/field:opacity-100 rounded p-0.5 bg-black/40 hover:bg-red-500/90 transition-opacity"
+            title={`Retirer ${fieldLabel}`}
             aria-label={`Retirer ${label}`}
           >
             <X size={11} />
@@ -725,6 +726,12 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
         rowIndex === 0 ? 'primaryFields' : 'secondaryFields';
       const rowCodes = rowCodesByIndex[rowIndex]!;
       const fieldCode = rowCodes[slotIndex] || '';
+      const slotOption = fieldCode
+        ? appointmentFieldOptions.find((item) => item.Code === fieldCode)
+        : undefined;
+      const slotLabel = fieldCode
+        ? displayConfig?.fieldLabels?.[fieldCode] || slotOption?.Libelle || fieldCode
+        : '';
       const imageSide: 'before' | 'after' | undefined =
         hasPreviewImageField && rowIndex === 1
           ? slotIndex < previewImageSplitIndex
@@ -782,13 +789,13 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
           }}
           title={
             fieldCode
-              ? `Position ${slotIndex + 1} (déposez un champ pour remplacer ou déplacer)`
+              ? slotLabel
               : `Position ${slotIndex + 1} vide — Déposez un champ ou un caractère spécial ici`
           }
-          className={`relative flex h-[28px] min-w-[54px] flex-1 items-center justify-center overflow-hidden rounded px-1 transition-all ${
+          className={`relative flex h-[28px] w-full min-w-0 items-center justify-center overflow-hidden rounded transition-all ${
             fieldCode
-              ? 'border border-white/25 bg-black/10'
-              : 'border-2 border-dashed border-white/75 bg-white/10 hover:bg-white/20'
+              ? 'p-0'
+              : 'border-2 border-dashed border-white/75 bg-white/10 px-1 hover:bg-white/20'
           } ${
             isActiveTarget
               ? '!border-solid !border-white !bg-white/30 ring-2 ring-white'
@@ -810,9 +817,13 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
       );
     };
 
-    // Rendu Concepteur AVEC Image (Image sur 2 lignes + emplacements fixes autour)
+    // Rendu Concepteur AVEC Image (Image sur 2 lignes + emplacements fixes de même largeur autour)
     if (hasPreviewImageField && imageFieldCode) {
       const previewImageCode = imageFieldCode;
+      const previewImageLabel =
+        displayConfig?.fieldLabels?.[previewImageCode] ||
+        appointmentFieldOptions.find((item) => item.Code === previewImageCode)?.Libelle ||
+        'Image';
       const hasBeforeSlots = previewImageIndex > 0;
       const afterCount = Math.max(1, MAX_PC_DISPLAY_POSITIONS - previewImageIndex - 1);
 
@@ -821,9 +832,9 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
           className="grid min-w-0 flex-1 items-stretch gap-x-1.5 gap-y-1.5 overflow-hidden"
           style={{
             gridTemplateColumns: [
-              ...(hasBeforeSlots ? ['auto'] : []),
+              ...(hasBeforeSlots ? [`${previewImageIndex}fr`] : []),
               '32px',
-              'minmax(0, 1fr)',
+              `${afterCount}fr`,
             ].join(' '),
             gridTemplateRows: 'repeat(2, minmax(28px, auto))',
           }}
@@ -832,8 +843,12 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
             <React.Fragment key={rowIndex}>
               {hasBeforeSlots && (
                 <div
-                  className="flex items-center gap-1"
-                  style={{ gridColumn: 1, gridRow: rowIndex + 1 }}
+                  className="grid items-center gap-1"
+                  style={{
+                    gridColumn: 1,
+                    gridRow: rowIndex + 1,
+                    gridTemplateColumns: `repeat(${previewImageIndex}, minmax(0, 1fr))`,
+                  }}
                 >
                   {Array.from({ length: previewImageIndex }, (_, i) =>
                     renderFixedSlot(rowIndex, i)
@@ -841,8 +856,12 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
                 </div>
               )}
               <div
-                className="flex items-center gap-1"
-                style={{ gridColumn: hasBeforeSlots ? 3 : 2, gridRow: rowIndex + 1 }}
+                className="grid items-center gap-1"
+                style={{
+                  gridColumn: hasBeforeSlots ? 3 : 2,
+                  gridRow: rowIndex + 1,
+                  gridTemplateColumns: `repeat(${afterCount}, minmax(0, 1fr))`,
+                }}
               >
                 {Array.from({ length: afterCount }, (_, i) => {
                   const slotIndex =
@@ -858,14 +877,15 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
           {/* Tuile Image draggable sur 2 lignes */}
           <div
             draggable
+            title={previewImageLabel}
             onMouseEnter={() => onFieldHighlightChange?.(previewImageCode)}
             onMouseLeave={() => onFieldHighlightChange?.(null)}
             onDragStart={(e) => {
               e.stopPropagation();
               onFieldDragStart?.(e, 'primaryFields', previewImageCode);
             }}
-            className={`relative group/field flex min-w-0 cursor-grab active:cursor-grabbing items-center justify-center overflow-hidden rounded bg-black/25 ring-1 ring-white/50 ${
-              highlightedFieldCode === previewImageCode ? '!ring-2 !ring-white border border-white bg-white/30' : ''
+            className={`relative group/field flex min-w-0 cursor-grab active:cursor-grabbing items-center justify-center overflow-hidden rounded bg-black/25 ring-1 ring-inset ring-white/50 ${
+              highlightedFieldCode === previewImageCode ? '!ring-2 !ring-white bg-white/30' : ''
             }`}
             style={{
               gridColumn: hasBeforeSlots ? 2 : 1,
@@ -878,7 +898,7 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
                 draggable={false}
                 className="h-6 w-6 rounded-full object-cover"
                 loading="lazy"
-                alt="Image (2 lignes)"
+                alt={previewImageLabel}
               />
             ) : (
               <span className="text-[10px] italic opacity-85">Image</span>
@@ -890,8 +910,8 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
                 onRemoveField?.('primaryFields', previewImageCode);
               }}
               className="absolute right-0 top-0 cursor-pointer rounded bg-black/50 p-0.5 opacity-0 group-hover/field:opacity-100 hover:bg-red-500/80"
-              title="Retirer l'image"
-              aria-label="Retirer l'image"
+              title={`Retirer ${previewImageLabel}`}
+              aria-label={`Retirer ${previewImageLabel}`}
             >
               <X size={11} />
             </button>
@@ -994,7 +1014,7 @@ const AppointmentItem: React.FC<AppointmentItemProps> = ({
         ${source === 'calendar' ? 'absolute cursor-grab' : 'block'}
         ${className}
       `}
-      title={titleText}
+      title={preview ? undefined : titleText}
       style={containerStyle}
     >
       {/* ZONES D'ARRIÈRE-PLAN POUR LE MODE GHOST */}

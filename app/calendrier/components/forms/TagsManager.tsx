@@ -136,6 +136,8 @@ export const TagsManager: React.FC<ExtendedTagsManagerProps> = ({
     }));
   };
 
+  console.log(selectedTag, !state.showCreation)
+
   // Rendu mode compact
   if (variant === 'compact') {
     return (
@@ -310,7 +312,7 @@ export const TagsManager: React.FC<ExtendedTagsManagerProps> = ({
         )}
 
         {/* Aperçu de l'étiquette sélectionnée */}
-        {selectedTag && !state.showCreation && (
+        {selectedTag?.IdPlanningEtiquette && !state.showCreation && (
           <div className="flex items-center gap-2 p-3 bg-primary-500-50 rounded-xl">
             <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" className="text-primary">
               <path d="M2 2a1 1 0 0 1 1-1h4.586a1 1 0 0 1 .707.293l7 7a1 1 0 0 1 0 1.414l-4.586 4.586a1 1 0 0 1-1.414 0l-7-7A1 1 0 0 1 2 6.586V2zm3.5 4a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z" />

@@ -63,7 +63,10 @@ import { Appointment, User, Item } from '../types';
 import type { ImageType, Notification } from '../types';
 import { useAuth, useCurrentUser } from '../hooks/utils/AuthContext';
 import { useMercureSync } from '../hooks/utils/useMercureSync';
-import TopNotification from '../components/ui/TopNotification';
+import TopNotification, {
+  type AppNotification,
+  type NotificationHandler,
+} from '../components/ui/TopNotification';
 import { useDayTypesContext } from '../hooks/data/dayTypesContext';
 import { axiosAgent } from '@/app/service/axios.service';
 import { DataLayerProvider } from '../hooks/data/DataLayerContext';
@@ -90,8 +93,14 @@ export default function HomePage({
 }) {
   const { hasPermission } = useAuth();
   const [globalEmployees, setGlobalEmployees] = useState<User[]>([]);
-  const [lockNotification, setLockNotification] = useState<string | null>(null);
+  const [notification, setNotification] = useState<AppNotification | null>(null);
   const [tableRefreshVersion, setTableRefreshVersion] = useState(0);
+
+  const notify = useCallback<NotificationHandler>((message, category = 'error') => {
+    setNotification(
+      message === null ? null : { message, category }
+    );
+  }, []);
 
   const triggerTableRefresh = useCallback(() => {
     setTableRefreshVersion((version) => version + 1);
@@ -125,18 +134,18 @@ export default function HomePage({
     <DataLayerProvider
       globalEmployees={globalEmployees}
       setGlobalEmployees={setGlobalEmployees}
-      setNotification={setLockNotification}
+      setNotification={notify}
       isMobile={effectiveIsMobile}
-      onError={setLockNotification}
+      onError={notify}
     >
       <ChantierProvider
-        onNotification={setLockNotification}
+        onNotification={notify}
         onTableRefresh={triggerTableRefresh}
       >
         <HomePageContent
           effectiveIsMobile={effectiveIsMobile}
-          lockNotification={lockNotification}
-          setLockNotification={setLockNotification}
+          notification={notification}
+          notify={notify}
           tableRefreshVersion={tableRefreshVersion}
           onTableRefresh={triggerTableRefresh}
         />
@@ -148,14 +157,14 @@ export default function HomePage({
 
 function HomePageContent({
     effectiveIsMobile,
-    lockNotification,
-    setLockNotification,
+    notification,
+    notify,
     tableRefreshVersion,
     onTableRefresh,
 }: {
     effectiveIsMobile: boolean;
-    lockNotification: string | null;
-    setLockNotification: React.Dispatch<React.SetStateAction<string | null>>;
+    notification: AppNotification | null;
+    notify: NotificationHandler;
     tableRefreshVersion: number;
     onTableRefresh: () => void;
 }) {
@@ -223,10 +232,11 @@ function HomePageContent({
   const [showAppointmentForm, setShowAppointmentForm] = useState(false);
 
   const [transferEmployee, setTransferEmployee] = useState<User | null>(null);
+  const [isTransferModalOpen, setIsTransferModalOpen] = useState(false);
 
   // 1. SERVICES GLOBAUX
   const { theme, setTheme } = useTheme();
-  const notifications = useNotifications(setLockNotification);
+  const notifications = useNotifications(notify);
 
   useEffect(() => {
     if (!user?.IdPersonnel) return;
@@ -293,7 +303,7 @@ function HomePageContent({
     onUpdate: dataLayer.refreshData,
     setIsSearchOverlayOpen: setIsSearchOverlayOpen,
     setDimensionsSearchInput: setDimensionsSearchInput,
-    onLockedError: setLockNotification,
+    onLockedError: notify,
     api: {
       updateEvenementAndRessource: evenementService.updateEvenementAndRessource,
       createEvenement: evenementService.createEvenement,
@@ -476,6 +486,7 @@ function HomePageContent({
 
   const handleTransferEmployee = useCallback((employee: User) => {
     setTransferEmployee(employee);
+    setIsTransferModalOpen(true);
   }, []);
 
   // --- FILTRES ---
@@ -1053,25 +1064,29 @@ function HomePageContent({
   }, [handleChantierMercureEvent, dataLayer, globalEmployees, setNonWorkingDates, setAvailableConfigs, setGlobalEmployees]);
 
   // 2. On branche la radio !
-  useMercureSync(currentPlanningId, handleMercureEvent, setLockNotification);
+  useMercureSync(currentPlanningId, handleMercureEvent, notify);
 
   // --- RENDU VISUEL ---
   return (
     <NoSSR>
       <DndProvider backend={HTML5Backend}>          
-        {lockNotification && (
+        {notification && (
           <TopNotification 
-            message={lockNotification} 
-            onClose={() => setLockNotification(null)} 
+            message={notification.message}
+            category={notification.category}
+            onClose={() => notify(null)}
           />
         )}          
         <TransferPlanningModal
-          isOpen={transferEmployee !== null}
+          isOpen={isTransferModalOpen}
           sourceEmployee={transferEmployee}
-          onClose={() => setTransferEmployee(null)}
+          onClose={() => {
+            setIsTransferModalOpen(false);
+            setTransferEmployee(null);
+          }}
           onSuccess={(data) => {
             onTableRefresh();
-            setLockNotification(`${data.NombreEvenementsTransferes} événements transférés avec succès de ${data.NomPersonnelSource} vers ${data.NomPersonnelCible}.`);
+            notify(`${String(data.NombreEvenementsTransfere)} événements transférés avec succès.`, 'success');
           }}
         />
         <div className="h-screen flex flex-col overflow-hidden bg-page poppins">
@@ -1083,6 +1098,10 @@ function HomePageContent({
               user={user}
               notifications={notifications}
               handleAddModal={appointmentLogic.handleOpenEditModal}
+              onTransferPlanning={() => {
+                setTransferEmployee(null);
+                setIsTransferModalOpen(true);
+              }}
               onNavigateDate={timeline.goToDate}
               chantierViewsControlProps={viewType === 'chantier-table' && !chantierViewsLoading ? {
                 structure: chantierStructure,
@@ -1189,7 +1208,7 @@ function HomePageContent({
                               onLoadAppointmentsInRange={dataLayer.loadAppointmentsInRange}
                               mouseUpAfterScroll={timeline.getFirstDayAppearing}
                               onAddAppointment={appointmentLogic.handleSaveAppointment}
-                              onLockedError={setLockNotification}
+                              onLockedError={notify}
                               mobileState={mobileState}
 
                               /* Sélection Optimisée */
@@ -1222,7 +1241,7 @@ function HomePageContent({
                                 onTeamChange: dataLayer.updateEmployeeTeam,
                                 onTransfer: handleTransferEmployee,
                                 ressources: dataLayer.itemsRef.current,
-                                setNotification: setLockNotification,
+                                setNotification: notify,
                                 hasPermission: hasPermission,
                                 lockEmployee: employeeService.lockEmployee,
                                 unlockEmployee: employeeService.unlockEmployee,
@@ -1369,7 +1388,7 @@ function HomePageContent({
               applyFilters: applyChantierFilters,
 
               setSelectedItem: appointmentLogic.setSelectedItem,
-              onLockedError: setLockNotification,
+              onLockedError: notify,
             }}
             data={{
               appointments: dataLayer.appointmentsRef.current,

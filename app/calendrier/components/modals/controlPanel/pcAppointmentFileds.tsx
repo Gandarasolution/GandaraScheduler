@@ -448,18 +448,18 @@ export const PcEventDisplayEditor = ({
         />
 
         <div className="space-y-2 h-full">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <div className="flex flex-col gap-2 rounded-xl border border-dashed border-light bg-primary-500/5 p-3">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <div className="flex flex-col gap-3 rounded-xl border border-dashed border-light bg-primary-500/5 p-5 lg:col-span-2">
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold text-primary">
+                <span className="text-xs font-semibold text-primary">
                   Concepteur d’affichage
                 </span>
-                <span className="text-[10px] text-secondary">
+                <span className="text-[11px] text-secondary">
                   Max. 2 champs + 1 caractère spécial par ligne (image exclue)
                 </span>
               </div>
 
-              <div className="flex min-h-24 items-center rounded-xl bg-page p-4">
+              <div className="flex min-h-40 items-center justify-center rounded-xl bg-page p-6">
                 <AppointmentItem
                   appointment={previewAppointmentForType}
                   event={previewItemForType}
