@@ -137,7 +137,7 @@ export default function Home() {
             console.error('[Error Boundary]', error, errorInfo);
           }}
         >
-          <CalendarViewProvider idPlanning={currentPlanningId} user={user} isMobile={isMobile}>
+          <CalendarViewProvider idPlanning={currentPlanningId} isMobile={isMobile}>
             <DayTypesProvider>
               <Calendrier isMobile={isMobile} isTablet={isTablet} />
             </DayTypesProvider>

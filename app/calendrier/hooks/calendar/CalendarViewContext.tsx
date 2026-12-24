@@ -603,8 +603,6 @@ type CalendarViewContextValue = {
   // Position calendrier
   selectedDate: number;
   setSelectedDate: React.Dispatch<React.SetStateAction<number>>;
-  lastPositionEmployeeId: number | null;
-  setLastPositionEmployeeId: React.Dispatch<React.SetStateAction<number | null>>;
   handleCalendarPositionChange: (position: { date?: number; idPersonnel?: number }) => void;
   lastPositionLoaded: boolean;
 
@@ -626,18 +624,16 @@ const CalendarViewContext = createContext<CalendarViewContextValue | null>(null)
 
 type CalendarViewProviderProps = {
   idPlanning: number;
-  user: User;
   isMobile: boolean;
   children: ReactNode;
 };
 
 export const CalendarViewProvider: React.FC<CalendarViewProviderProps> = ({
   idPlanning,
-  user,
   isMobile,
   children,
 }) => {
-  const { hasPermission, currentVueId, setCurrentVueId } = useAuth();
+  const { hasPermission, currentVueId, setCurrentVueId, user } = useAuth();
 
   // --- États des préférences persistantes ---
   const [isDisplayWeekend, setIsDisplayWeekendState] = useState<boolean>(() =>
@@ -984,7 +980,6 @@ export const CalendarViewProvider: React.FC<CalendarViewProviderProps> = ({
 
   // --- Position Calendrier ---
   const lastPositionStorageKey = `calendar-last-position-${user?.IdPersonnel ?? 'anonymous'}-${idPlanning}`;
-  const [lastPositionEmployeeId, setLastPositionEmployeeId] = useState<number | null>(null);
   const [selectedDate, setSelectedDate] = useState<number>(() => {
     const today = new Date().setHours(0, 0, 0, 0);
     if (isMobile || typeof window === 'undefined') return today;
@@ -1012,9 +1007,9 @@ export const CalendarViewProvider: React.FC<CalendarViewProviderProps> = ({
     if (!Number.isFinite(selectedDate) || selectedDate <= 0) return;
     setStoredValue(lastPositionStorageKey, {
       date: selectedDate,
-      idPersonnel: lastPositionEmployeeId,
+      idPersonnel: user?.IdPersonnel ?? null,
     });
-  }, [lastPositionEmployeeId, selectedDate, lastPositionStorageKey]);
+  }, [user?.IdPersonnel, selectedDate, lastPositionStorageKey]);
 
   const positionLoadedRef = useRef(false);
   const canSetLastPositionRef = useRef(false);
@@ -1024,8 +1019,10 @@ export const CalendarViewProvider: React.FC<CalendarViewProviderProps> = ({
 
   const saveLastPosition = useCallback(
     (position: { date: number; idPersonnel: number }) => {
+      console.log('saveLastPosition called with:', position);
       if (isMobile || !canSetLastPositionRef.current) return;
 
+      console.log('Saving last position for user:', position);
       pendingPositionRef.current = position.date;
       if (positionSaveTimeoutRef.current) clearTimeout(positionSaveTimeoutRef.current);
 
@@ -1058,21 +1055,12 @@ export const CalendarViewProvider: React.FC<CalendarViewProviderProps> = ({
     const loadLastPosition = async () => {
       if (isMobile) {
         setSelectedDate(new Date().setHours(0, 0, 0, 0));
-        setLastPositionEmployeeId(null);
         positionLoadedRef.current = true;
         setLastPositionLoaded(true);
         return;
       }
 
-      const localPosition = getStoredValue<{ date?: number; idPersonnel?: number } | null>(
-        lastPositionStorageKey,
-        null
-      );
-      const localEmployeeId = Number(localPosition?.idPersonnel);
-      if (Number.isFinite(localEmployeeId) && localEmployeeId > 0) {
-        setLastPositionEmployeeId(localEmployeeId);
-      }
-
+      
       try {
         const response = await calendarConfigService.getLastPositionForUser();
         if (cancelled) return;
@@ -1081,7 +1069,6 @@ export const CalendarViewProvider: React.FC<CalendarViewProviderProps> = ({
 
         if (response?.success && response.data == null) {
           setSelectedDate(new Date().setHours(0, 0, 0, 0));
-          setLastPositionEmployeeId(null);
           return;
         }
 
@@ -1097,9 +1084,7 @@ export const CalendarViewProvider: React.FC<CalendarViewProviderProps> = ({
 
         if (response?.success && Number.isFinite(date) && date > 0) {
           setSelectedDate(new Date(date).setHours(0, 0, 0, 0));
-          if (Number.isFinite(employeeId) && employeeId > 0) {
-            setLastPositionEmployeeId(employeeId);
-          }
+          
         }
       } catch (error) {
         console.error('Erreur lors de la récupération de la dernière position du calendrier :', error);
@@ -1121,7 +1106,7 @@ export const CalendarViewProvider: React.FC<CalendarViewProviderProps> = ({
   const handleCalendarPositionChange = useCallback(
     (position: { date?: number; idPersonnel?: number }) => {
       const date = position.date ?? selectedDate;
-      const idPersonnel = position.idPersonnel ?? lastPositionEmployeeId;
+      const idPersonnel = position.idPersonnel ?? user?.IdPersonnel ?? null;
       if (
         !positionLoadedRef.current ||
         !Number.isFinite(date) ||
@@ -1132,16 +1117,15 @@ export const CalendarViewProvider: React.FC<CalendarViewProviderProps> = ({
         return;
       }
       setSelectedDate(date);
-      setLastPositionEmployeeId(idPersonnel);
       saveLastPosition({ date, idPersonnel });
     },
-    [lastPositionEmployeeId, saveLastPosition, selectedDate]
+    [saveLastPosition, selectedDate]
   );
 
   useEffect(() => {
-    if (!positionLoadedRef.current || !Number.isFinite(selectedDate) || !lastPositionEmployeeId) return;
-    saveLastPosition({ date: selectedDate, idPersonnel: lastPositionEmployeeId });
-  }, [lastPositionEmployeeId, saveLastPosition, selectedDate]);
+    if (!positionLoadedRef.current || !Number.isFinite(selectedDate) || !user?.IdPersonnel) return;
+    saveLastPosition({ date: selectedDate, idPersonnel: user.IdPersonnel });
+  }, [saveLastPosition, selectedDate, user?.IdPersonnel]);
 
   useEffect(
     () => () => {
@@ -1152,7 +1136,7 @@ export const CalendarViewProvider: React.FC<CalendarViewProviderProps> = ({
 
   // --- Hook de configuration existant ---
   const [currentCalendarConfig, setCurrentCalendarConfig] = useState<CalendarConfig | null>(null);
-  const calendarConfigHook = useCalendarConfig({ user, idPlanning, setCurrentCalendarConfig });
+  const calendarConfigHook = useCalendarConfig({ user: user as User, idPlanning, setCurrentCalendarConfig });
 
   useEffect(() => {
     if (viewType !== 'calendar' || currentVueId === null || currentVueId <= 0 || isMobile) return;
@@ -1446,8 +1430,6 @@ export const CalendarViewProvider: React.FC<CalendarViewProviderProps> = ({
       setActiveFilters,
       selectedDate,
       setSelectedDate,
-      lastPositionEmployeeId,
-      setLastPositionEmployeeId,
       handleCalendarPositionChange,
       lastPositionLoaded,
       modalInfo,
@@ -1508,7 +1490,6 @@ export const CalendarViewProvider: React.FC<CalendarViewProviderProps> = ({
       isSearchOverlayOpen,
       activeFilters,
       selectedDate,
-      lastPositionEmployeeId,
       handleCalendarPositionChange,
       lastPositionLoaded,
       modalInfo,

@@ -195,7 +195,6 @@ function HomePageContent({
     activeFilters,
     selectedDate,
     setSelectedDate,
-    lastPositionEmployeeId,
     handleCalendarPositionChange,
     lastPositionLoaded,
     isNotificationsPanelOpen,
@@ -1177,7 +1176,7 @@ function HomePageContent({
                               /* État Temporel */
                               dayInTimeline={timeline.days}
                               selectedDate={selectedDate}
-                              initialEmployeeId={lastPositionEmployeeId}
+                              initialEmployeeId={user.IdPersonnel}
                               onCalendarPositionChange={handleCalendarPositionChange}
                               mainScrollRef={timeline.mainScrollRef}
 

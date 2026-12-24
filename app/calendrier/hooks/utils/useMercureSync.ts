@@ -37,6 +37,8 @@ export const useMercureSync = (
       //console.log("📡 SIGNAL BRUT REÇU DE MERCURE :", event.data);
       try {
         const payload: unknown = JSON.parse(event.data);
+
+        console.log("📡 SIGNAL PARSÉ REÇU DE MERCURE :", payload);
         if (!isRecord(payload) || typeof payload.action !== 'string' || !('data' in payload)) {
           console.error('Message Mercure invalide : action ou données manquantes.');
           return;
