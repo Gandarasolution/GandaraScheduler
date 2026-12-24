@@ -153,9 +153,11 @@ const EmployeeSidebar: React.FC<EmployeeSidebarProps> = ({
         id: config.IdPlanningVue,
         name: config.LibellePlanningVue,
         value: config.IdPlanningVue,
+        image: config.PlanningVueImage?.image,
       })),
     [availableConfigs]
   );
+
 
   const handleConfigSelect = useCallback(
     (value: string | number) => {
@@ -410,8 +412,11 @@ const EmployeeSidebar: React.FC<EmployeeSidebarProps> = ({
               options={selectOptions}
               value={calendarConfig.IdPlanningVue}
               onChange={handleConfigSelect}
+              id="calendar-view-select"
+              ariaLabel="Sélectionner un calendrier"
               illustrationImage={CALENDAR_ILLUSTRATION_SVG}
               placeholder="Sélectionner un calendrier"
+              showImages
               customArrow={<CustomArrow isOpen={false} />}
               className="py-3 px-4 w-full"
             />

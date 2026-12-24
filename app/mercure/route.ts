@@ -4,7 +4,7 @@ export const dynamic = 'force-dynamic';
 export async function GET(req: Request): Promise<Response> {
   const url = new URL(req.url);
   const cookieHeader = req.headers.get('cookie') || '';
-
+0
   // 1. Extraire l'URL Mercure dynamique depuis le cookie client_mercure_url
   const match = cookieHeader.match(/(?:^|;\s*)client_mercure_url=([^;]+)/);
   if (!match) {

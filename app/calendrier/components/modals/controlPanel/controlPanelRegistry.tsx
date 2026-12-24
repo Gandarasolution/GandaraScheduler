@@ -27,10 +27,19 @@ export interface ControlPanelCategoryMeta {
 
 export const CONTROL_PANEL_CATEGORIES: ControlPanelCategoryMeta[] = [
   {
+    key: 'calendarConfigurations',
+    label: 'Gestion des vues',
+    categoryTitle: 'Gestion des vues',
+    menuLocation: 'settings',
+    isAllowed: (hasPermission) => hasPermission(221, 3),
+    icon: <LayoutTemplate />,
+  },
+  {
     key: 'daysManagement',
     label: 'Gestion des jours',
     categoryTitle: 'Gestion des jours',
     menuLocation: 'settings',
+    dividerBefore: true,
     isAllowed: (hasPermission) => hasPermission(224, 3) && hasPermission(223, 3),
     icon: (
       <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 16 16">
@@ -43,6 +52,7 @@ export const CONTROL_PANEL_CATEGORIES: ControlPanelCategoryMeta[] = [
     label: 'Affichage mobile',
     categoryTitle: 'Affichage mobile des événements',
     menuLocation: 'settings',
+    dividerBefore: true,
     isAllowed: (hasPermission) => hasPermission(230, 3),
     icon: (
       <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 16 16">
@@ -71,15 +81,7 @@ export const CONTROL_PANEL_CATEGORIES: ControlPanelCategoryMeta[] = [
       </svg>
     ),
   },
-  {
-    key: 'calendarConfigurations',
-    label: 'Gestion des vues',
-    categoryTitle: 'Gestion des vues',
-    menuLocation: 'settings',
-    dividerBefore: true,
-    isAllowed: (hasPermission) => hasPermission(221, 3),
-    icon: <LayoutTemplate />,
-  },
+  
   {
     key: 'teamsManagement',
     label: 'Gestion des équipes',

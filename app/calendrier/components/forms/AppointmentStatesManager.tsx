@@ -7,6 +7,12 @@ import DeleteModal from '../modals/DeleteModal';
 export type AppointmentStatesManagerProps = {
   type: Item['Type'];
   canEdit: boolean;
+  inheritedColors?: {
+    background: string;
+    border: string;
+    text: string;
+  };
+  inheritedImage?: ImageType | null;
   className?: string;
   collapsible?: boolean;
   deferSaveActions?: boolean;
@@ -106,6 +112,8 @@ const CONTROL_CLASS =
 const AppointmentStatesManager: React.FC<AppointmentStatesManagerProps> = ({
   type,
   canEdit,
+  inheritedColors,
+  inheritedImage,
   className,
   collapsible = false,
   deferSaveActions = false,
@@ -153,6 +161,8 @@ const AppointmentStatesManager: React.FC<AppointmentStatesManagerProps> = ({
     (Boolean(newName.trim()) ||
       JSON.stringify(newStateDraft) !== JSON.stringify(EMPTY_NEW_STATE));
   const hasChanges = isDraftDirty || isNewDraftDirty;
+  const displayedNewImage = isNewImageCustom ? newStateDraft.Image : inheritedImage;
+  const displayedDraftImage = isImageCustom ? draft?.Image : inheritedImage;
 
   const loadStates = useCallback(async (preferredStateName?: string) => {
     setIsLoading(true);
@@ -219,6 +229,16 @@ const AppointmentStatesManager: React.FC<AppointmentStatesManagerProps> = ({
     value: AppointmentState[K]
   ) => {
     setNewStateDraft((previous) => ({ ...previous, [key]: value }));
+  };
+
+  const handleNewImageSelect = (image: ImageType) => {
+    setIsNewImageCustom(true);
+    updateNewDraft('Image', image);
+  };
+
+  const handleDraftImageSelect = (image: ImageType) => {
+    setIsImageCustom(true);
+    updateDraft('Image', image);
   };
 
   const handleCreate = async () => {
@@ -508,10 +528,10 @@ const AppointmentStatesManager: React.FC<AppointmentStatesManagerProps> = ({
                 </div>
 
                 {([
-                  ['CouleurFondPlanningEtat', 'Couleur de fond', '#1E40AF'],
-                  ['CouleurBordurePlanningEtat', 'Couleur de bordure', '#1E40AF'],
-                  ['CouleurTextePlanningEtat', 'Couleur de texte', '#FFFFFF'],
-                ] as const).map(([field, label, fallback]) => (
+                  ['CouleurFondPlanningEtat', 'Couleur de fond', '#1E40AF', 'background'],
+                  ['CouleurBordurePlanningEtat', 'Couleur de bordure', '#1E40AF', 'border'],
+                  ['CouleurTextePlanningEtat', 'Couleur de texte', '#FFFFFF', 'text'],
+                ] as const).map(([field, label, fallback, inheritedColorKey]) => (
                   <div key={field} className={ROW_CLASS}>
                     <div className="flex items-center gap-2 min-w-0">
                       <select
@@ -531,17 +551,15 @@ const AppointmentStatesManager: React.FC<AppointmentStatesManagerProps> = ({
                         <option value="inherit">Hérité de la ressource</option>
                         <option value="custom">Couleur personnalisée</option>
                       </select>
-                      {newStateDraft[field] !== null && (
-                        <div className="shrink-0">
-                          <ColorHexInput
-                            id={`new-state-${field}`}
-                            value={newStateDraft[field]}
-                            fallbackColor={fallback}
-                            canEdit={canEdit}
-                            onChange={(value) => updateNewDraft(field, value)}
-                          />
-                        </div>
-                      )}
+                      <div className="shrink-0">
+                        <ColorHexInput
+                          id={`new-state-${field}`}
+                          value={newStateDraft[field] ?? undefined}
+                          fallbackColor={inheritedColors?.[inheritedColorKey] || fallback}
+                          canEdit={canEdit}
+                          onChange={(value) => updateNewDraft(field, value)}
+                        />
+                      </div>
                     </div>
                     <label htmlFor={`new-state-${field}-mode`} className={LABEL_CLASS}>
                       {label}
@@ -568,55 +586,55 @@ const AppointmentStatesManager: React.FC<AppointmentStatesManagerProps> = ({
                       <option value="inherit">Hériter de la ressource</option>
                       <option value="custom">Image personnalisée</option>
                     </select>
-                    {isNewImageCustom && (
-                      <div
-                        className={`relative shrink-0 group ${canEdit ? 'cursor-pointer' : ''}`}
-                        onClick={() => {
-                          if (canEdit)
-                            onOpenStateImageSelector?.(newStateDraft.Image ?? null, (image) =>
-                              updateNewDraft('Image', image)
-                            );
-                        }}
-                      >
-                        {newStateDraft.Image?.image ? (
-                          <img
-                            src={newStateDraft.Image.image}
-                            alt=""
-                            className="h-10 w-10 rounded border object-cover"
-                          />
-                        ) : (
-                          <div className="h-10 w-10 rounded border border-default bg-gray-200 flex items-center justify-center text-gray-400">
-                            <svg
-                              xmlns="http://www.w3.org/2000/svg"
-                              fill="none"
-                              viewBox="0 0 24 24"
-                              strokeWidth={2}
-                              stroke="currentColor"
-                              className="w-5 h-5"
-                            >
-                              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                            </svg>
-                          </div>
-                        )}
-                        {canEdit && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onOpenStateImageSelector?.(newStateDraft.Image ?? null, (image) =>
-                                updateNewDraft('Image', image)
-                              );
-                            }}
-                            className="absolute -top-1 -right-1 w-4 h-4 bg-primary-500 text-white rounded-full flex items-center justify-center text-[10px] hover:bg-primary-500 transition-all duration-200 opacity-0 group-hover:opacity-100 shadow-sm cursor-pointer"
-                            title="Modifier l'image"
+                    <div
+                      className={`relative shrink-0 group ${canEdit ? 'cursor-pointer' : ''}`}
+                      onClick={() => {
+                        if (canEdit)
+                          onOpenStateImageSelector?.(
+                            displayedNewImage ?? null,
+                            handleNewImageSelect
+                          );
+                      }}
+                    >
+                      {displayedNewImage?.image ? (
+                        <img
+                          src={displayedNewImage.image}
+                          alt=""
+                          className="h-10 w-10 rounded border object-cover"
+                        />
+                      ) : (
+                        <div className="h-10 w-10 rounded border border-default bg-gray-200 flex items-center justify-center text-gray-400">
+                          <svg
+                            xmlns="http://www.w3.org/2000/svg"
+                            fill="none"
+                            viewBox="0 0 24 24"
+                            strokeWidth={2}
+                            stroke="currentColor"
+                            className="w-5 h-5"
                           >
-                            <svg width="8" height="8" viewBox="0 0 16 16" fill="currentColor">
-                              <path d="M12.146.146a.5.5 0 0 1 .708 0l3 3a.5.5 0 0 1 0 .708L10.5 8.207l-3-3L12.146.146zM11.207 9L8 5.793 1.146 12.646a.5.5 0 0 0-.146.354v2.5a.5.5 0 0 0 .5.5h2.5a.5.5 0 0 0 .354-.146L11.207 9zM4 15.5a.5.5 0 0 1-.5-.5v-2.293l8.5-8.5L14.293 6.5 5.793 15H4z" />
-                            </svg>
-                          </button>
-                        )}
-                      </div>
-                    )}
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                          </svg>
+                        </div>
+                      )}
+                      {canEdit && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onOpenStateImageSelector?.(
+                              displayedNewImage ?? null,
+                              handleNewImageSelect
+                            );
+                          }}
+                          className="absolute -top-1 -right-1 w-4 h-4 bg-primary-500 text-white rounded-full flex items-center justify-center text-[10px] hover:bg-primary-500 transition-all duration-200 opacity-0 group-hover:opacity-100 shadow-sm cursor-pointer"
+                          title="Modifier l'image"
+                        >
+                          <svg width="8" height="8" viewBox="0 0 16 16" fill="currentColor">
+                            <path d="M12.146.146a.5.5 0 0 1 .708 0l3 3a.5.5 0 0 1 0 .708L10.5 8.207l-3-3L12.146.146zM11.207 9L8 5.793 1.146 12.646a.5.5 0 0 0-.146.354v2.5a.5.5 0 0 0 .5.5h2.5a.5.5 0 0 0 .354-.146L11.207 9zM4 15.5a.5.5 0 0 1-.5-.5v-2.293l8.5-8.5L14.293 6.5 5.793 15H4z" />
+                          </svg>
+                        </button>
+                      )}
+                    </div>
                   </div>
                   <label htmlFor="new-state-image-mode" className={LABEL_CLASS}>
                     Image
@@ -699,10 +717,10 @@ const AppointmentStatesManager: React.FC<AppointmentStatesManagerProps> = ({
                     </div>
 
                     {([
-                      ['CouleurFondPlanningEtat', 'Couleur de fond', '#1E40AF'],
-                      ['CouleurBordurePlanningEtat', 'Couleur de bordure', '#1E40AF'],
-                      ['CouleurTextePlanningEtat', 'Couleur de texte', '#FFFFFF'],
-                    ] as const).map(([field, label, fallback]) => (
+                      ['CouleurFondPlanningEtat', 'Couleur de fond', '#1E40AF', 'background'],
+                      ['CouleurBordurePlanningEtat', 'Couleur de bordure', '#1E40AF', 'border'],
+                      ['CouleurTextePlanningEtat', 'Couleur de texte', '#FFFFFF', 'text'],
+                    ] as const).map(([field, label, fallback, inheritedColorKey]) => (
                       <div key={field} className={ROW_CLASS}>
                         <div className="flex items-center gap-2 min-w-0">
                           <select
@@ -720,17 +738,15 @@ const AppointmentStatesManager: React.FC<AppointmentStatesManagerProps> = ({
                             <option value="inherit">Hérité de la ressource</option>
                             <option value="custom">Couleur personnalisée</option>
                           </select>
-                          {draft[field] !== null && (
-                            <div className="shrink-0">
-                              <ColorHexInput
-                                id={`managed-state-${field}`}
-                                value={draft[field]}
-                                fallbackColor={fallback}
-                                canEdit={canEdit}
-                                onChange={(value) => updateDraft(field, value)}
-                              />
-                            </div>
-                          )}
+                          <div className="shrink-0">
+                            <ColorHexInput
+                              id={`managed-state-${field}`}
+                              value={draft[field] ?? undefined}
+                              fallbackColor={inheritedColors?.[inheritedColorKey] || fallback}
+                              canEdit={canEdit}
+                              onChange={(value) => updateDraft(field, value)}
+                            />
+                          </div>
                         </div>
                         <label htmlFor={`managed-state-${field}-mode`} className={LABEL_CLASS}>
                           {label}
@@ -758,55 +774,55 @@ const AppointmentStatesManager: React.FC<AppointmentStatesManagerProps> = ({
                           <option value="custom">Image personnalisée</option>
                         </select>
 
-                        {isImageCustom && (
-                          <div
-                            className={`relative shrink-0 group ${canEdit ? 'cursor-pointer' : ''}`}
-                            onClick={() => {
-                              if (canEdit)
-                                onOpenStateImageSelector?.(newStateDraft.Image ?? null, (image) =>
-                                  updateNewDraft('Image', image)
-                                );
-                            }}
-                          >
-                            {newStateDraft.Image?.image ? (
-                              <img
-                                src={newStateDraft.Image.image}
-                                alt=""
-                                className="h-10 w-10 rounded border object-cover"
-                              />
-                            ) : (
-                              <div className="h-10 w-10 rounded border border-default bg-gray-200 flex items-center justify-center text-gray-400">
-                                <svg
-                                  xmlns="http://www.w3.org/2000/svg"
-                                  fill="none"
-                                  viewBox="0 0 24 24"
-                                  strokeWidth={2}
-                                  stroke="currentColor"
-                                  className="w-5 h-5"
-                                >
-                                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                                </svg>
-                              </div>
-                            )}
-                            {canEdit && (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  onOpenStateImageSelector?.(newStateDraft.Image ?? null, (image) =>
-                                    updateNewDraft('Image', image)
-                                  );
-                                }}
-                                className="absolute -top-1 -right-1 w-4 h-4 bg-primary-500 text-white rounded-full flex items-center justify-center text-[10px] hover:bg-primary-500 transition-all duration-200 opacity-0 group-hover:opacity-100 shadow-sm cursor-pointer"
-                                title="Modifier l'image"
+                        <div
+                          className={`relative shrink-0 group ${canEdit ? 'cursor-pointer' : ''}`}
+                          onClick={() => {
+                            if (canEdit)
+                              onOpenStateImageSelector?.(
+                                displayedDraftImage ?? null,
+                                handleDraftImageSelect
+                              );
+                          }}
+                        >
+                          {displayedDraftImage?.image ? (
+                            <img
+                              src={displayedDraftImage.image}
+                              alt=""
+                              className="h-10 w-10 rounded border object-cover"
+                            />
+                          ) : (
+                            <div className="h-10 w-10 rounded border border-default bg-gray-200 flex items-center justify-center text-gray-400">
+                              <svg
+                                xmlns="http://www.w3.org/2000/svg"
+                                fill="none"
+                                viewBox="0 0 24 24"
+                                strokeWidth={2}
+                                stroke="currentColor"
+                                className="w-5 h-5"
                               >
-                                <svg width="8" height="8" viewBox="0 0 16 16" fill="currentColor">
-                                  <path d="M12.146.146a.5.5 0 0 1 .708 0l3 3a.5.5 0 0 1 0 .708L10.5 8.207l-3-3L12.146.146zM11.207 9L8 5.793 1.146 12.646a.5.5 0 0 0-.146.354v2.5a.5.5 0 0 0 .5.5h2.5a.5.5 0 0 0 .354-.146L11.207 9zM4 15.5a.5.5 0 0 1-.5-.5v-2.293l8.5-8.5L14.293 6.5 5.793 15H4z" />
-                                </svg>
-                              </button>
-                            )}
-                          </div>
-                        )}
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                              </svg>
+                            </div>
+                          )}
+                          {canEdit && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onOpenStateImageSelector?.(
+                                  displayedDraftImage ?? null,
+                                  handleDraftImageSelect
+                                );
+                              }}
+                              className="absolute -top-1 -right-1 w-4 h-4 bg-primary-500 text-white rounded-full flex items-center justify-center text-[10px] hover:bg-primary-500 transition-all duration-200 opacity-0 group-hover:opacity-100 shadow-sm cursor-pointer"
+                              title="Modifier l'image"
+                            >
+                              <svg width="8" height="8" viewBox="0 0 16 16" fill="currentColor">
+                                <path d="M12.146.146a.5.5 0 0 1 .708 0l3 3a.5.5 0 0 1 0 .708L10.5 8.207l-3-3L12.146.146zM11.207 9L8 5.793 1.146 12.646a.5.5 0 0 0-.146.354v2.5a.5.5 0 0 0 .5.5h2.5a.5.5 0 0 0 .354-.146L11.207 9zM4 15.5a.5.5 0 0 1-.5-.5v-2.293l8.5-8.5L14.293 6.5 5.793 15H4z" />
+                              </svg>
+                            </button>
+                          )}
+                        </div>
                       </div>
                       <label htmlFor="managed-state-image-mode" className={LABEL_CLASS}>
                         Icône

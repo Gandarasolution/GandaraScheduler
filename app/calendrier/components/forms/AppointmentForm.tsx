@@ -1590,6 +1590,12 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
               <AppointmentStatesManager
                 type={formDataItemType.Type}
                 canEdit={canEditRessource}
+                inheritedColors={{
+                  background: formDataItemType.CouleurFondPlanningRessource,
+                  border: formDataItemType.CouleurBordurePlanningRessource,
+                  text: formDataItemType.CouleurTextePlanningRessource,
+                }}
+                inheritedImage={formDataItemType.Image}
                 className="h-full"
                 deferSaveActions
                 onFetchEventStates={onFetchEventStates}

@@ -526,6 +526,8 @@ const ControlPanelModal: React.FC<ControlPanelModalProps> = ({ onClose, isContro
 
   const modalWidthClass = useMemo(() => {
     switch (currentCategoryObj?.key) {
+      case "displaySettings":
+        return "w-[min(98vw,1500px)]";
       case "daysManagement":
         return "w-[min(98vw,1500px)] max-h-[800px]!";
       case "teamsManagement":

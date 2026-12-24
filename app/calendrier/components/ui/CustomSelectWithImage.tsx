@@ -18,6 +18,8 @@ interface CustomSelectWithImageProps {
   options: SelectOptionWithImage[];
   value: string | number;
   onChange: (value: string | number, option: SelectOptionWithImage) => void;
+  id?: string;
+  ariaLabel?: string;
   placeholder?: string;
   className?: string;
   disabled?: boolean;
@@ -38,6 +40,8 @@ const CustomSelectWithImage: React.FC<CustomSelectWithImageProps> = ({
   options,
   value,
   onChange,
+  id,
+  ariaLabel,
   placeholder = "Sélectionner une option",
   className = "",
   disabled = false,
@@ -71,12 +75,12 @@ const CustomSelectWithImage: React.FC<CustomSelectWithImageProps> = ({
 
   const renderImage = (option: SelectOptionWithImage, sizeClass?: string) => {
     const size = sizeClass || imageSizes[imageSize];
-    
     if (option.icon) {
       return <div className={`${size} flex items-center justify-center`}>{option.icon}</div>;
     }
     
     if (option.image) {
+      console.log('Rendering image for option:', option, 'with size:', size);
       return (
         <img 
           src={option.image} 
@@ -123,12 +127,7 @@ const CustomSelectWithImage: React.FC<CustomSelectWithImageProps> = ({
   };
 
   const handleOptionClick = (option: SelectOptionWithImage) => {
-    onChange(
-      showImages
-        ? (option.image ?? option.id)
-        : (option.value ?? option.id),
-      option
-    );
+    onChange(option.value ?? option.id, option);
     setIsOpen(false);
   };
 
@@ -174,8 +173,9 @@ const CustomSelectWithImage: React.FC<CustomSelectWithImageProps> = ({
   );
 
   return (
-    <div className={`custom-select-wrapper relative inline-block ${!showImages ? 'w-full' : ''}`} ref={selectRef}>
+    <div className={`custom-select-wrapper relative inline-block w-full `} ref={selectRef}>
       <div
+        id={id}
         className={baseClasses}
         onClick={handleToggle}
         onKeyDown={(e) => {
@@ -186,14 +186,16 @@ const CustomSelectWithImage: React.FC<CustomSelectWithImageProps> = ({
         }}
         tabIndex={disabled ? -1 : 0}
         role="combobox"
+        aria-label={ariaLabel}
         aria-expanded={isOpen}
         aria-haspopup="listbox"
       >
         <div className="flex items-center justify-between h-full text-primary">
           <div className="flex items-center gap-2 flex-1 min-w-0">
             {selectedOption && showImages ? (
-              <div className="flex items-center gap-2">
+              <div className="flex min-w-0 items-center gap-2">
                 {renderImage(selectedOption, "w-8 h-8")}
+                <span className="truncate font-bold">{getDisplayText(selectedOption)}</span>
               </div>
             ) : selectedOption ? (
               <div className="flex items-center gap-2">
@@ -212,7 +214,7 @@ const CustomSelectWithImage: React.FC<CustomSelectWithImageProps> = ({
       </div>
 
       {isOpen && (
-        <div className={`absolute z-50 ${showImages ? 'w-auto' : 'w-full'} mt-1 bg-secondary text-primary rounded-2xl shadow-lg max-h-60 overflow-y-auto scrollbar-hide border border-default`}>
+        <div className={`absolute z-50 w-full mt-1 bg-secondary text-primary rounded-2xl shadow-lg max-h-60 overflow-y-auto scrollbar-hide border border-default`}>
           <ul role="listbox" className="py-1">
             {options.map((option) => {
               const isSelected = String(option.value ?? option.id) === String(value);

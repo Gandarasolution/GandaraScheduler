@@ -563,6 +563,9 @@ type CalendarViewContextValue = {
   appointmentSettingsLoading: boolean;
   pcChantierDefaultColors: PcChantierDefaultColors | null;
   loadPcChantierDefaultColors: () => Promise<{ success: boolean; message?: string }>;
+  savePcChantierDefaultColors: (
+    colors: PcChantierDefaultColors
+  ) => Promise<{ success: boolean; message?: string }>;
   loadMobileAppointmentSettings: (type: AppointmentDisplayType) => Promise<{ success: boolean; message?: string }>;
   loadPcAppointmentDisplaySettings: (type?: AppointmentDisplayType) => Promise<{ success: boolean; message?: string }>;
   handleSaveMobileAppointmentDisplay: (
@@ -904,6 +907,32 @@ export const CalendarViewProvider: React.FC<CalendarViewProviderProps> = ({
       };
     }
   }, []);
+
+  const savePcChantierDefaultColors = useCallback(
+    async (colors: PcChantierDefaultColors): Promise<{ success: boolean; message?: string }> => {
+      try {
+        const result = await displaySettingsService.updateDisplaySettings(colors);
+        if (result?.success === false) {
+          return {
+            success: false,
+            message: result?.message || "Impossible d'enregistrer les couleurs par défaut des chantiers.",
+          };
+        }
+
+        setPcChantierDefaultColors(colors);
+        return { success: true };
+      } catch (error) {
+        console.error("Erreur lors de l'enregistrement des couleurs par défaut des chantiers :", error);
+        return {
+          success: false,
+          message: error instanceof Error
+            ? error.message
+            : "Erreur lors de l'enregistrement des couleurs par défaut des chantiers.",
+        };
+      }
+    },
+    []
+  );
 
   const handleSaveEventAppointmentDisplay = useCallback(
     async (
@@ -1406,6 +1435,7 @@ export const CalendarViewProvider: React.FC<CalendarViewProviderProps> = ({
       eventAppointmentDisplays,
       pcChantierDefaultColors,
       loadPcChantierDefaultColors,
+      savePcChantierDefaultColors,
       appointmentFieldOptions,
       appointmentSettingsLoading,
       loadMobileAppointmentSettings,

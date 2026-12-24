@@ -32,9 +32,11 @@ type DefaultDisplaySetting = {
 const DefaultDisplaySettingsEditor = ({
   setting,
   registerSaveAction,
+  additionalSettings = [],
 }: {
   setting: DefaultDisplaySetting;
   registerSaveAction: (id: string, action: SaveAction | null) => void;
+  additionalSettings?: any[];
 }) => {
   const [localValue, setLocalValue] = useState<DisplaySettings | null>(setting.value);
   const [previewEventState, setPreviewEventState] = useState<AppointmentState | null>(null);
@@ -164,138 +166,157 @@ const DefaultDisplaySettingsEditor = ({
 
   return (
     <div className="space-y-5 w-full">
-      <div>
-        <h4 className="text-sm font-semibold text-primary">Définition l’apparence par défaut des chantiers</h4>
-      </div>
-
       {error && <p className="text-sm text-red-600">{error}</p>}
 
-      <div className="flex flex-row items-center gap-4">
-        <div className="flex items-center gap-2.5 pb-1">
-          <button
-            type="button"
-            onClick={handleOpenImagePicker}
-            title="Choisir une image par défaut"
-            className="w-10 h-10 rounded border border-default overflow-hidden bg-secondary flex items-center justify-center cursor-pointer hover:scale-110 transition-transform shadow-sm flex-shrink-0"
-          >
-            {image ? (
-              <img src={image.image} alt="Image par défaut" className="w-full h-full object-contain" />
-            ) : (
-              <svg className="w-3.5 h-3.5 text-secondary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth="2"
-                  d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"
-                />
-              </svg>
-            )}
-          </button>
-        </div>
+      <div className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.15fr)_minmax(0,0.9fr)]">
+        <section className="h-full min-w-0 rounded-xl border border-default bg-primary p-4">
+          <h4 className="mb-4 text-sm font-semibold text-primary">
+            Définition l’apparence par défaut des chantiers
+          </h4>
 
-        <div className="flex flex-col gap-2.5 max-w-xs">
-          <ColorHexInput
-            id="default-color-fond"
-            label="Couleur de fond"
-            value={localValue.CouleurFondParDefaut}
-            fallbackColor="#1E40AF"
-            onChange={(val) => updateColor("CouleurFondParDefaut", val)}
-          />
-
-          <ColorHexInput
-            id="default-color-bordure"
-            label="Couleur de bordure"
-            value={localValue.CouleurBordureParDefaut}
-            fallbackColor="#1E40AF"
-            onChange={(val) => updateColor("CouleurBordureParDefaut", val)}
-          />
-
-          <ColorHexInput
-            id="default-color-texte"
-            label="Couleur de texte"
-            value={localValue.CouleurTexteParDefaut}
-            fallbackColor="#FFFFFF"
-            onChange={(val) => updateColor("CouleurTexteParDefaut", val)}
-          />
-        </div>
-
-        <div className="pb-0.5 ml-auto">
-          <InlineSaveButton isDirty={isDirty} isSaving={isSaving} onSave={handleInlineSave} className="w-full" />
-          {setting.onApplyToAllEvents && (
-            <div className="pt-2">
+          <div className="flex flex-col gap-4">
+            <div className="flex items-start gap-3">
               <button
                 type="button"
-                disabled={isApplying}
-                onClick={() => setIsConfirmOpen(true)}
-                className="
-                  px-3 py-2 rounded-xl border border-default text-white hover:bg-primary-500-600 
-                  bg-primary-500 text-sm font-medium cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                onClick={handleOpenImagePicker}
+                title="Choisir une image par défaut"
+                className="mt-1 flex h-10 w-10 flex-shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded border border-default bg-secondary shadow-sm transition-transform hover:scale-110"
               >
-                {isApplying ? (
-                  <svg className="animate-spin h-4 w-4 text-white" fill="none" viewBox="0 0 24 24">
-                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                {image ? (
+                  <img src={image.image} alt="Image par défaut" className="h-full w-full object-contain" />
+                ) : (
+                  <svg className="h-3.5 w-3.5 text-secondary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path
-                      className="opacity-75"
-                      fill="currentColor"
-                      d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth="2"
+                      d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"
                     />
                   </svg>
-                ) : (
-                  "Appliquer à tous les chantier"
                 )}
               </button>
+
+              <div className="flex min-w-0 flex-1 flex-col gap-2.5">
+                <ColorHexInput
+                  id="default-color-fond"
+                  label="Couleur de fond"
+                  value={localValue.CouleurFondParDefaut}
+                  fallbackColor="#1E40AF"
+                  onChange={(val) => updateColor("CouleurFondParDefaut", val)}
+                />
+
+                <ColorHexInput
+                  id="default-color-bordure"
+                  label="Couleur de bordure"
+                  value={localValue.CouleurBordureParDefaut}
+                  fallbackColor="#1E40AF"
+                  onChange={(val) => updateColor("CouleurBordureParDefaut", val)}
+                />
+
+                <ColorHexInput
+                  id="default-color-texte"
+                  label="Couleur de texte"
+                  value={localValue.CouleurTexteParDefaut}
+                  fallbackColor="#FFFFFF"
+                  onChange={(val) => updateColor("CouleurTexteParDefaut", val)}
+                />
+              </div>
             </div>
-          )}
-        </div>
-      </div>
 
-      {setting.onFetchEventStates &&
-        setting.onSaveEventState &&
-        setting.onCreateEventState &&
-        setting.onDeleteEventState &&
-        setting.onCheckEventStateDeleteImpact &&
-        setting.onDeactivateEventState && (
-          <div className="border-t border-b border-ultra-light py-4">
-            <AppointmentStatesManager
-              type="Chantier"
-              canEdit={setting.canManageEventStates === true}
-              collapsible
-              onFetchEventStates={setting.onFetchEventStates}
-              onSaveEventState={setting.onSaveEventState}
-              onCreateEventState={setting.onCreateEventState}
-              onDeleteEventState={setting.onDeleteEventState}
-              onCheckEventStateDeleteImpact={setting.onCheckEventStateDeleteImpact}
-              onDeactivateEventState={setting.onDeactivateEventState}
-              onEventStateUpdated={setting.onEventStateUpdated}
-              onDraftStateChange={setPreviewEventState}
-              onOpenStateImageSelector={setting.onOpenStateImageSelector}
-            />
+            <div className="flex max-w-xs flex-col gap-2">
+              <InlineSaveButton isDirty={isDirty} isSaving={isSaving} onSave={handleInlineSave} className="w-full" />
+              {setting.onApplyToAllEvents && (
+                <button
+                  type="button"
+                  disabled={isApplying}
+                  onClick={() => setIsConfirmOpen(true)}
+                  className="cursor-pointer rounded-xl border border-default bg-primary-500 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-primary-500-600 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {isApplying ? (
+                    <svg className="h-4 w-4 animate-spin text-white" fill="none" viewBox="0 0 24 24">
+                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                      <path
+                        className="opacity-75"
+                        fill="currentColor"
+                        d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                      />
+                    </svg>
+                  ) : (
+                    "Appliquer à tous les chantier"
+                  )}
+                </button>
+              )}
+            </div>
+            <div className="mb-5 flex justify-center lg:justify-start">
+              <AppointmentItem
+                appointment={{
+                  ...previewAppointment,
+                  Etat: previewEventState ?? previewAppointment.Etat,
+                }}
+                event={{
+                  ...previewItem,
+                  CouleurFondPlanningRessource: localValue.CouleurFondParDefaut,
+                  CouleurBordurePlanningRessource: localValue.CouleurBordureParDefaut,
+                  CouleurTextePlanningRessource: localValue.CouleurTexteParDefaut,
+                  Image: localValue.ImageParDefaut,
+                }}
+                isFullDay={true}
+                source={"demo"}
+                isMobile={false}
+                isDisplayWeekend={false}
+                chargeeAffaire={previewItem && previewItem?.Type === "Chantier" ? previewItem?.ChargeAffaire : ""}
+                onDoubleClick={() => {}}
+                onAppointmentResize={() => {}}
+                handleContextMenu={() => {}}
+                tagPlacement={localStorage.getItem("tagPlacement") as "hover" | "fixed" | undefined}
+                mainScrollRef={null}
+              />
+            </div>
           </div>
-        )}
+        </section>
 
-      <AppointmentItem
-        appointment={{
-          ...previewAppointment,
-          Etat: previewEventState ?? previewAppointment.Etat,
-        }}
-        event={{
-          ...previewItem,
-          CouleurFondPlanningRessource: localValue.CouleurFondParDefaut,
-          CouleurBordurePlanningRessource: localValue.CouleurBordureParDefaut,
-          CouleurTextePlanningRessource: localValue.CouleurTexteParDefaut,
-          Image: localValue.ImageParDefaut,
-        }}
-        isFullDay={true}
-        source={"demo"}
-        isMobile={false}
-        isDisplayWeekend={false}
-        chargeeAffaire={previewItem && previewItem?.Type === "Chantier" ? previewItem?.ChargeAffaire : ""}
-        onDoubleClick={() => {}}
-        onAppointmentResize={() => {}}
-        handleContextMenu={() => {}}
-        tagPlacement={localStorage.getItem("tagPlacement") as "hover" | "fixed" | undefined}
-        mainScrollRef={null}
-      />
+        {setting.onFetchEventStates &&
+          setting.onSaveEventState &&
+          setting.onCreateEventState &&
+          setting.onDeleteEventState &&
+          setting.onCheckEventStateDeleteImpact &&
+          setting.onDeactivateEventState && (
+            <section className="h-full min-w-0 rounded-xl border border-default bg-primary p-4 lg:col-start-2">
+              <AppointmentStatesManager
+                type="Chantier"
+                canEdit={setting.canManageEventStates === true}
+                inheritedColors={{
+                  background: localValue.CouleurFondParDefaut,
+                  border: localValue.CouleurBordureParDefaut,
+                  text: localValue.CouleurTexteParDefaut,
+                }}
+                inheritedImage={localValue.ImageParDefaut}
+                onFetchEventStates={setting.onFetchEventStates}
+                onSaveEventState={setting.onSaveEventState}
+                onCreateEventState={setting.onCreateEventState}
+                onDeleteEventState={setting.onDeleteEventState}
+                onCheckEventStateDeleteImpact={setting.onCheckEventStateDeleteImpact}
+                onDeactivateEventState={setting.onDeactivateEventState}
+                onEventStateUpdated={setting.onEventStateUpdated}
+                onDraftStateChange={setPreviewEventState}
+                onOpenStateImageSelector={setting.onOpenStateImageSelector}
+              />
+            </section>
+          )}
+
+        <section className="h-full min-w-0 rounded-xl border border-default bg-primary p-4 lg:col-start-3">
+          <div className="flex flex-col gap-5">
+            {additionalSettings.map((additionalSetting, index) => (
+              <div
+                key={additionalSetting.id}
+                className={index > 0 ? "border-t border-ultra-light pt-4" : ""}
+              >
+                <SelectSettingItem setting={additionalSetting} registerSaveAction={registerSaveAction} />
+              </div>
+            ))}
+          </div>
+        </section>
+      </div>
 
       {isConfirmOpen && (
         <div
@@ -345,6 +366,25 @@ export const DisplaySettingsCategoryContent: React.FC<{
   categoryObj: any;
   registerSaveAction: (id: string, action: SaveAction | null) => void;
 }> = ({ categoryObj, registerSaveAction }) => {
+  const defaultSetting = categoryObj.items?.find(
+    (setting: any) => setting.type === "default-display-settings"
+  );
+  const additionalSettings = categoryObj.items?.filter(
+    (setting: any) => setting.type === "select"
+  ) ?? [];
+
+  if (defaultSetting) {
+    return (
+      <div className="flex-1">
+        <DefaultDisplaySettingsEditor
+          setting={defaultSetting}
+          registerSaveAction={registerSaveAction}
+          additionalSettings={additionalSettings}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6 flex-1">
       {categoryObj.items?.map((setting: any, settingIdx: number) => (

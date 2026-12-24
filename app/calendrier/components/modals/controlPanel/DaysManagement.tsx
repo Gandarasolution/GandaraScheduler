@@ -1,5 +1,6 @@
 import { format, isBefore, startOfDay } from "date-fns";
 import { Loader, normalizeColorForInput } from "../../ui";
+import CustomSelectWithImage, { SelectOptionWithImage } from "../../ui/CustomSelectWithImage";
 import {
   ApiOperationResult,
   CalendarConfig,
@@ -24,6 +25,14 @@ import {
 
 const getDayTypeId = (dayType: { Code?: string; Id?: string }) =>
   String(dayType.Code ?? dayType.Id ?? "");
+
+const getCalendarViewOptions = (calendarViews: CalendarConfig[]): SelectOptionWithImage[] =>
+  calendarViews.map((view) => ({
+    id: view.IdPlanningVue,
+    value: view.IdPlanningVue,
+    name: view.LibellePlanningVue,
+    image: view.PlanningVueImage?.image,
+  }));
 
 const NewDayTypeForm = ({
   onAdd,
@@ -131,19 +140,17 @@ const NewDayTypeForm = ({
           <label htmlFor="new-day-type-view" className="text-xs text-secondary font-medium poppins">
             Vue associée
           </label>
-          <select
+          <CustomSelectWithImage
             id="new-day-type-view"
+            ariaLabel="Vue associée"
+            options={getCalendarViewOptions(calendarViews)}
             value={selectedViewId}
-            onChange={(e) => setSelectedViewId(e.target.value)}
+            onChange={(value) => setSelectedViewId(String(value))}
+            placeholder="Choisir une vue"
+            showImages
+            illustrationImage={null}
             className="w-full max-w-[200px] border border-default rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary poppins text-xs bg-primary shadow-sm"
-          >
-            <option value="">Choisir une vue</option>
-            {calendarViews.map((view) => (
-              <option key={view.IdPlanningVue} value={view.IdPlanningVue}>
-                {view.LibellePlanningVue}
-              </option>
-            ))}
-          </select>
+          />
         </div>
 
         {/* Colonne Milieu Haut : Couleur Fond */}
@@ -474,25 +481,23 @@ const DayTypeSingleEditor = ({
               <label htmlFor={`dayTypeView-${dayType.Code}`} className="text-xs text-secondary font-medium poppins">
                 Vue associée
               </label>
-              <select
+              <CustomSelectWithImage
                 id={`dayTypeView-${dayType.Code}`}
+                ariaLabel="Vue associée"
+                options={getCalendarViewOptions(calendarViews)}
                 value={localType.IdPlanningVue ?? ""}
-                onChange={(e) =>
+                onChange={(value) =>
                   setLocalType((prev) => ({
                     ...prev,
-                    IdPlanningVue: e.target.value ? Number(e.target.value) : null,
+                    IdPlanningVue: value ? Number(value) : null,
                   }))
                 }
+                placeholder="Choisir une vue"
+                showImages
+                illustrationImage={null}
                 className="w-full max-w-[200px] border border-default rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary poppins text-xs bg-primary shadow-sm"
                 disabled={!canEdit}
-              >
-                <option value="">Choisir une vue</option>
-                {calendarViews.map((view) => (
-                  <option key={view.IdPlanningVue} value={view.IdPlanningVue}>
-                    {view.LibellePlanningVue}
-                  </option>
-                ))}
-              </select>
+              />
             </div>
           )}
 
@@ -1803,23 +1808,22 @@ export const DaysManagementCategoryContent: React.FC<{
               <span className="text-xs text-secondary font-medium poppins whitespace-nowrap">
                 Vue chargée :
               </span>
-              <select
+              <CustomSelectWithImage
                 id="loaded-view-select"
+                ariaLabel="Vue chargée"
+                options={getCalendarViewOptions(calendarViews)}
                 value={activeViewId ?? ""}
                 disabled={isLoadingDayTypes}
-                onChange={(e) => {
-                  const nextId = e.target.value ? Number(e.target.value) : null;
+                onChange={(value) => {
+                  const nextId = value ? Number(value) : null;
                   setActiveViewId(nextId);
                   setSelectedDayTypeId(null);
                 }}
-                className="border border-default rounded-xl px-3 py-1.5 text-xs bg-primary font-medium focus:outline-none focus:ring-2 focus:ring-primary shadow-sm disabled:opacity-50"
-              >
-                {calendarViews.map((view) => (
-                  <option key={view.IdPlanningVue} value={view.IdPlanningVue}>
-                    {view.LibellePlanningVue}
-                  </option>
-                ))}
-              </select>
+                placeholder="Choisir une vue"
+                showImages
+                illustrationImage={null}
+                className="w-[200px] border border-default rounded-xl px-3 py-1.5 text-xs bg-primary font-medium focus:outline-none focus:ring-2 focus:ring-primary shadow-sm disabled:opacity-50"
+              />
             </div>   
           </div>
 
