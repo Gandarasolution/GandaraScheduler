@@ -194,7 +194,7 @@ const CustomSelectWithImage: React.FC<CustomSelectWithImageProps> = ({
           <div className="flex items-center gap-2 flex-1 min-w-0">
             {selectedOption && showImages ? (
               <div className="flex min-w-0 items-center gap-2">
-                {renderImage(selectedOption, "w-8 h-8")}
+                {renderImage(selectedOption, "w-6 h-6")}
                 <span className="truncate font-bold">{getDisplayText(selectedOption)}</span>
               </div>
             ) : selectedOption ? (
