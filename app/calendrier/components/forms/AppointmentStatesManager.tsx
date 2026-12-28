@@ -104,7 +104,8 @@ const EMPTY_NEW_STATE: AppointmentState = {
   Image: null,
 };
 
-const ROW_CLASS = 'grid grid-cols-[minmax(0,1fr)_130px] items-center gap-3';
+const FORM_GRID_CLASS =
+  'grid grid-cols-[minmax(0,1fr)_auto_130px] items-center gap-3 rounded-lg border border-light p-3';
 const LABEL_CLASS = 'text-xs font-medium text-secondary';
 const CONTROL_CLASS =
   'h-10 w-full min-w-0 rounded-lg border border-default bg-white px-3 text-sm text-primary disabled:opacity-60';
@@ -479,87 +480,83 @@ const AppointmentStatesManager: React.FC<AppointmentStatesManagerProps> = ({
           {error && <p role="alert" className="text-sm text-red-600 mb-2">{error}</p>}
           <>
             {isAdding ? (
-              <div className="flex flex-col gap-3 rounded-lg border border-light p-3">
-                <div className={ROW_CLASS}>
-                  <div className="flex gap-2">
-                    <input
-                      id="new-state-name"
-                      autoFocus
-                      value={newName}
-                      onChange={(event) => setNewName(event.target.value)}
-                      onKeyDown={(event) => {
-                        if (event.key === 'Enter') {
-                          event.preventDefault();
-                          void handleCreate();
-                        }
-                      }}
-                      maxLength={100}
-                      placeholder="Libellé du nouvel état"
-                      className={CONTROL_CLASS}
-                    />
-                    {!deferSaveActions && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => void handleCreate()}
-                          disabled={isSaving || !newName.trim()}
-                          aria-label="Créer l’état"
-                          className="shrink-0 rounded-lg bg-primary-500 px-3 py-2 text-sm text-white disabled:opacity-50"
-                        >
-                          {isCreatingState ? (
-                            <Loader size="sm" className="text-white! cursor-pointer" />
-                          ) : (
-                            'Créer'
-                          )}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setIsAdding(false)}
-                          className="shrink-0 text-sm cursor-pointer"
-                        >
-                          Annuler
-                        </button>
-                      </>
-                    )}
+              <div className={FORM_GRID_CLASS}>
+                <input
+                  id="new-state-name"
+                  autoFocus
+                  value={newName}
+                  onChange={(event) => setNewName(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      event.preventDefault();
+                      void handleCreate();
+                    }
+                  }}
+                  maxLength={100}
+                  placeholder="Libellé du nouvel état"
+                  className={CONTROL_CLASS}
+                />
+                {!deferSaveActions ? (
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => void handleCreate()}
+                      disabled={isSaving || !newName.trim()}
+                      aria-label="Créer l’état"
+                      className="shrink-0 rounded-lg bg-primary-500 px-3 py-2 text-sm text-white disabled:opacity-50"
+                    >
+                      {isCreatingState ? (
+                        <Loader size="sm" className="text-white! cursor-pointer" />
+                      ) : (
+                        'Créer'
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIsAdding(false)}
+                      className="shrink-0 text-sm cursor-pointer"
+                    >
+                      Annuler
+                    </button>
                   </div>
-                  <label htmlFor="new-state-name" className={LABEL_CLASS}>
-                    Libellé
-                  </label>
-                </div>
+                ) : (
+                  <div />
+                )}
+                <label htmlFor="new-state-name" className={LABEL_CLASS}>
+                  Libellé
+                </label>
 
                 {([
                   ['CouleurFondPlanningEtat', 'Couleur de fond', '#1E40AF', 'background'],
                   ['CouleurBordurePlanningEtat', 'Couleur de bordure', '#1E40AF', 'border'],
                   ['CouleurTextePlanningEtat', 'Couleur de texte', '#FFFFFF', 'text'],
                 ] as const).map(([field, label, fallback, inheritedColorKey]) => (
-                  <div key={field} className={ROW_CLASS}>
-                    <div className="flex items-center gap-2 min-w-0">
-                      <select
-                        id={`new-state-${field}-mode`}
-                        value={newStateDraft[field] === null ? 'inherit' : 'custom'}
-                        onChange={(event) =>
-                          updateNewDraft(
-                            field,
-                            event.target.value === 'inherit'
-                              ? null
-                              : newStateDraft[field] || fallback
-                          )
-                        }
-                        disabled={!canEdit}
-                        className={`${CONTROL_CLASS} cursor-pointer`}
-                      >
-                        <option value="inherit">Hérité de la ressource</option>
-                        <option value="custom">Couleur personnalisée</option>
-                      </select>
-                      <div className="shrink-0">
-                        <ColorHexInput
-                          id={`new-state-${field}`}
-                          value={newStateDraft[field] ?? undefined}
-                          fallbackColor={inheritedColors?.[inheritedColorKey] || fallback}
-                          canEdit={canEdit}
-                          onChange={(value) => updateNewDraft(field, value)}
-                        />
-                      </div>
+                  <div key={field} className="contents">
+                    <select
+                      id={`new-state-${field}-mode`}
+                      value={newStateDraft[field] === null ? 'inherit' : 'custom'}
+                      onChange={(event) =>
+                        updateNewDraft(
+                          field,
+                          event.target.value === 'inherit'
+                            ? null
+                            : newStateDraft[field] || fallback
+                        )
+                      }
+                      disabled={!canEdit}
+                      className={`${CONTROL_CLASS} cursor-pointer`}
+                    >
+                      <option value="inherit">Hérité de la ressource</option>
+                      <option value="custom">Couleur personnalisée</option>
+                    </select>
+                    <div className="shrink-0">
+                      <ColorHexInput
+                        id={`new-state-${field}`}
+                        value={newStateDraft[field] ?? undefined}
+                        fallbackColor={inheritedColors?.[inheritedColorKey] || fallback}
+                        canEdit={canEdit}
+                        onChange={(value) => updateNewDraft(field, value)}
+                      />
                     </div>
                     <label htmlFor={`new-state-${field}-mode`} className={LABEL_CLASS}>
                       {label}
@@ -567,97 +564,92 @@ const AppointmentStatesManager: React.FC<AppointmentStatesManagerProps> = ({
                   </div>
                 ))}
 
-                <div className={ROW_CLASS}>
-                  <div className="flex items-center gap-2 min-w-0">
-                    <select
-                      id="new-state-image-mode"
-                      value={isNewImageCustom ? 'custom' : 'inherit'}
-                      onChange={(event) => {
-                        if (event.target.value === 'inherit') {
-                          setIsNewImageCustom(false);
-                          updateNewDraft('Image', null);
-                        } else {
-                          setIsNewImageCustom(true);
-                        }
-                      }}
-                      disabled={!canEdit}
-                      className={`${CONTROL_CLASS} cursor-pointer`}
-                    >
-                      <option value="inherit">Hériter de la ressource</option>
-                      <option value="custom">Image personnalisée</option>
-                    </select>
-                    <div
-                      className={`relative shrink-0 group ${canEdit ? 'cursor-pointer' : ''}`}
-                      onClick={() => {
-                        if (canEdit)
-                          onOpenStateImageSelector?.(
-                            displayedNewImage ?? null,
-                            handleNewImageSelect
-                          );
-                      }}
-                    >
-                      {displayedNewImage?.image ? (
-                        <img
-                          src={displayedNewImage.image}
-                          alt=""
-                          className="h-10 w-10 rounded border object-cover"
-                        />
-                      ) : (
-                        <div className="h-10 w-10 rounded border border-default bg-gray-200 flex items-center justify-center text-gray-400">
-                          <svg
-                            xmlns="http://www.w3.org/2000/svg"
-                            fill="none"
-                            viewBox="0 0 24 24"
-                            strokeWidth={2}
-                            stroke="currentColor"
-                            className="w-5 h-5"
-                          >
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                          </svg>
-                        </div>
-                      )}
-                      {canEdit && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onOpenStateImageSelector?.(
-                              displayedNewImage ?? null,
-                              handleNewImageSelect
-                            );
-                          }}
-                          className="absolute -top-1 -right-1 w-4 h-4 bg-primary-500 text-white rounded-full flex items-center justify-center text-[10px] hover:bg-primary-500 transition-all duration-200 opacity-0 group-hover:opacity-100 shadow-sm cursor-pointer"
-                          title="Modifier l'image"
-                        >
-                          <svg width="8" height="8" viewBox="0 0 16 16" fill="currentColor">
-                            <path d="M12.146.146a.5.5 0 0 1 .708 0l3 3a.5.5 0 0 1 0 .708L10.5 8.207l-3-3L12.146.146zM11.207 9L8 5.793 1.146 12.646a.5.5 0 0 0-.146.354v2.5a.5.5 0 0 0 .5.5h2.5a.5.5 0 0 0 .354-.146L11.207 9zM4 15.5a.5.5 0 0 1-.5-.5v-2.293l8.5-8.5L14.293 6.5 5.793 15H4z" />
-                          </svg>
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                  <label htmlFor="new-state-image-mode" className={LABEL_CLASS}>
-                    Image
-                  </label>
-                </div>
-
-                <div className={ROW_CLASS}>
-                  <label className="flex h-10 items-center gap-2 px-3 text-sm cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={
-                        newStateDraft.EstHachurePlanningEtat === true ||
-                        Number(newStateDraft.EstHachurePlanningEtat) === 1
-                      }
-                      onChange={(event) =>
-                        updateNewDraft('EstHachurePlanningEtat', event.target.checked ? 1 : 0)
-                      }
-                      disabled={!canEdit}
+                <select
+                  id="new-state-image-mode"
+                  value={isNewImageCustom ? 'custom' : 'inherit'}
+                  onChange={(event) => {
+                    if (event.target.value === 'inherit') {
+                      setIsNewImageCustom(false);
+                      updateNewDraft('Image', null);
+                    } else {
+                      setIsNewImageCustom(true);
+                    }
+                  }}
+                  disabled={!canEdit}
+                  className={`${CONTROL_CLASS} cursor-pointer`}
+                >
+                  <option value="inherit">Hériter de la ressource</option>
+                  <option value="custom">Image personnalisée</option>
+                </select>
+                <div
+                  className={`relative shrink-0 justify-self-start group ${canEdit ? 'cursor-pointer' : ''}`}
+                  onClick={() => {
+                    if (canEdit)
+                      onOpenStateImageSelector?.(
+                        displayedNewImage ?? null,
+                        handleNewImageSelect
+                      );
+                  }}
+                >
+                  {displayedNewImage?.image ? (
+                    <img
+                      src={displayedNewImage.image}
+                      alt=""
+                      className="h-10 w-10 rounded border object-cover"
                     />
-                    Hachurer l’événement
-                  </label>
-                  <span className={LABEL_CLASS}>Options</span>
+                  ) : (
+                    <div className="h-10 w-10 rounded border border-default bg-gray-200 flex items-center justify-center text-gray-400">
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        fill="none"
+                        viewBox="0 0 24 24"
+                        strokeWidth={2}
+                        stroke="currentColor"
+                        className="w-5 h-5"
+                      >
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                      </svg>
+                    </div>
+                  )}
+                  {canEdit && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onOpenStateImageSelector?.(
+                          displayedNewImage ?? null,
+                          handleNewImageSelect
+                        );
+                      }}
+                      className="absolute -top-1 -right-1 w-4 h-4 bg-primary-500 text-white rounded-full flex items-center justify-center text-[10px] hover:bg-primary-500 transition-all duration-200 opacity-0 group-hover:opacity-100 shadow-sm cursor-pointer"
+                      title="Modifier l'image"
+                    >
+                      <svg width="8" height="8" viewBox="0 0 16 16" fill="currentColor">
+                        <path d="M12.146.146a.5.5 0 0 1 .708 0l3 3a.5.5 0 0 1 0 .708L10.5 8.207l-3-3L12.146.146zM11.207 9L8 5.793 1.146 12.646a.5.5 0 0 0-.146.354v2.5a.5.5 0 0 0 .5.5h2.5a.5.5 0 0 0 .354-.146L11.207 9zM4 15.5a.5.5 0 0 1-.5-.5v-2.293l8.5-8.5L14.293 6.5 5.793 15H4z" />
+                      </svg>
+                    </button>
+                  )}
                 </div>
+                <label htmlFor="new-state-image-mode" className={LABEL_CLASS}>
+                  Image
+                </label>
+
+                <label className="flex h-10 items-center gap-2 px-3 text-sm cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={
+                      newStateDraft.EstHachurePlanningEtat === true ||
+                      Number(newStateDraft.EstHachurePlanningEtat) === 1
+                    }
+                    onChange={(event) =>
+                      updateNewDraft('EstHachurePlanningEtat', event.target.checked ? 1 : 0)
+                    }
+                    disabled={!canEdit}
+                  />
+                  Hachurer l’événement
+                </label>
+                <div />
+                <span className={LABEL_CLASS}>Options</span>
               </div>
             ) : states.length === 0 ? (
               <p className="text-sm ">Aucun état disponible.</p>
@@ -695,58 +687,55 @@ const AppointmentStatesManager: React.FC<AppointmentStatesManagerProps> = ({
                 </div>
 
                 {draft && (
-                  <div className="flex flex-col gap-3 rounded-lg border border-light p-3">
-                    <div className={ROW_CLASS}>
-                      {isSelectedStateLocked ? (
-                        <span className="h-10 px-3 flex items-center text-sm font-semibold text-primary">
-                          {draft.LibellePlanningEtat}
-                        </span>
-                      ) : (
-                        <input
-                          id="managed-state-name"
-                          value={draft.LibellePlanningEtat}
-                          maxLength={100}
-                          onChange={(event) => updateDraft('LibellePlanningEtat', event.target.value)}
-                          disabled={!canEdit}
-                          className={CONTROL_CLASS}
-                        />
-                      )}
-                      <label htmlFor="managed-state-name" className={LABEL_CLASS}>
-                        Libellé
-                      </label>
-                    </div>
+                  <div className={FORM_GRID_CLASS}>
+                    {isSelectedStateLocked ? (
+                      <span className="h-10 w-full px-3 flex items-center text-sm font-semibold text-primary">
+                        {draft.LibellePlanningEtat}
+                      </span>
+                    ) : (
+                      <input
+                        id="managed-state-name"
+                        value={draft.LibellePlanningEtat}
+                        maxLength={100}
+                        onChange={(event) => updateDraft('LibellePlanningEtat', event.target.value)}
+                        disabled={!canEdit}
+                        className={CONTROL_CLASS}
+                      />
+                    )}
+                    <div />
+                    <label htmlFor="managed-state-name" className={LABEL_CLASS}>
+                      Libellé
+                    </label>
 
                     {([
                       ['CouleurFondPlanningEtat', 'Couleur de fond', '#1E40AF', 'background'],
                       ['CouleurBordurePlanningEtat', 'Couleur de bordure', '#1E40AF', 'border'],
                       ['CouleurTextePlanningEtat', 'Couleur de texte', '#FFFFFF', 'text'],
                     ] as const).map(([field, label, fallback, inheritedColorKey]) => (
-                      <div key={field} className={ROW_CLASS}>
-                        <div className="flex items-center gap-2 min-w-0">
-                          <select
-                            id={`managed-state-${field}-mode`}
-                            value={draft[field] === null ? 'inherit' : 'custom'}
-                            onChange={(event) =>
-                              updateDraft(
-                                field,
-                                event.target.value === 'inherit' ? null : draft[field] || fallback
-                              )
-                            }
-                            disabled={!canEdit}
-                            className={`${CONTROL_CLASS} cursor-pointer`}
-                          >
-                            <option value="inherit">Hérité de la ressource</option>
-                            <option value="custom">Couleur personnalisée</option>
-                          </select>
-                          <div className="shrink-0">
-                            <ColorHexInput
-                              id={`managed-state-${field}`}
-                              value={draft[field] ?? undefined}
-                              fallbackColor={inheritedColors?.[inheritedColorKey] || fallback}
-                              canEdit={canEdit}
-                              onChange={(value) => updateDraft(field, value)}
-                            />
-                          </div>
+                      <div key={field} className="contents">
+                        <select
+                          id={`managed-state-${field}-mode`}
+                          value={draft[field] === null ? 'inherit' : 'custom'}
+                          onChange={(event) =>
+                            updateDraft(
+                              field,
+                              event.target.value === 'inherit' ? null : draft[field] || fallback
+                            )
+                          }
+                          disabled={!canEdit}
+                          className={`${CONTROL_CLASS} cursor-pointer`}
+                        >
+                          <option value="inherit">Hérité de la ressource</option>
+                          <option value="custom">Couleur personnalisée</option>
+                        </select>
+                        <div className="shrink-0">
+                          <ColorHexInput
+                            id={`managed-state-${field}`}
+                            value={draft[field] ?? undefined}
+                            fallbackColor={inheritedColors?.[inheritedColorKey] || fallback}
+                            canEdit={canEdit}
+                            onChange={(value) => updateDraft(field, value)}
+                          />
                         </div>
                         <label htmlFor={`managed-state-${field}-mode`} className={LABEL_CLASS}>
                           {label}
@@ -754,114 +743,93 @@ const AppointmentStatesManager: React.FC<AppointmentStatesManagerProps> = ({
                       </div>
                     ))}
 
-                    <div className={ROW_CLASS}>
-                      <div className="flex items-center gap-2 min-w-0">
-                        <select
-                          id="managed-state-image-mode"
-                          value={isImageCustom ? 'custom' : 'inherit'}
-                          onChange={(event) => {
-                            if (event.target.value === 'inherit') {
-                              setIsImageCustom(false);
-                              updateDraft('Image', null);
-                            } else {
-                              setIsImageCustom(true);
-                            }
-                          }}
-                          disabled={!canEdit}
-                          className={`${CONTROL_CLASS} cursor-pointer`}
-                        >
-                          <option value="inherit">Hériter de la ressource</option>
-                          <option value="custom">Image personnalisée</option>
-                        </select>
-
-                        <div
-                          className={`relative shrink-0 group ${canEdit ? 'cursor-pointer' : ''}`}
-                          onClick={() => {
-                            if (canEdit)
-                              onOpenStateImageSelector?.(
-                                displayedDraftImage ?? null,
-                                handleDraftImageSelect
-                              );
-                          }}
-                        >
-                          {displayedDraftImage?.image ? (
-                            <img
-                              src={displayedDraftImage.image}
-                              alt=""
-                              className="h-10 w-10 rounded border object-cover"
-                            />
-                          ) : (
-                            <div className="h-10 w-10 rounded border border-default bg-gray-200 flex items-center justify-center text-gray-400">
-                              <svg
-                                xmlns="http://www.w3.org/2000/svg"
-                                fill="none"
-                                viewBox="0 0 24 24"
-                                strokeWidth={2}
-                                stroke="currentColor"
-                                className="w-5 h-5"
-                              >
-                                <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                              </svg>
-                            </div>
-                          )}
-                          {canEdit && (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onOpenStateImageSelector?.(
-                                  displayedDraftImage ?? null,
-                                  handleDraftImageSelect
-                                );
-                              }}
-                              className="absolute -top-1 -right-1 w-4 h-4 bg-primary-500 text-white rounded-full flex items-center justify-center text-[10px] hover:bg-primary-500 transition-all duration-200 opacity-0 group-hover:opacity-100 shadow-sm cursor-pointer"
-                              title="Modifier l'image"
-                            >
-                              <svg width="8" height="8" viewBox="0 0 16 16" fill="currentColor">
-                                <path d="M12.146.146a.5.5 0 0 1 .708 0l3 3a.5.5 0 0 1 0 .708L10.5 8.207l-3-3L12.146.146zM11.207 9L8 5.793 1.146 12.646a.5.5 0 0 0-.146.354v2.5a.5.5 0 0 0 .5.5h2.5a.5.5 0 0 0 .354-.146L11.207 9zM4 15.5a.5.5 0 0 1-.5-.5v-2.293l8.5-8.5L14.293 6.5 5.793 15H4z" />
-                              </svg>
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                      <label htmlFor="managed-state-image-mode" className={LABEL_CLASS}>
-                        Icône
-                      </label>
-                    </div>
-
-                    <div className={ROW_CLASS}>
-                      <label className="flex h-10 items-center gap-2 text-sm cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={
-                            draft.EstHachurePlanningEtat === true ||
-                            Number(draft.EstHachurePlanningEtat) === 1
-                          }
-                          onChange={(event) =>
-                            updateDraft('EstHachurePlanningEtat', event.target.checked ? 1 : 0)
-                          }
-                          disabled={!canEdit}
+                    <select
+                      id="managed-state-image-mode"
+                      value={isImageCustom ? 'custom' : 'inherit'}
+                      onChange={(event) => {
+                        if (event.target.value === 'inherit') {
+                          setIsImageCustom(false);
+                          updateDraft('Image', null);
+                        } else {
+                          setIsImageCustom(true);
+                        }
+                      }}
+                      disabled={!canEdit}
+                      className={`${CONTROL_CLASS} cursor-pointer`}
+                    >
+                      <option value="inherit">Hériter de la ressource</option>
+                      <option value="custom">Image personnalisée</option>
+                    </select>
+                    <div
+                      className={`relative shrink-0 justify-self-start group ${canEdit ? 'cursor-pointer' : ''}`}
+                      onClick={() => {
+                        if (canEdit)
+                          onOpenStateImageSelector?.(
+                            displayedDraftImage ?? null,
+                            handleDraftImageSelect
+                          );
+                      }}
+                    >
+                      {displayedDraftImage?.image ? (
+                        <img
+                          src={displayedDraftImage.image}
+                          alt=""
+                          className="h-10 w-10 rounded border object-cover"
                         />
-                        Hachurer l’événement
-                      </label>
-                      <span className={LABEL_CLASS}>Options</span>
+                      ) : (
+                        <div className="h-10 w-10 rounded border border-default bg-gray-200 flex items-center justify-center text-gray-400">
+                          <svg
+                            xmlns="http://www.w3.org/2000/svg"
+                            fill="none"
+                            viewBox="0 0 24 24"
+                            strokeWidth={2}
+                            stroke="currentColor"
+                            className="w-5 h-5"
+                          >
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                          </svg>
+                        </div>
+                      )}
+                      {canEdit && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onOpenStateImageSelector?.(
+                              displayedDraftImage ?? null,
+                              handleDraftImageSelect
+                            );
+                          }}
+                          className="absolute -top-1 -right-1 w-4 h-4 bg-primary-500 text-white rounded-full flex items-center justify-center text-[10px] hover:bg-primary-500 transition-all duration-200 opacity-0 group-hover:opacity-100 shadow-sm cursor-pointer"
+                          title="Modifier l'image"
+                        >
+                          <svg width="8" height="8" viewBox="0 0 16 16" fill="currentColor">
+                            <path d="M12.146.146a.5.5 0 0 1 .708 0l3 3a.5.5 0 0 1 0 .708L10.5 8.207l-3-3L12.146.146zM11.207 9L8 5.793 1.146 12.646a.5.5 0 0 0-.146.354v2.5a.5.5 0 0 0 .5.5h2.5a.5.5 0 0 0 .354-.146L11.207 9zM4 15.5a.5.5 0 0 1-.5-.5v-2.293l8.5-8.5L14.293 6.5 5.793 15H4z" />
+                          </svg>
+                        </button>
+                      )}
                     </div>
+                    <label htmlFor="managed-state-image-mode" className={LABEL_CLASS}>
+                      Icône
+                    </label>
 
-                    {canEdit && !deferSaveActions && (
-                      <button
-                        type="button"
-                        onClick={() => void handleSave()}
-                        disabled={isSaving || !draft.LibellePlanningEtat.trim()}
-                        aria-label="Enregistrer l’état"
-                        className="self-start rounded-lg bg-primary-500 px-3 py-2 text-sm text-white disabled:opacity-50 cursor-pointer"
-                      >
-                        {isUpdatingState ? (
-                          <Loader size="sm" className="text-white!" />
-                        ) : (
-                          'Enregistrer l’état'
-                        )}
-                      </button>
-                    )}
+                    <label className="flex h-10 items-center gap-2 text-sm cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={
+                          draft.EstHachurePlanningEtat === true ||
+                          Number(draft.EstHachurePlanningEtat) === 1
+                        }
+                        onChange={(event) =>
+                          updateDraft('EstHachurePlanningEtat', event.target.checked ? 1 : 0)
+                        }
+                        disabled={!canEdit}
+                      />
+                      Hachurer l’événement
+                    </label>
+                    <div />
+                    <span className={LABEL_CLASS}>Options</span>
+
                   </div>
                 )}
               </>
