@@ -1,5 +1,7 @@
-import React, { useState, useCallback } from 'react';
-import { Appointment, Equipe, ImageType, User } from '@/app/calendrier';
+import React, { useState, useCallback, useEffect } from 'react';
+import { Appointment, Equipe, ImageType, Item, User } from '@/app/calendrier';
+import employeeService from '@/app/service/employee.service';
+import { useAuth } from '../utils/AuthContext';
 
 // Interface complète des props
 interface InteractionProps {
@@ -10,6 +12,8 @@ interface InteractionProps {
   setSelectedEmployee: (employee: User | null) => void;
   initialTeams: Record<number, Equipe>;
   updateEmployeeGroup: (employee: User, groupId: number | null) => Promise<{ success: boolean }>;
+  events: Record<number, Item>;
+  clipboardAppointment: Appointment | null;
   
   // Actions provenant de useAppointmentLogic
   copyAppointment: (app: Appointment) => void;
@@ -42,6 +46,7 @@ export const useInteraction = ({
     selectedAppointment, setSelectedAppointment,
     selectedCell, setSelectedCell, setSelectedEmployee,
     initialTeams, updateEmployeeGroup,
+    events, clipboardAppointment,
     copyAppointment, pasteAppointment,
     undoAction, deleteAction, openSearch,
     canUndo,
@@ -52,6 +57,8 @@ export const useInteraction = ({
     addImage,
     setIsViewDropdownOpen
 }: InteractionProps) => {
+
+  const { user } = useAuth();
 
   // --- ÉTATS LOCAUX ---
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number, item: any[] } | null>(null);
@@ -64,23 +71,40 @@ export const useInteraction = ({
 
   // --- GESTION MENU CONTEXTUEL ---
 
-  const closeContextMenu = useCallback(() => setContextMenu(null), []);
+  const closeContextMenu = useCallback(() => {
+    if (contextMenu?.item.some(item => item.id === 'employeeTeam')) {
+      const idPersonnel = contextMenu?.item.find(item => item.id === 'employeeTeam')?.idPersonnel;
+      employeeService.unlockEmployee(idPersonnel).catch((err) => {
+        console.error("Erreur lors du déverrouillage de l'employé:", err);
+      });
+    }
+
+    setContextMenu(null);
+  }, [contextMenu]);
 
   const handleEmployeeContextMenu = useCallback((e: React.MouseEvent, employee: User) => {
     e.preventDefault();
     e.stopPropagation();
+
+    employeeService.lockEmployee(employee.IdPersonnel, user?.Nom + ' ' + user?.Prenom || 'Inconnu')
+    .then(() => {})
+    .catch(() => {});
+
 
     const teamOptions = Object.values(initialTeams).map((team) => (
       <option key={team.Id} value={team.Id}>{team.Nom}</option>
     ));
 
     const items: any[] = [{
+      id: 'employeeTeam',
+      idPersonnel: employee.IdPersonnel,
       label: 'Équipe',
-      logo: <span className="w-4 h-4 rounded-full bg-primary inline-block" />,
+      logo: <span className="w-4 h-4 rounded-full bg-primary-500 inline-block" />,
       control: (
         <select
+          id={`employee-team-select-${employee.IdPersonnel}`}
           value={employee.Equipe ?? ''}
-          className="max-w-40 rounded-lg border border-default bg-secondary-bg px-2 py-1 text-sm"
+          className="min-w-50 rounded-lg border border-default bg-secondary px-2 py-1 text-sm"
           onClick={(event) => event.stopPropagation()}
           onChange={async (event) => {
             const value = event.target.value;
@@ -107,6 +131,11 @@ export const useInteraction = ({
 
     // 1. Clic Droit sur un RENDEZ-VOUS
     if (origin === 'appointment' && appointment && cell) {
+        const resource = events[Number(appointment.IdPlanningRessource)];
+        if (resource?.droits?.canView !== true) {
+          setContextMenu(null);
+          return;
+        }
         setSelectedAppointment(appointment);
         setSelectedCell(cell);
 
@@ -209,9 +238,30 @@ export const useInteraction = ({
     }
 
     if (items.length > 0) {
-        setContextMenu({ x: e.clientX, y: e.clientY, item: items });
+        const resource = origin === 'appointment' && appointment
+          ? events[Number(appointment.IdPlanningRessource)]
+          : undefined;
+        const rights = resource?.droits;
+        const permittedItems = items.filter(({ label }) => {
+          if (label === 'Supprimer') return rights?.canDelete === true;
+          if (label === 'Répéter') return rights?.canAdd === true;
+          if (['Modifier', 'Répéter', 'Prolonger', 'Diviser', 'Copier'].includes(label)) {
+            return rights?.canEdit === true;
+          }
+          if (label === 'Coller' && clipboardAppointment) {
+            const clipboardResource = events[Number(clipboardAppointment.IdPlanningRessource)];
+            return clipboardResource?.droits?.canAdd === true &&
+              clipboardResource?.droits?.canView === true;
+          }
+          return true;
+        });
+        if (permittedItems.length > 0) {
+          setContextMenu({ x: e.clientX, y: e.clientY, item: permittedItems });
+        } else {
+          setContextMenu(null);
+        }
     }
-  }, [deleteAction, copyAppointment, pasteAppointment, openSearch, handleOpenEditModal, isFullDay, DAY_INTERVALS, HALF_DAY_INTERVALS, setSelectedAppointment, setSelectedCell, handleRepeat, handleExtend, handleDivide, undoAction, canUndo]);
+  }, [deleteAction, copyAppointment, pasteAppointment, openSearch, handleOpenEditModal, isFullDay, DAY_INTERVALS, HALF_DAY_INTERVALS, setSelectedAppointment, setSelectedCell, handleRepeat, handleExtend, handleDivide, undoAction, canUndo, events, clipboardAppointment]);
 
   // --- GESTION CLAVIER GLOBAL ---
 
@@ -219,27 +269,27 @@ export const useInteraction = ({
       if (e.ctrlKey) {
           switch(e.key.toLocaleLowerCase()) {
               case 'c' : 
-                if(viewType === 'planning') { 
-                  if (selectedAppointment) {
-                       copyAppointment(selectedAppointment);
+                if(viewType === 'calendar') {         
+                  if (selectedAppointment) {               
+                    copyAppointment(selectedAppointment);
                   }
                 }
-                  break;
+                break;
               case 'v':
-                if(viewType === 'planning') { 
+                if(viewType === 'calendar') { 
                   if (selectedCell) {
                     pasteAppointment(selectedCell);
                   }
                 }
-                  break;
+                break;
               case 'z':
-                if(viewType === 'planning') { 
+                if(viewType === 'calendar') { 
                   e.preventDefault();
                   undoAction();
                 }
                   break;
               case 'f':
-                if(viewType === 'planning') {  
+                if(viewType === 'calendar') {  
                   e.preventDefault();
                   // Fermer les autres interfaces si ouvertes
                   setContextMenu(null);
@@ -247,14 +297,17 @@ export const useInteraction = ({
                   openSearch();
                 }
                   break;
-
-              case 'q':
-                  e.preventDefault();
-                  setIsViewDropdownOpen(prev => !prev);
-                  break;
           }
       } else if ((e.key === 'Delete' || e.key === 'rubout') && selectedAppointment) {
           deleteAction(selectedAppointment);
+      }
+      else if (e.key === '+') {
+          if(viewType === 'calendar') {  
+            e.preventDefault();
+            setContextMenu(null);
+            setIsImageSelectorOpen(false);
+            openSearch();
+          }
       }
   }, [selectedAppointment, selectedCell, copyAppointment, pasteAppointment, undoAction, deleteAction, openSearch, setIsViewDropdownOpen]);
 

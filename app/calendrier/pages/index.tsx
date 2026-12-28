@@ -1,12 +1,12 @@
 /**
- * @fileoverview Page principale du calendrier Gandara Scheduler
- * * Point d'entrée de l'application.
- * Ce composant agit comme un "Orchestrateur" :
- * 1. Il initialise les Hooks de logique métier (Data, Time, Interaction, Logic).
- * 2. Il connecte ces hooks aux composants UI (Header, Grid, Modals).
- * 3. Il ne contient AUCUNE logique métier complexe (tout est délégué).
- * * @author Gandara Solutions
- * @version 2.0.1 (Refactored & Typed)
+- @fileoverview Page principale du calendrier Gandara Scheduler
+- * Point d'entrée de l'application.
+- Ce composant agit comme un "Orchestrateur" :
+- 1. Il initialise les Hooks de logique métier (Data, Time, Interaction, Logic).
+- 2. Il connecte ces hooks aux composants UI (Header, Grid, Modals).
+- 3. Il ne contient AUCUNE logique métier complexe (tout est délégué).
+- * @author Gandara Solutions
+- @version 2.1.0 (Responsive Mobile/Tablet/Desktop Matrix)
  */
 
 "use client";
@@ -15,30 +15,24 @@ import '../styles/custom.scss';
 import React, { useEffect, useRef, useMemo, useCallback, lazy, Suspense, useState } from "react";
 import { DndProvider } from "react-dnd";
 import { HTML5Backend } from "react-dnd-html5-backend";
-import { endOfMonth, format, startOfMonth } from "date-fns";
-
+import { format } from "date-fns";
 
 // --- COMPOSANTS UI (Eager loading pour éviter le flash) ---
 import { 
-  ThemeSelector, 
-  RightClickComponent,
-  NotificationsPanel,
-  AlertModal,
-  SearchOverlay,
-  CalendarHeader,
-  CalendarModals,
-  TransferPlanningModal,
-  DraggableSource,
+  RightClickComponent, 
+  NotificationsPanel, 
+  AlertModal, 
+  SearchOverlay, 
+  CalendarHeader, 
+  CalendarModals, 
+  TransferPlanningModal, 
+  DraggableSource, 
   Loader,
+  PlanningErrorState
 } from '@/app/calendrier/components';
 import type { SearchableItem } from '@/app/calendrier/components/modals/SearchOverlay';
 import { getTableStructure } from '../components/Table/tableConfig';
-import {
-  ChantierView,
-  normalizeChantierView,
-} from '../components/Table/ChantierViewsControl';
 import type { ChantierViewsControlProps } from '../components/Table/ChantierViewsControl';
-
 
 // --- COMPOSANTS UI AVEC CODE SPLITTING ---
 const CalendarGrid = lazy(() => import('@/app/calendrier/components').then(mod => ({ default: mod.CalendarGrid })));
@@ -47,15 +41,15 @@ const DataTableFrame = lazy(() => import('@/app/calendrier/components').then(mod
 // --- CUSTOM HOOKS ---
 import { 
   useCalendarView, 
-  useTimeline,
-  useDataLayer,
-  useAppointmentLogic,
-  useInteraction,
+  useTimeline, 
+  useDataLayer, 
+  useAppointmentLogic, 
+  useInteraction, 
   useNotifications
- } from "@/app/calendrier/hooks";
+} from "@/app/calendrier/hooks";
 import type { MobileCalendarState } from '../components/Calendar/MobileCalendar/MobileCalendar';
 
-import { useTheme } from '../utils/themeManager';
+import { isThemeType, useTheme } from '../utils/themeManager';
 
 // --- CONTEXTES & SERVICES ---
 import employeeService from '@/app/service/employee.service';
@@ -64,19 +58,24 @@ import ressourceService from '@/app/service/ressource.service';
 import calendarConfigService from '@/app/service/calendarConfig.service';
 
 // --- UTILITAIRES ---
-import { createSearchAndFilterUtils, FilterType, ActiveFilters } from "../utils/searchAndFilterUtils"; // Ajout pour les filtres
+import { createSearchAndFilterUtils, FilterType } from "../utils/searchAndFilterUtils";
 import { Appointment, User, Item } from '../types';
-import type { Notification } from '../types';
-import { INITIAL_APPOINTMENTS_LOAD_WEEKS_BEFORE, INITIAL_APPOINTMENTS_LOAD_WEEKS_AFTER } from '../utils/constants';
+import type { ImageType, Notification } from '../types';
 import { useAuth, useCurrentUser } from '../hooks/utils/AuthContext';
 import { useMercureSync } from '../hooks/utils/useMercureSync';
-import TopNotification from '../components/ui/TopNotification';
-import { DayTypesProvider } from '../hooks/data/dayTypesContext';
+import TopNotification, {
+  type AppNotification,
+  type NotificationHandler,
+} from '../components/ui/TopNotification';
+import { useDayTypesContext } from '../hooks/data/dayTypesContext';
+import { axiosAgent } from '@/app/service/axios.service';
+import { DataLayerProvider } from '../hooks/data/DataLayerContext';
+import { ChantierProvider, useChantierContext } from '../hooks/data/ChantierContext';
 
 
 /**
- * Composant wrapper pour éviter les erreurs d'hydratation Next.js
- * sur les composants utilisant `window` ou `localStorage`.
+- Composant wrapper pour éviter les erreurs d'hydratation Next.js
+- sur les composants utilisant `window` ou `localStorage`.
  */
 function NoSSR({ children }: { children: React.ReactNode }) {
   const [hasMounted, setHasMounted] = React.useState(false);
@@ -85,111 +84,225 @@ function NoSSR({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
-/**
- * Composant Principal HomePage
- */
 export default function HomePage({
-    isMobile,
+  isMobile,
+  isTablet,
 }: {
-    isMobile: boolean;
+  isMobile: boolean;
+  isTablet: boolean;
 }) {
+  const { hasPermission } = useAuth();
+  const [globalEmployees, setGlobalEmployees] = useState<User[]>([]);
+  const [notification, setNotification] = useState<AppNotification | null>(null);
+  const [tableRefreshVersion, setTableRefreshVersion] = useState(0);
 
-  const { hasPermission, currentPlanningId, logout } = useAuth();
-  
+  const notify = useCallback<NotificationHandler>((message, category = 'error') => {
+    setNotification(
+      message === null ? null : { message, category }
+    );
+  }, []);
+
+  const triggerTableRefresh = useCallback(() => {
+    setTableRefreshVersion((version) => version + 1);
+  }, []);
+
+  // Calcul de effectiveIsMobile (remonté ici pour le passer au Provider)
+  const [isPortrait, setIsPortrait] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerHeight > window.innerWidth : false
+  );
+
+  useEffect(() => {
+    const updateOrientation = () => setIsPortrait(window.innerHeight > window.innerWidth);
+    updateOrientation();
+    window.addEventListener('resize', updateOrientation);
+    window.addEventListener('orientationchange', updateOrientation);
+    return () => {
+      window.removeEventListener('resize', updateOrientation);
+      window.removeEventListener('orientationchange', updateOrientation);
+    };
+  }, []);
+
+  const hasDesktopPermission = useMemo(() => Boolean(hasPermission(229, 3)), [hasPermission]);
+
+  const effectiveIsMobile = useMemo(() => {
+    if (isMobile) return true;
+    if (isTablet) return isPortrait ? true : !hasDesktopPermission;
+    return !hasDesktopPermission;
+  }, [isMobile, isTablet, isPortrait, hasDesktopPermission]);
+
+  return (
+    <DataLayerProvider
+      globalEmployees={globalEmployees}
+      setGlobalEmployees={setGlobalEmployees}
+      setNotification={notify}
+      isMobile={effectiveIsMobile}
+      onError={notify}
+    >
+      <ChantierProvider
+        onNotification={notify}
+        onTableRefresh={triggerTableRefresh}
+      >
+        <HomePageContent
+          effectiveIsMobile={effectiveIsMobile}
+          notification={notification}
+          notify={notify}
+          tableRefreshVersion={tableRefreshVersion}
+          onTableRefresh={triggerTableRefresh}
+        />
+      </ChantierProvider>
+    </DataLayerProvider>
+  );
+}
+
+
+function HomePageContent({
+    effectiveIsMobile,
+    notification,
+    notify,
+    tableRefreshVersion,
+    onTableRefresh,
+}: {
+    effectiveIsMobile: boolean;
+    notification: AppNotification | null;
+    notify: NotificationHandler;
+    tableRefreshVersion: number;
+    onTableRefresh: () => void;
+}) {
+  const { hasPermission, currentPlanningId, logout, currentVueId, setCurrentVueId } = useAuth();
+  const { nonWorkingDates, loadNonWorkingDates, setNonWorkingDates } = useDayTypesContext();
+  const dataLayer = useDataLayer();
+  const { globalEmployees, setGlobalEmployees } = dataLayer;
   const user = useCurrentUser();
+
+  const { 
+    isDisplayWeekend,
+    includeWeekend,
+    isFullDay,
+    respectNonWorkingDays,
+    tagPlacement,
+    overlapDisplayMode,
+    getParametres,
+
+    mobileAppointmentDisplay,
+    mobileAppointmentDisplays,
+    pcChantierDefaultColors,
+
+    viewType,
+    setIsViewDropdownOpen,
+
+    isSearchOverlayOpen,
+    setIsSearchOverlayOpen,
+    activeFilters,
+    selectedDate,
+    setSelectedDate,
+    handleCalendarPositionChange,
+    lastPositionLoaded,
+    isNotificationsPanelOpen,
+    setIsNotificationsPanelOpen,
+    searchInput,
+    setDimensionsSearchInput,
+
+    calendarConfigHook,
+    currentCalendarConfig,
+    onCalendarConfigChange,
+    availableConfigs,
+    setAvailableConfigs,
+    constants,
+  } = useCalendarView();
+
+  const {
+    chantierColumns,
+    chantierViewId,
+    chantierViews,
+    setChantierViews,
+    chantierViewsLoading,
+    keyOfFilter: chantierKeyOfFilter,
+    saveChantierFilters,
+    applyChantierFilters,
+    handleChantierViewChange,
+    getChantierPaginatedData,
+    handleChantierMercureEvent,
+  } = useChantierContext();
   
   const [loadCalendar, setLoadCalendar] = useState(true); 
   const [lastMercureEvent, setLastMercureEvent] = useState<{ action: string; data: any } | null>(null);
-  const [lockNotification, setLockNotification] = useState<string | null>(null);
   const [selectedItem, setSelectedItem] = useState<Item | null>(null);
   const [showSearchModal, setShowSearchModal] = useState(false);
   const [showAppointmentForm, setShowAppointmentForm] = useState(false);
 
-
-  const [tableRefreshVersion, setTableRefreshVersion] = useState(0);
-  const [chantierColumns, setChantierColumns] = useState<string[] | null>(null);
-  const [chantierViewId, setChantierViewId] = useState<string | null>(null);
-  const [chantierViews, setChantierViews] = useState<ChantierView[]>([]);
-  const [chantierViewsLoading, setChantierViewsLoading] = useState(false);
-  const activeFiltersRef = useRef<ActiveFilters>({});
-
-
   const [transferEmployee, setTransferEmployee] = useState<User | null>(null);
-  
-    
+  const [isTransferModalOpen, setIsTransferModalOpen] = useState(false);
 
   // 1. SERVICES GLOBAUX
   const { theme, setTheme } = useTheme();
-  const notifications = useNotifications(setLockNotification);
+  const notifications = useNotifications(notify);
 
   useEffect(() => {
     if (!user?.IdPersonnel) return;
     void notifications.loadNotifications();
-  }, [notifications.loadNotifications]);
+  }, [notifications.loadNotifications, user?.IdPersonnel]);
 
   // État pour la confirmation de suppression de rubrique
   const [deleteConfirmData, setDeleteConfirmData] = useState<{ item: Item, isUsedInPlanning: boolean, isActive: boolean } | null>(null);
-  const [, setEmployeesVersion] = useState(0);
   const hasInitializedPlanningRef = useRef(false);
   const hasInitializedTeamsRef = useRef(false);
   const hasInitializedEmployeesRef = useRef(false);
   const loadedYearsRef = useRef(new Map<number, Set<number>>());
   const loadingYearsRef = useRef(new Map<number, Set<number>>());
+  const previousNonWorkingViewIdRef = useRef(currentVueId);
   const isFirstRenderRef = useRef(true);
-  const [errorPlanning, setErrorPlanning] = useState<string | null>(null);
+  const [errorPlanning, setErrorPlanning] = useState<{
+    code?: string | number;
+    message: string;
+  } | null>(null);
 
-  // Refs de données dynamiques (chargées via API)
-  const [globalEmployees, setGlobalEmployees] = useState<User[]>([]);
-
-  // 2. ÉTAT DE LA VUE (Préférences, Modales, Filtres)
-  const viewState = useCalendarView(currentPlanningId, user, isMobile);
-
-  // 3. COUCHE DE DONNÉES (Employés, RDV, Événements)
-  const dataLayer = useDataLayer({ 
-    globalEmployees: globalEmployees,
-    setGlobalEmployees, 
-    setNotification: setLockNotification,
-    isMobile,
-    onError: setLockNotification
-  });
-
+  // Réinitialise l'initialisation du planning lors d'un basculement mobile <-> desktop (ex: rotation tablette)
+  const prevEffectiveIsMobileRef = useRef(effectiveIsMobile);
+  useEffect(() => {
+    if (prevEffectiveIsMobileRef.current !== effectiveIsMobile) {
+      prevEffectiveIsMobileRef.current = effectiveIsMobile;
+      hasInitializedPlanningRef.current = false;
+      hasInitializedTeamsRef.current = false;
+      setLoadCalendar(true);
+    }
+  }, [effectiveIsMobile]);
 
   // 4. LOGIQUE TEMPORELLE (Scroll, Dates)
   const timeline = useTimeline({
-    isDisplayWeekend: viewState.isDisplayWeekend,
-    selectedDate: viewState.selectedDate,
-    setSelectedDate: viewState.setSelectedDate,
+    isDisplayWeekend: isDisplayWeekend,
+    selectedDate: selectedDate,
+    setSelectedDate: setSelectedDate,
     isLoading: dataLayer.isLoading,
     setIsLoading: dataLayer.setIsLoading,
   });
 
   const lastPositionNavigationRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!viewState.lastPositionLoaded || currentPlanningId <= 0) return;
-    const navigationKey = `${currentPlanningId}-${viewState.lastPositionLoaded}`;
+    if (!lastPositionLoaded || currentPlanningId <= 0) return;
+    const navigationKey = `${currentPlanningId}-${lastPositionLoaded}`;
     if (lastPositionNavigationRef.current === navigationKey) return;
     lastPositionNavigationRef.current = navigationKey;
-    timeline.goToDate(viewState.selectedDate);
-  }, [currentPlanningId, timeline.goToDate, viewState.lastPositionLoaded]);
+    timeline.goToDate(selectedDate);
+  }, [currentPlanningId, timeline.goToDate, lastPositionLoaded, selectedDate]);
 
   // 5. LOGIQUE MÉTIER (CRUD, Règles de gestion, Historique)
   const timelineState = useMemo(() => ({
-    isFullDay: viewState.isFullDay, 
-    isDisplayWeekend: viewState.isDisplayWeekend,
-    includeWeekend: viewState.includeWeekend,
-    respectNonWorkingDays: viewState.respectNonWorkingDays,
-    nonWorkingDates: viewState.nonWorkingDates
-  }), [viewState.isFullDay, viewState.isDisplayWeekend, viewState.includeWeekend, viewState.respectNonWorkingDays, viewState.nonWorkingDates]);
+    isFullDay: isFullDay, 
+    isDisplayWeekend: isDisplayWeekend,
+    includeWeekend: includeWeekend,
+    respectNonWorkingDays: respectNonWorkingDays,
+    nonWorkingDates: nonWorkingDates
+  }), [isFullDay, isDisplayWeekend, includeWeekend, respectNonWorkingDays, nonWorkingDates]);
 
   const appointmentLogic = useAppointmentLogic({
     employees: globalEmployees,
     appointmentsRef: dataLayer.appointmentsRef,
     eventsRef: dataLayer.itemsRef,
     timelineState,
-    onUpdate: dataLayer.refreshData, // Callback pour rafraichir l'UI après modification des Refs
-    setIsSearchOverlayOpen: viewState.setIsSearchOverlayOpen,
-    setDimensionsSearchInput: viewState.setDimensionsSearchInput,
-    onLockedError: setLockNotification,
+    onUpdate: dataLayer.refreshData,
+    setIsSearchOverlayOpen: setIsSearchOverlayOpen,
+    setDimensionsSearchInput: setDimensionsSearchInput,
+    onLockedError: notify,
     api: {
       updateEvenementAndRessource: evenementService.updateEvenementAndRessource,
       createEvenement: evenementService.createEvenement,
@@ -204,8 +317,6 @@ export default function HomePage({
     },
   });
 
-
-  
   // 6. INTERACTIONS UTILISATEUR (Clic droit, Clavier, Copier/Coller)
   const interaction = useInteraction({
     selectedAppointment: appointmentLogic.selectedAppointment,
@@ -214,40 +325,42 @@ export default function HomePage({
     setSelectedCell: appointmentLogic.setSelectedCell,
     setSelectedEmployee: appointmentLogic.setSelectedEmployee,
     initialTeams: dataLayer.initialTeams,
-    updateEmployeeGroup: dataLayer.updateEmployeeGroup,
+    updateEmployeeGroup: dataLayer.updateEmployeeTeam,
+    events: dataLayer.itemsRef.current,
+    clipboardAppointment: appointmentLogic.clipboardAppointment,
     copyAppointment: appointmentLogic.copyAppointmentToClipboard,
     pasteAppointment: appointmentLogic.pasteAppointment,
     undoAction: appointmentLogic.undoLastAction,
     canUndo: appointmentLogic.canUndo,
     deleteAction: appointmentLogic.handleDeleteAppointmentConfirm,
-    openSearch: () => viewState.setIsSearchOverlayOpen(true),
+    openSearch: () => setIsSearchOverlayOpen(true),
     handleOpenEditModal: appointmentLogic.handleOpenEditModal,
     handleRepeat: () => appointmentLogic.setRepeatData({
-      numberCount: 1,       // "Tous les 1..."
-      repeatCount: 1,       // "1 fois" (par défaut)
-      repeatInterval: 'day', // "...jours"
-      endDate: null,        // Pas de date de fin par défaut
+      numberCount: 1,
+      repeatCount: 1,
+      repeatInterval: 'day',
+      endDate: null,
     }),
     handleExtend: () => appointmentLogic.setExtendData(appointmentLogic.selectedAppointment?.FinPlanningEvenement || Date.now()),
     handleDivide: (appointment) => appointmentLogic.handleDivideConfirm(appointment),
-    
-    // Constantes pour calculs d'interaction
-    isFullDay: viewState.isFullDay,
-    DAY_INTERVALS: viewState.constants.intervals,
-    HALF_DAY_INTERVALS: viewState.constants.intervals,
-    viewType: viewState.viewType,
+    isFullDay: isFullDay,
+    DAY_INTERVALS: constants.intervals,
+    HALF_DAY_INTERVALS: constants.intervals,
+    viewType: viewType,
     addImage: dataLayer.addImage,
-
-    setIsViewDropdownOpen: viewState.setIsViewDropdownOpen
-
+    setIsViewDropdownOpen: setIsViewDropdownOpen
   });  
 
   const handleCellDoubleClick = useCallback(() => {
-    viewState.setIsSearchOverlayOpen(true);
-  }, [viewState.setIsSearchOverlayOpen]);
+    setIsSearchOverlayOpen(true);
+  }, [setIsSearchOverlayOpen]);
 
   const handleTableRowClick = useCallback((item: any) => {
-    if (viewState.viewType === 'employee-table') return;
+    if (viewType === 'employee-table') return;
+
+    if (item.Type === 'Chantier' && !hasPermission(232, 3)) return;
+    if (item.Type === 'Paie' && !hasPermission(231, 3)) return;
+    if (item.Type === 'Rubrique Perso' && !hasPermission(233, 3)) return;
 
     const resourceId = Number(item.IdPlanningRessource);
     if (!Number.isFinite(resourceId)) return;
@@ -267,32 +380,22 @@ export default function HomePage({
       IdEmploye: Number(item.IdEmploye) || 0,
       isLocked: false,
     });
-  }, [appointmentLogic.handleOpenEditModal, dataLayer.itemsRef, viewState.viewType]);
-
-
-  
+  }, [appointmentLogic.handleOpenEditModal, dataLayer.itemsRef, viewType, hasPermission]);
 
   const handleSearchOverlayItemAction = useCallback((item: SearchableItem) => {
-    if(isMobile){
-       // Vérifier les permissions selon le type d'événement
-          const canCreate = (item.Type === 'Projet' && hasPermission(22)) || 
-                            (item.Type === 'Paie' && hasPermission(23)) 
-          
-          if (!canCreate) {
-            // Afficher une notification d'erreur
-            return;
-          }
-          
-          setSelectedItem(item as unknown as Item);
-          setShowSearchModal(false);
-          setShowAppointmentForm(true);
+    if (item.droits?.canAdd !== true || item.droits?.canView !== true) return;
+
+    if (effectiveIsMobile) {
+      setSelectedItem(item as unknown as Item);
+      setShowSearchModal(false);
+      setShowAppointmentForm(true);
+      return;
     }
     if (!appointmentLogic.selectedCell) {
       return;
     }
-    
     appointmentLogic.handleSearchItemAction(item as unknown as Item);
-  }, [appointmentLogic.selectedCell, appointmentLogic.handleSearchItemAction, dataLayer.itemsRef]);
+  }, [appointmentLogic.selectedCell, appointmentLogic.handleSearchItemAction, effectiveIsMobile]);
 
   const searchOverlayItems = useCallback(async (query: string): Promise<{ success: boolean; data: SearchableItem[]; message?: string }> => {
     const trimmedQuery = query.trim();
@@ -306,14 +409,6 @@ export default function HomePage({
     }
 
     const data = (response.data as Item[])
-      .filter((item) => {
-
-        if ('Actif' in item) {
-          return item.Actif !== false && item.Actif !== null;
-        }
-
-        return true;
-      })
       .map((item) => ({
         ...item,
         id: item.IdPlanningRessource,
@@ -328,13 +423,11 @@ export default function HomePage({
   }, []);
 
   const handleSelectMobileItem = useCallback((item: Item) => {
-    const canCreate = (item.Type === 'Projet' && hasPermission(22)) ||
-      (item.Type === 'Paie' && hasPermission(23));
-    if (!canCreate) return;
+    if (item.droits?.canAdd !== true || item.droits?.canView !== true) return;
     setSelectedItem(item);
     setShowSearchModal(false);
     setShowAppointmentForm(true);
-  }, [hasPermission]);
+  }, []);
 
   const handleSaveMobileAppointment = useCallback(async (
     appointment: Appointment,
@@ -354,10 +447,9 @@ export default function HomePage({
     return result;
   }, [appointmentLogic.handleSaveAppointment]);
 
-  
   const mobileState: MobileCalendarState = {
-    selectedDate: new Date(viewState.selectedDate),
-    setSelectedDate: (date) => viewState.setSelectedDate(date.getTime()),
+    selectedDate: new Date(selectedDate),
+    setSelectedDate: (date) => setSelectedDate(date.getTime()),
     notifications: notifications.notifications as Notification[],
     selectedItem: selectedItem,
     setSelectedItem: setSelectedItem,
@@ -374,228 +466,75 @@ export default function HomePage({
     onAddAppointment: appointmentLogic.handleSaveAppointment,
   };
 
-  // --- FONCTIONS DE RECHERCHE PAGINÉE (Mémorisées pour éviter les re-rendus inutiles) ---
-  const handlePaginatedSearch = useCallback(( limit: number = 20, pageNum: number = 1, timeoutMs: number = 15000) => {    
-    return viewState.viewType === 'chantier-table' 
-      ? ressourceService.getRessourcesProjet(
-          limit, 
-          pageNum, 
-          viewState.searchInput, 
-          viewState.viewType, 
-          viewState.activeFilters, 
-          Number((() => {
-            const view = chantierViews.find(
-              (v) => String(v.id) === String(chantierViewId)
-            );
-            return view?.sourceViewId ?? view?.id;
-          })()), 
-          timeoutMs
-        )
-      : viewState.viewType === 'employee-table' && hasPermission(23) 
-        ? (employeeService.getEmployeesPag as any)(limit, pageNum, viewState.searchInput, viewState.activeFilters, timeoutMs) 
-        : viewState.viewType === 'manual-event-table' && hasPermission(23) 
-          ? (ressourceService.getManualEvents as any)(limit, pageNum, viewState.searchInput, viewState.activeFilters, timeoutMs) 
-          : viewState.viewType === 'paie-table' && hasPermission(23) 
-            ? (ressourceService.getRubriquePaie as any)(limit, pageNum, viewState.searchInput, viewState.activeFilters, timeoutMs)
-            : undefined;
-  }, [chantierViewId, viewState.viewType, viewState.searchInput, viewState.activeFilters]);
+  // --- FONCTIONS DE RECHERCHE PAGINÉE ---
+  const handlePaginatedSearch = useCallback((limit: number = 20, pageNum: number = 1, timeoutMs: number = 15000) => {    
+    if (viewType === 'chantier-table') {
+      return getChantierPaginatedData(limit, pageNum, timeoutMs);
+    }
+    if (viewType === 'employee-table' && hasPermission(234, 2)) {
+      return (employeeService.getEmployeesPag as any)(limit, pageNum, searchInput, activeFilters, timeoutMs);
+    }
+    if (viewType === 'manual-event-table' && hasPermission(232, 2)) {
+      return (ressourceService.getManualEvents as any)(limit, pageNum, searchInput, activeFilters, timeoutMs);
+    }
+    if (viewType === 'paie-table' && hasPermission(231, 2)) {
+      return (ressourceService.getRubriquePaie as any)(limit, pageNum, searchInput, activeFilters, timeoutMs);
+    }
+    return undefined;
+  }, [viewType, getChantierPaginatedData, hasPermission, searchInput, activeFilters]);
 
   const handleTransferEmployee = useCallback((employee: User) => {
     setTransferEmployee(employee);
+    setIsTransferModalOpen(true);
   }, []);
-
-  const loadChantierViews = useCallback(async (appliedFilters?: ActiveFilters) => {
-    if (viewState.viewType !== 'chantier-table' || !user?.IdPersonnel || currentPlanningId <= 0) return;
-
-    setChantierViewsLoading(true);
-    try {
-      const response = await calendarConfigService.getChantierViewsByUserId(user.IdPersonnel);
-      if (response?.success === false) {
-        throw new Error(response.message || 'Impossible de charger les vues chantier.');
-      }
-
-      const payload = response?.data ?? response;
-      const rawViews = Array.isArray(payload) ? payload : payload?.vues ?? payload?.Vues ?? [];
-      const loadedViews = rawViews.map((view: any) => normalizeChantierView(view));
-      if (!loadedViews.length) {
-        throw new Error('Aucune vue chantier disponible.');
-      }
-
-      const hasFilters = Boolean(payload?.hasFiltres ?? payload?.HasFiltres);
-      let selectedView = loadedViews[0];
-      
-
-
-      const rep = await calendarConfigService.getLastChantierView();
-
-      if (rep?.success === false) {
-        throw new Error(rep.message || 'Impossible de charger la dernière vue chantier.');
-      }
-      else if (!rep?.data && (!rep.data.IdPlanningVue || !rep.data.IdPlanningChantierVue)) {
-        console.warn('Aucune vue chantier trouvée pour l’utilisateur. Chargement de la première vue disponible.');
-      }
-      else if (rep?.data && (rep.data.IdPlanningVue || rep.data.IdPlanningChantierVue)) {
-        const lastViewId = rep.data.IdPlanningVue ?? rep.data.IdPlanningChantierVue;
-        selectedView = loadedViews.find((v: any) => String(v.id) === String(lastViewId)) || selectedView;
-        setChantierViewId(String(lastViewId));
-      }else {
-        setChantierViewId(selectedView.id ? String(selectedView.id) : null);
-      }
-
-
-
-      const initialView = hasFilters
-        ? {
-          ...selectedView,
-          id: `ephemeral`,
-          sourceViewId: selectedView.id,
-          name: `Vue éphémère(${selectedView.name})`,
-          isEphemeral: true,
-          filters: appliedFilters ?? activeFiltersRef.current,
-        }
-        : selectedView;
-
-
-
-      setChantierViews(hasFilters ? [initialView, ...loadedViews] : loadedViews);
-      setChantierColumns(initialView.columns);
-    
-
-      if (appliedFilters) {
-        viewState.setActiveFilters(hasFilters ? appliedFilters : {});
-      } else if (!hasFilters) {
-        viewState.setActiveFilters(selectedView.filters);
-      }
-    } catch (error) {
-      console.error('Impossible de charger les vues chantier.', error);
-      setLockNotification(error instanceof Error ? error.message : 'Impossible de charger les vues chantier.');
-    } finally {
-      setChantierViewsLoading(false);
-    }
-  }, [currentPlanningId, user?.IdPersonnel, viewState.setActiveFilters, viewState.viewType]);
-
-  
-  const saveChantierFilters = useCallback(async (filters: ActiveFilters): Promise<boolean> => {
-    try {
-      const response = await ressourceService.saveFilterOptions(viewState.viewType, filters);
-      if (response?.success === false) {
-        console.error('Impossible de sauvegarder les filtres utilisateur.', response.message);
-        return false;
-      }
-      await loadChantierViews(filters);
-      return true;
-    } catch (error) {
-      console.error('Impossible de sauvegarder les filtres utilisateur.', error);
-      return false;
-    }
-  }, [loadChantierViews, viewState.viewType]);
-
-  const applyChantierFilters = useCallback((filters: ActiveFilters) => {
-    activeFiltersRef.current = filters;
-    viewState.setActiveFilters(filters);
-  }, [viewState.setActiveFilters]);
-
-  useEffect(() => {
-    activeFiltersRef.current = viewState.activeFilters;
-  }, [viewState.activeFilters]);
 
   // --- FILTRES ---
   const searchUtils = useMemo(() => createSearchAndFilterUtils(), []);
   
   const keyOfFilter = useMemo((): { [key: string]: { label: string; type: FilterType; badgeColors?: Record<string, string> } } => {
-    // Définition des colonnes filtrables selon la vue
-    if (viewState.viewType === 'chantier-table') {
-        return { 
-          code: { label: 'Code', type: 'combobox' as FilterType }, 
-          etat: { 
-            label: 'État', 
-            type: 'badge' as FilterType,
-            badgeColors: {
-              // 'En cours': 'bg-green-100 text-green-800',
-              // 'Planifié': 'bg-blue-100 text-blue-800',
-              // 'Suspendu': 'bg-yellow-100 text-yellow-800',
-              // 'Terminé': 'bg-gray-100 text-gray-800',
-              // 'Annulé': 'bg-red-100 text-red-800'
-            }
-          }, 
-          chargeAffaire: { label: 'Chargé d\'Affaires', type: 'combobox' as FilterType }, 
-          chefChantier: { label: 'Chef de Chantier', type: 'combobox' as FilterType },
-          libelle: { label: 'Libellé', type: 'combobox' as FilterType },
-        };
+    if (viewType === 'chantier-table') {
+      return chantierKeyOfFilter;
     }
-    // Par défaut ou autres vues
     return { 
-        code: { label: 'Code', type: 'combobox' as FilterType },
+      code: { label: 'Code', type: 'combobox' as FilterType },
     };
-  }, [viewState.viewType]);
+  }, [viewType, chantierKeyOfFilter]);
 
   const chantierStructure = useMemo(() => getTableStructure('chantier-table', {
     handleOpenEditModal: appointmentLogic.handleOpenEditModal,
     onImageClick: interaction.handleOpenImageModal,
     initialTeams: dataLayer.initialTeams,
-    onTeamChange: dataLayer.updateEmployeeGroup,
+    onTeamChange: dataLayer.updateEmployeeTeam,
     onTransfer: handleTransferEmployee,
     ressources: dataLayer.itemsRef.current,
-  }) || [], [appointmentLogic.handleOpenEditModal, dataLayer.initialTeams, dataLayer.updateEmployeeGroup, handleTransferEmployee, interaction.handleOpenImageModal]);
-
-  useEffect(() => {
-    void loadChantierViews();
-  }, [loadChantierViews]);
-
-  const handleChantierViewChange = useCallback((view: ChantierView | null) => {
-
-
-    setChantierColumns(view?.columns || null);
-
-
-    const actualView = chantierViews.find(v => String(v.id) === String(chantierViewId));
-
-
-    setChantierViews(prevViews => {
-      const updatedViews = prevViews.map(v => {
-        if (v.isEphemeral) {
-          return { ...v, columns: view?.columns || [], name: `Vue éphémère(${view?.name})` };
-        }
-        return v;
-      });
-      return updatedViews;
-    });
-
-    console.log("handleChantierViewChange - actualView:", actualView);
-
-    !actualView?.isEphemeral && setChantierViewId(view?.id ? String(view.id) : null);
-
-  
-    setTableRefreshVersion(version => version + 1);
-  }, [chantierViewId, chantierViews]);
-
-
-
-  //console.log("Filter Config:", filterConfig);
+    hasPermission: hasPermission,
+  }) || [], [appointmentLogic.handleOpenEditModal, dataLayer.initialTeams, dataLayer.updateEmployeeTeam, handleTransferEmployee, interaction.handleOpenImageModal, dataLayer.itemsRef, hasPermission]);
 
   const filteredCalendarAppointments = useMemo(() => {
-    if (viewState.viewType !== 'calendar') {
+    if (viewType !== 'calendar') {
       return dataLayer.appointmentsRef.current;
     }
 
     return searchUtils.searchAppointments(
       dataLayer.appointmentsRef.current,
       Object.values(dataLayer.itemsRef.current),
-      viewState.searchInput
+      searchInput
     );
   }, [
     searchUtils,
-    viewState.viewType,
-    viewState.searchInput,
+    viewType,
+    searchInput,
     dataLayer.appointmentsVersion,
+    dataLayer.appointmentsRef,
+    dataLayer.itemsRef,
   ]);
         
   // --- EFFETS DE BORD ---
 
   // Init global: notifications + theme (indépendant de la vue)
   useEffect(() => {
-    if (user.theme) {
-      setTheme(user.theme as any);
+    if (user.theme && isThemeType(user.theme)) {
+      setTheme(user.theme);
     }
   }, [user.theme, setTheme]);
 
@@ -605,40 +544,91 @@ export default function HomePage({
 
     let isMounted = true;
 
+    const ensurePlanningViewHeader = async () => {
+      axiosAgent.defaults.headers.common['X-Planning-Id'] = currentPlanningId;
+
+      const hasValidVueId = currentVueId !== null && currentVueId > 0;
+      if (hasValidVueId || viewType !== 'calendar' || effectiveIsMobile) {
+        if (hasValidVueId) {
+          axiosAgent.defaults.headers.common['X-PlanningVue-Id'] = currentVueId;
+        }
+        return true;
+      }
+
+      try {
+        const response = await calendarConfigService.getLastVueForUser();
+        if (!isMounted) return false;
+
+        const payload = response?.data;
+        const rawViews = payload?.Configs ?? payload?.configs ?? payload;
+        const views = Array.isArray(rawViews) ? rawViews : rawViews ? [rawViews] : [];
+        const viewId = Number(
+          views[0]?.IdPlanningVue ??
+          views[0]?.IdPlanningChantierVue ??
+          views[0]?.ValeurParametre
+        );
+
+        if (!Number.isFinite(viewId) || viewId <= 0) {
+          throw new Error(response?.message || "Aucune vue planning n'est disponible.");
+        }
+
+        axiosAgent.defaults.headers.common['X-PlanningVue-Id'] = viewId;
+        setCurrentVueId(viewId);
+        return true;
+      } catch (error) {
+        if (isMounted) {
+          console.error("Impossible de charger la dernière vue du planning.", error);
+          setErrorPlanning({
+            code: "500",
+            message: "Impossible de charger la configuration de la vue du planning."
+          });
+          setLoadCalendar(false);
+        }
+        return false;
+      }
+    };
+
     const initializePlanning = async () => {
       if (!isMounted || hasInitializedPlanningRef.current) return;
       hasInitializedPlanningRef.current = true;
       hasInitializedTeamsRef.current = true;
 
-      if (!isMobile) await viewState.loadConfigs(hasPermission(23) || hasPermission(22));
+      const isHeaderReady = await ensurePlanningViewHeader();
+      if (!isHeaderReady || !isMounted) {
+        hasInitializedPlanningRef.current = false;
+        hasInitializedTeamsRef.current = false;
+        return;
+      }
 
       if (!hasInitializedEmployeesRef.current) {
-        const employeesResponse =
-          hasPermission(23) || hasPermission(22)
-            ? await employeeService.getEmployeesPlanning()
-            : await employeeService.getEmployee(user.IdPersonnel);
+        const employeesResponse = await employeeService.getEmployeesPlanning();
 
         if (employeesResponse?.success && Array.isArray(employeesResponse.data)) {
           setGlobalEmployees(employeesResponse.data);
         } else {
-          setErrorPlanning("Erreur lors du chargement des employés. Veuillez réessayer.");
+          setErrorPlanning({
+            code: "500",
+            message: "Erreur lors du chargement des employés. Veuillez réessayer."
+          });
           setGlobalEmployees([]);
           setLoadCalendar(false);
           return;
         }
         hasInitializedEmployeesRef.current = true;
-        setEmployeesVersion((prev) => prev + 1);
       }
 
       let rep = await dataLayer.loadTeams();
       if (!rep?.success || !Array.isArray(rep.data) || rep.data.length === 0) {
-        setErrorPlanning("Erreur lors du chargement des équipes. Veuillez réessayer.");
+        setErrorPlanning({
+          code: "500",
+          message: "Erreur lors du chargement des équipes. Veuillez réessayer."
+        });
         setLoadCalendar(false);
         return;
       }
 
-      if (isMobile) {
-        const monthStart = new Date(viewState.selectedDate);
+      if (effectiveIsMobile) {
+        const monthStart = new Date(selectedDate);
         monthStart.setDate(1);
         monthStart.setHours(0, 0, 0, 0);
         const monthEnd = new Date(monthStart);
@@ -656,10 +646,15 @@ export default function HomePage({
 
       rep = await dataLayer.loadPoleActivites();
       if (!rep?.success || !Array.isArray(rep.data) || rep.data.length === 0) {
-        setErrorPlanning("Erreur lors du chargement des pôles d'activité. Veuillez réessayer.");
+        setErrorPlanning({
+          code: "500",
+          message: "Erreur lors du chargement des pôles d'activité. Veuillez réessayer."
+        });
         setLoadCalendar(false);
         return;
       }
+
+      await getParametres();
 
       setLoadCalendar(false);
     };
@@ -673,34 +668,36 @@ export default function HomePage({
     const initializePaieTableAndManualEventTable = async () => {
       if (!isMounted || hasInitializedEmployeesRef.current) return;
       hasInitializedEmployeesRef.current = true;
-      const employeesResponse =
-        hasPermission(23) || hasPermission(22)
-          ? await employeeService.getEmployeesPlanning()
-          : null;
+      const employeesResponse = await employeeService.getEmployeesPlanning();
 
       if (employeesResponse?.success && Array.isArray(employeesResponse.data)) {
         setGlobalEmployees(employeesResponse.data);
       } else {
-        setErrorPlanning("Erreur lors du chargement des employés. Veuillez réessayer.");
+        setErrorPlanning({
+          code: "500",
+          message: "Erreur lors du chargement des employés. Veuillez réessayer."
+        });
         setGlobalEmployees([]);
         setLoadCalendar(false);
         return;
       }
     };
 
-    // Suppression de initializeNonWorkingDates() d'ici !
-    if (viewState.viewType === "calendar") {
+    if (viewType === "calendar") {
       initializePlanning();
-    } else if (viewState.viewType === "employee-table") {
+    } else if (viewType === "employee-table") {
       initializeEmployeeTable();
     } else if (
-      viewState.viewType === "paie-table" ||
-      viewState.viewType === "manual-event-table"
+      viewType === "paie-table" ||
+      viewType === "manual-event-table"
     ) {
-      if (hasPermission(23) || hasPermission(22)) {
+      if ((viewType === "paie-table" && (hasPermission(231, 2)) || (viewType === "manual-event-table" && hasPermission(233, 2)))) {
         initializePaieTableAndManualEventTable();
       } else {
-        setErrorPlanning("Vous n'avez pas les droits nécessaires pour accéder à cette vue.");
+        setErrorPlanning({
+          code: "403",
+          message: "Vous n'avez pas les droits nécessaires pour accéder à cette vue."
+        });
         setLoadCalendar(false);
       }
     }
@@ -709,101 +706,113 @@ export default function HomePage({
       isMounted = false;
     };
   }, [
-    viewState.viewType,
+    viewType,
     currentPlanningId,
     dataLayer.loadTeams,
     dataLayer.loadAppointmentsInRange,
+    effectiveIsMobile
   ]);
 
- useEffect(() => {
-  if (
-    isMobile ||
-    !currentPlanningId ||
-    currentPlanningId <= 0 ||
-    viewState.viewType !== "calendar"
-  ) {
-    return;
-  }
-
-  let isMounted = true;
-
-  const updateNonWorkingDates = async () => {
-    const visibleYears = timeline.getVisibleYears();
-
-    if (!visibleYears?.length) return;
-
-    // Séparer les années par planning
-    const planningId = currentPlanningId;
-
-    if (!loadedYearsRef.current.has(planningId)) {
-      loadedYearsRef.current.set(planningId, new Set());
-    }
-
-    if (!loadingYearsRef.current.has(planningId)) {
-      loadingYearsRef.current.set(planningId, new Set());
-    }
-
-    const loadedYears = loadedYearsRef.current.get(planningId)!;
-    const loadingYears = loadingYearsRef.current.get(planningId)!;
-
-    // Ignorer les années déjà chargées OU en cours de chargement
-    const yearsToFetch = visibleYears.filter(
-      (year) =>
-        !loadedYears.has(year) &&
-        !loadingYears.has(year)
-    );
-
-    if (yearsToFetch.length === 0) return;
-
-    // Réserver les années AVANT l'appel asynchrone
-    yearsToFetch.forEach((year) => loadingYears.add(year));
-
-    try {
-      const result = await viewState.loadNonWorkingDates(yearsToFetch);
-
-      // Le résultat peut être enregistré même après le cleanup React
-      if (result?.success) {
-        yearsToFetch.forEach((year) => loadedYears.add(year));
-      } else if (isMounted) {
-        setErrorPlanning(
-          result?.message ||
-            "Erreur lors du chargement des jours non travaillés. Veuillez réessayer."
-        );
-      }
-    } catch (error: unknown) {
-      if (isMounted) {
-        setErrorPlanning(
-          error instanceof Error
-            ? error.message
-            : "Erreur lors du chargement des jours non travaillés."
-        );
-      }
-    } finally {
-      yearsToFetch.forEach((year) => loadingYears.delete(year));
-    }
-  };
-
-  void updateNonWorkingDates();
-
-  return () => {
-    isMounted = false;
-  };
-}, [
-  currentPlanningId,
-  isMobile,
-  timeline.days,
-  viewState.viewType,
-  viewState.loadNonWorkingDates,
-]);
+  useEffect(() => {
+    if (previousNonWorkingViewIdRef.current === currentVueId) return;
+    previousNonWorkingViewIdRef.current = currentVueId;
+    loadedYearsRef.current.delete(currentPlanningId);
+    loadingYearsRef.current.delete(currentPlanningId);
+    setNonWorkingDates({});
+  }, [currentPlanningId, currentVueId, setNonWorkingDates]);
 
   useEffect(() => {
-    if (viewState.viewType !== 'calendar') return;
-    if (!viewState.currentCalendarConfig) return;
+    if (
+      effectiveIsMobile ||
+      !currentPlanningId ||
+      currentPlanningId <= 0 ||
+      currentVueId === null ||
+      currentVueId <= 0 ||
+      viewType !== "calendar"
+    ) {
+      return;
+    }
+
+    let isMounted = true;
+
+    const updateNonWorkingDates = async () => {
+      const visibleYears = timeline.getVisibleYears();
+
+      if (!visibleYears?.length) return;
+
+      const planningId = currentPlanningId;
+
+      if (!loadedYearsRef.current.has(planningId)) {
+        loadedYearsRef.current.set(planningId, new Set());
+      }
+
+      if (!loadingYearsRef.current.has(planningId)) {
+        loadingYearsRef.current.set(planningId, new Set());
+      }
+
+      const loadedYears = loadedYearsRef.current.get(planningId)!;
+      const loadingYears = loadingYearsRef.current.get(planningId)!;
+
+      const yearsToFetch = visibleYears.filter(
+        (year) =>
+          !loadedYears.has(year) &&
+          !loadingYears.has(year)
+      );
+
+      if (yearsToFetch.length === 0) return;
+
+      yearsToFetch.forEach((year) => loadingYears.add(year));
+
+      try {
+        const result = await loadNonWorkingDates(yearsToFetch, currentVueId ?? undefined);
+
+        if (result?.success) {
+          yearsToFetch.forEach((year) => loadedYears.add(year));
+        } else if (isMounted) {
+          setErrorPlanning({
+            code: "500",
+            message:
+              result?.message ||
+              "Erreur lors du chargement des jours non travaillés. Veuillez réessayer."
+          });
+        }
+      } catch (error: unknown) {
+        if (isMounted) {
+          setErrorPlanning({
+            code: "500",
+            message:
+              error instanceof Error
+                ? error.message
+                : "Erreur lors du chargement des jours non travaillés."
+          });
+        }
+      } finally {
+        yearsToFetch.forEach((year) => loadingYears.delete(year));
+      }
+    };
+
+    void updateNonWorkingDates();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [
+    currentPlanningId,
+    currentVueId,
+    effectiveIsMobile,
+    timeline.days,
+    viewType,
+    loadNonWorkingDates,
+  ]);
+
+  useEffect(() => {
+    if (viewType !== 'calendar') return;
+    if (!currentCalendarConfig) return;
     if (!hasInitializedPlanningRef.current) return;
 
     if (isFirstRenderRef.current) {
-        isFirstRenderRef.current = false;
-        return; 
+      isFirstRenderRef.current = false;
+      return; 
     }
 
     const reloadPlanningDataForCurrentView = async () => {
@@ -812,16 +821,15 @@ export default function HomePage({
       setGlobalEmployees([]);
       dataLayer.resetPlanningData();
 
-      const employeesResponse = hasPermission(23) || hasPermission(22)
-        ? await employeeService.getEmployeesPlanning()
-        : await employeeService.getEmployee(user.IdPersonnel);
+      const employeesResponse = await employeeService.getEmployeesPlanning();
 
-        //console.log('Employees Response:', employeesResponse);
       if (employeesResponse?.success && Array.isArray(employeesResponse.data)) {
         setGlobalEmployees(employeesResponse.data);
-        setEmployeesVersion(prev => prev + 1);
       } else {
-        setErrorPlanning("Erreur lors du chargement des employés. Veuillez réessayer.");
+        setErrorPlanning({
+          code: "500",
+          message: "Erreur lors du chargement des employés. Veuillez réessayer."
+        });
         setGlobalEmployees([]);
         setLoadCalendar(false);
         return;
@@ -829,14 +837,20 @@ export default function HomePage({
 
       const teamsResponse = await dataLayer.loadTeams();
       if (teamsResponse?.success === false || !Array.isArray(teamsResponse.data) || teamsResponse.data.length === 0) {
-        setErrorPlanning("Erreur lors du chargement des équipes. Veuillez réessayer.");
+        setErrorPlanning({
+          code: "500",
+          message: "Erreur lors du chargement des équipes. Veuillez réessayer."
+        });
         setLoadCalendar(false);
         return;
       }
 
       const poleActivitesResponse = await dataLayer.loadPoleActivites();
       if (poleActivitesResponse?.success === false || !Array.isArray(poleActivitesResponse.data) || poleActivitesResponse.data.length === 0) {
-        setErrorPlanning("Erreur lors du chargement des pôles d'activité. Veuillez réessayer.");
+        setErrorPlanning({
+          code: "500",
+          message: "Erreur lors du chargement des pôles d'activité. Veuillez réessayer."
+        });
         setLoadCalendar(false);
         return;
       }
@@ -846,16 +860,16 @@ export default function HomePage({
 
     void reloadPlanningDataForCurrentView();
   }, [
-    viewState.viewType,
-    viewState.currentCalendarConfig?.IdPlanningVue,
+    viewType,
+    currentCalendarConfig?.IdPlanningVue,
     hasPermission,
     user.IdPersonnel,
     setGlobalEmployees,
-    setEmployeesVersion,
     dataLayer.resetPlanningData,
     dataLayer.loadTeams,
     dataLayer.loadPoleActivites,
     dataLayer.loadAppointmentsInRange,
+    calendarConfigHook.refreshVersion,
   ]);
 
   // Init: Raccourcis Clavier Globaux
@@ -864,9 +878,8 @@ export default function HomePage({
       if (e.defaultPrevented) return;
       const tag = (e.target as HTMLElement)?.tagName?.toLowerCase();
       if (tag === 'input' || tag === 'textarea' || (e.target as HTMLElement)?.isContentEditable) return;
-
       interaction.handleGlobalKeyboard(e);
-      if (viewState.viewType === 'calendar') {        
+      if (viewType === 'calendar') {        
         timeline.handleKeyboardScroll(e);
       }
     };
@@ -875,25 +888,28 @@ export default function HomePage({
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [interaction, timeline, viewState.viewType]);
+  }, [interaction, timeline, viewType]);
 
   useEffect(() => {
     const handleExpiration = () => {
-      setLockNotification("Votre session a expiré, veuillez vous reconnecter.");
-      logout();
+      logout('expired');
     };
 
     window.addEventListener('auth:expired', handleExpiration);
     return () => window.removeEventListener('auth:expired', handleExpiration);
-  }, []);
+  }, [logout]);
 
   // 1. La fonction qui va réagir aux messages Mercure
   const handleMercureEvent = useCallback((action: string, data: any) => {
-    //console.log("📥 Action reçue en direct :", action, data);
-    //console.log("Données actuelles avant mise à jour :", dataLayer.appointmentsRef.current, dataLayer.itemsRef.current);
+    if (handleChantierMercureEvent(action, data)) {
+      setLastMercureEvent({ action, data });
+      dataLayer.refreshData();
+      return;
+    }
+
     switch (action) {
       case 'APPOINTMENT_CREATED':
-        if(globalEmployees.some(emp => emp.IdPersonnel === data.appointments.IdPersonnel)) {
+        if (globalEmployees.some(emp => emp.IdPersonnel === data.appointments.IdPersonnel)) {
           dataLayer.addMissingResourcesToCache(data.ressources);
           dataLayer.appointmentsRef.current.push(...data.appointments);
         }
@@ -902,8 +918,8 @@ export default function HomePage({
       case 'APPOINTMENT_UPDATED':
         for (const res of Array.isArray(data) ? data : []) {
           if (res?.IdPlanningEvenement) {
-              dataLayer.appointmentsRef.current = dataLayer.appointmentsRef.current.map(app => Number(app.IdPlanningEvenement) === Number(res.IdPlanningEvenement) ? {...app, ...res, isLocked: false} : app);
-            }
+            dataLayer.appointmentsRef.current = dataLayer.appointmentsRef.current.map(app => Number(app.IdPlanningEvenement) === Number(res.IdPlanningEvenement) ? {...app, ...res, isLocked: false} : app);
+          }
         }
         break;
 
@@ -914,7 +930,7 @@ export default function HomePage({
           CouleurBordurePlanningRessource: data.ressources.CouleurBordurePlanningRessource,
           CouleurTextePlanningRessource: data.ressources.CouleurTextePlanningRessource,
           Image: data.ressources.IdPlanningImage,
-        }
+        };
         dataLayer.appointmentsRef.current = dataLayer.appointmentsRef.current.map((appt) => (Number(appt.IdPlanningEvenement) === Number(data.appointment.IdPlanningEvenement) ? { ...appt, ...data.appointment, isLocked: false } : appt));
         break;
 
@@ -939,23 +955,24 @@ export default function HomePage({
         dataLayer.appointmentsRef.current.push(...data.data.appointments);
         dataLayer.appointmentsRef.current = dataLayer.appointmentsRef.current.map((appt) => 
           (Number(appt.IdPlanningEvenement) === Number(data.data.originalEventId) ? { ...appt, isLocked: false } : appt)
-      );
+        );
         break;
       
       case 'ADD_NON_WORKING_DAY':
-        viewState.setNonWorkingDates((prev) => ({
+        setNonWorkingDates((prev) => ({
           ...prev,
           [format(data.date, "yyyy-MM-dd")]: {Id: Number(data.id), TypeJourCode: data.typeJourCode}
         }));
         break;
       
       case 'DELETE_NON_WORKING_DAY':
-        viewState.setNonWorkingDates((prev) => {
+        setNonWorkingDates((prev) => {
           const updated = { ...prev };
           delete updated[data.date];
           return updated;
         });
         break;
+
       case 'APPOINTMENT_UNLOCKED':
         dataLayer.appointmentsRef.current = dataLayer.appointmentsRef.current.map((appt) => (Number(appt.IdPlanningEvenement) === Number(data.IdPlanningEvenement) ? { ...appt, isLocked: false } : appt));
         break;
@@ -965,150 +982,172 @@ export default function HomePage({
         break;
       
       case 'CONFIG_LOCKED':
-        viewState.setAvailableConfigs((prev) => prev.map((config) => (Number(config.IdPlanningVue) === Number(data.IdPlanningVue) ? { ...config, isLocked: true } : config)));
+        setAvailableConfigs((prev) => prev.map((config) => (Number(config.IdPlanningVue) === Number(data.IdPlanningVue) ? { ...config, isLocked: true } : config)));
         break;
 
       case 'ADD_VUE':
-        viewState.setAvailableConfigs((prev) => [...prev, data.vue]);
+        setAvailableConfigs((prev) => [...prev, data.vue]);
         break;
 
       case 'DELETE_VUE':
-        viewState.setAvailableConfigs((prev) => prev.filter((config) => Number(config.IdPlanningVue) !== Number(data.IdPlanningVue)));
+        setAvailableConfigs((prev) => prev.filter((config) => Number(config.IdPlanningVue) !== Number(data.IdPlanningVue)));
         break;
 
-      case 'CREATE_CHANTIER_VUE': {
-        const payload = data?.vue ?? data?.data ?? data;
-        const createdView = normalizeChantierView(payload);
-        if (!createdView.id || createdView.id === 'undefined') break;
-        setChantierViews((prev) => prev.some((view) => view.id === createdView.id)
-          ? prev
-          : [...prev, createdView]);
-        break;
-      }
-
-      case 'SET_CHANTIER_VUE': {
-        const payload = data?.vue ?? data?.data ?? data;
-        const updatedView = normalizeChantierView(payload);
-        if (!updatedView.id || updatedView.id === 'undefined') break;
-        setChantierViews((prev) => prev.map((view) => {
-          if (view.id !== updatedView.id) return view;
-          return {
-            ...view,
-            ...updatedView,
-            columns: updatedView.columns.length ? updatedView.columns : view.columns,
-            filters: Object.keys(updatedView.filters).length ? updatedView.filters : view.filters,
-          };
-        }));
-        setChantierColumns((prev) => {
-          return String(chantierViewId) === updatedView.id
-            ? (updatedView.columns.length ? updatedView.columns : prev)
-            : prev;
-        });
+      case 'EMPLOYEE_LOCKED': {
+        const lock = data?.isLocked;
+        dataLayer.setEmployeeLockStatus(
+          data.employeeId,
+          true,
+          lock?.expiresAt ?? data.expiresAt,
+          lock?.updatedById ?? data.updatedById,
+          lock?.updatedByNom ?? data.updatedByNom
+        );
         break;
       }
 
-      case 'DELETE_CHANTIER_VUE': {
-        const payload = data?.vue ?? data?.data ?? data;
-        const deletedViewId = String(payload?.id ?? payload?.IdPlanningVue ?? payload?.IdPlanningChantierVue);
-        setChantierViews((prev) => prev.filter((view) => String(view.id) !== deletedViewId));
-        if (String(chantierViewId) === deletedViewId) {
-          const remainingViews = chantierViews.filter((view) => String(view.id) !== deletedViewId);
-          if (remainingViews.length > 0) {
-            const newView = remainingViews[0];
-            setChantierViewId(String(newView.id));
-            setChantierColumns(newView.columns);
-          } else {
-            setChantierViewId(null);
-            setChantierColumns(null);
-          }
+      case 'EMPLOYEE_UNLOCKED':
+        dataLayer.setEmployeeLockStatus(data.employeeId, false);
+        break;
+
+      case 'TEAM_LOCKED':
+        dataLayer.setTeamLockStatus(data.teamId, true);
+        break;
+
+      case 'TEAM_UNLOCKED':
+        dataLayer.setTeamLockStatus(data.teamId, false);
+        break;
+
+      case "TEAM_CREATED": {
+        if (data?.team?.Id) {
+          dataLayer.upsertTeamInCache(data.equipe);
+        } else {
+          dataLayer.loadTeams();
         }
         break;
       }
+
+      case "TEAM_UPDATED": {
+        if (data?.idEquipe !== undefined && data?.nom !== undefined) {
+          dataLayer.upsertTeamInCache({ Id: Number(data.idEquipe), Nom: data.nom });
+        } else {
+          dataLayer.loadTeams();
+        }
+        break;
+      }
+
+      case "TEAM_DELETED": {
+        if (data?.teamId !== undefined) {
+          dataLayer.removeTeamFromCache(Number(data.idEquipe ?? data.teamId));
+        } else {
+          dataLayer.loadTeams();
+        }
+        break;
+      }
+
+      case 'EMPLOYEE_TEAM_UPDATED':
+        console.log('Mercure: EMPLOYEE_TEAM_UPDATED', data);
+        if (data?.employeeId !== undefined && data?.idEquipe !== undefined) {
+          setGlobalEmployees((prev) =>
+            prev.map((emp) =>
+              Number(emp.IdPersonnel) === Number(data.employeeId) ? { ...emp, Equipe: Number(data.idEquipe) } : emp
+            )
+          );
+        }
+        break;
 
       default:
         console.warn("Action Mercure inconnue :", action);      
     }
     setLastMercureEvent({ action, data });
-    //console.log("Données après mise à jour :", dataLayer.appointmentsRef.current, dataLayer.itemsRef.current);
     dataLayer.refreshData(); 
-  }, []);
+  }, [handleChantierMercureEvent, dataLayer, globalEmployees, setNonWorkingDates, setAvailableConfigs, setGlobalEmployees]);
 
   // 2. On branche la radio !
-  useMercureSync(currentPlanningId, handleMercureEvent, setLockNotification);
-  
+  useMercureSync(currentPlanningId, handleMercureEvent, notify);
 
   // --- RENDU VISUEL ---
-
   return (
     <NoSSR>
       <DndProvider backend={HTML5Backend}>          
-        {lockNotification && (
-            <TopNotification 
-              message={lockNotification} 
-              onClose={() => setLockNotification(null)} 
-            />
-          )}          
+        {notification && (
+          <TopNotification 
+            message={notification.message}
+            category={notification.category}
+            onClose={() => notify(null)}
+          />
+        )}          
         <TransferPlanningModal
-          isOpen={transferEmployee !== null}
+          isOpen={isTransferModalOpen}
           sourceEmployee={transferEmployee}
-          onClose={() => setTransferEmployee(null)}
+          onClose={() => {
+            setIsTransferModalOpen(false);
+            setTransferEmployee(null);
+          }}
           onSuccess={(data) => {
-            setTableRefreshVersion((version) => version + 1);
-            setLockNotification(`${data.NombreEvenementsTransferes} événements transférés avec succès de ${data.NomPersonnelSource} vers ${data.NomPersonnelCible}.`);
+            onTableRefresh();
+            notify(`${String(data.NombreEvenementsTransfere)} événements transférés avec succès.`, 'success');
           }}
         />
         <div className="h-screen flex flex-col overflow-hidden bg-page poppins">
     
           {/* HEADER : Navigation et Contrôles */}
-          {!viewState.isMobile && (
+          {!effectiveIsMobile && (
             <CalendarHeader 
               theme={theme}
               user={user}
-              viewState={viewState}
               notifications={notifications}
               handleAddModal={appointmentLogic.handleOpenEditModal}
+              onTransferPlanning={() => {
+                setTransferEmployee(null);
+                setIsTransferModalOpen(true);
+              }}
               onNavigateDate={timeline.goToDate}
-              chantierViewsControlProps={viewState.viewType === 'chantier-table' && !chantierViewsLoading ? {
+              chantierViewsControlProps={viewType === 'chantier-table' && !chantierViewsLoading ? {
                 structure: chantierStructure,
                 keyOfFilter,
-                activeFilters: viewState.activeFilters,
+                activeFilters: activeFilters,
                 userId: user?.IdPersonnel,
                 planningId: currentPlanningId,
                 initialViews: chantierViews,
                 initialViewId: chantierViewId,
-                onViewChange: handleChantierViewChange,
+                onViewChange: (view) => handleChantierViewChange(view, onTableRefresh),
+                onViewsListChange: setChantierViews,
               } satisfies ChantierViewsControlProps : undefined}
             />
           )}
 
           {/* CORPS PRINCIPAL : Grille ou Tableaux */}
           <div className="flex-1 flex min-h-0 box-border ">
-            <div className={`flex flex-grow rounded-2xl w-full border-gray-200 ${!viewState.isMobile ? 'mt-8' : ''}`} tabIndex={0} style={{ outline: "none" }}>
+            <div className={`flex flex-grow rounded-2xl w-full border-gray-200 ${!effectiveIsMobile ? 'mt-8' : ''}`} tabIndex={0} style={{ outline: "none" }}>
               <div className={`flex-grow rounded-lg w-full h-full pb-4 `}>
                 
-              
-                {viewState.viewType === 'calendar' && loadCalendar && (
+                {viewType === 'calendar' && loadCalendar && (
                   <div className="fixed inset-0 bg-white/80 z-[9999] flex items-center justify-center">
                     <Loader message="Chargement du calendrier..." className="h-full" />
                   </div>
                 )}
                 
                 <>
-                  {viewState.viewType === 'calendar' &&  !loadCalendar ? (
+                  {viewType === 'calendar' && !loadCalendar ? (
                     /* VUE PLANNING */
                     errorPlanning ? (
-                      <div className="flex items-center justify-center h-full">
-                        <div className="text-center">
-                          <p className="text-red-600 text-lg font-semibold">
-                            {errorPlanning}
-                          </p>
-                        </div>
-                      </div>
-                    ) : (
-                    
-                      (viewState.isMobile ||
-                      viewState.currentCalendarConfig ||
-                      hasPermission(21)) && (
+                      <PlanningErrorState
+                        code={errorPlanning.code}
+                        title={
+                          String(errorPlanning.code) === "403"
+                            ? "Accès non autorisé"
+                            : "Impossible d'afficher le planning"
+                        }
+                        message={errorPlanning.message}
+                        onRetry={() => {
+                          setErrorPlanning(null);
+                          hasInitializedPlanningRef.current = false;
+                          hasInitializedTeamsRef.current = false;
+                          hasInitializedEmployeesRef.current = false;
+                          setLoadCalendar(true);
+                        }}
+                      />
+                    ) : ((effectiveIsMobile || currentCalendarConfig) && (
                         <div className="relative flex flex-col h-full w-full">
 
                           {/* Bloque les interactions pendant le chargement */}
@@ -1136,24 +1175,27 @@ export default function HomePage({
 
                               /* État Temporel */
                               dayInTimeline={timeline.days}
-                              selectedDate={viewState.selectedDate}
-                              initialEmployeeId={viewState.lastPositionEmployeeId}
-                              onCalendarPositionChange={viewState.handleCalendarPositionChange}
+                              selectedDate={selectedDate}
+                              initialEmployeeId={user.IdPersonnel}
+                              onCalendarPositionChange={handleCalendarPositionChange}
                               mainScrollRef={timeline.mainScrollRef}
 
                               /* Configuration */
-                              isDisplayWeekend={viewState.isDisplayWeekend}
-                              isFullDay={viewState.isFullDay}
-                              isMobile={viewState.isMobile}
-                              nonWorkingDates={viewState.nonWorkingDates}
-                              tagPlacement={viewState.tagPlacement}
-                              mobileAppointmentDisplay={viewState.mobileAppointmentDisplay}
-                              HALF_DAY_INTERVALS={viewState.constants.intervals}
+                              isDisplayWeekend={isDisplayWeekend}
+                              isFullDay={isFullDay}
+                              isMobile={effectiveIsMobile}
+                              nonWorkingDates={nonWorkingDates}
+                              tagPlacement={tagPlacement}
+                              overlapDisplayMode={overlapDisplayMode}
+                              mobileAppointmentDisplay={mobileAppointmentDisplay}
+                              mobileAppointmentDisplays={mobileAppointmentDisplays}
+                              defaultChantierColors={pcChantierDefaultColors}
+                              HALF_DAY_INTERVALS={constants.intervals}
 
                               /* Config Calendrier */
-                              calendarConfig={viewState.currentCalendarConfig}
-                              onCalendarConfigChange={viewState.onCalendarConfigChange}
-                              availableConfigs={viewState.availableConfigs}
+                              calendarConfig={currentCalendarConfig}
+                              onCalendarConfigChange={onCalendarConfigChange}
+                              availableConfigs={availableConfigs}
 
                               /* Actions & Events */
                               onAppointmentMoved={appointmentLogic.moveAppointment}
@@ -1165,7 +1207,7 @@ export default function HomePage({
                               onLoadAppointmentsInRange={dataLayer.loadAppointmentsInRange}
                               mouseUpAfterScroll={timeline.getFirstDayAppearing}
                               onAddAppointment={appointmentLogic.handleSaveAppointment}
-                              onLockedError={setLockNotification}
+                              onLockedError={notify}
                               mobileState={mobileState}
 
                               /* Sélection Optimisée */
@@ -1181,26 +1223,30 @@ export default function HomePage({
                         </div>
                       )
                     )
-                  ) : viewState.viewType !== 'calendar' ? (
+                  ) : viewType !== 'calendar' ? (
                     /* VUES TABLEAUX (Chantier, Paie, Employés) */
                     <Suspense fallback={<Loader message="Chargement du tableau..." />}>
-                      {viewState.viewType === 'chantier-table' && chantierViewsLoading ? (
+                      {viewType === 'chantier-table' && chantierViewsLoading ? (
                         <Loader message="Chargement de la vue chantier..." />
                       ) : <DataTableFrame
-                            key={viewState.viewType}
+                            key={viewType}
                             categoriesStructure={(() => {
-                              const structure = viewState.viewType === 'chantier-table'
+                              const structure = viewType === 'chantier-table'
                                 ? chantierStructure
-                                : getTableStructure(viewState.viewType, {
+                                : getTableStructure(viewType, {
                                 handleOpenEditModal: appointmentLogic.handleOpenEditModal,
                                 onImageClick: interaction.handleOpenImageModal,
                                 initialTeams: dataLayer.initialTeams,
-                                onTeamChange: dataLayer.updateEmployeeGroup,
+                                onTeamChange: dataLayer.updateEmployeeTeam,
                                 onTransfer: handleTransferEmployee,
                                 ressources: dataLayer.itemsRef.current,
-                                setNotification: setLockNotification,
+                                setNotification: notify,
+                                hasPermission: hasPermission,
+                                lockEmployee: employeeService.lockEmployee,
+                                unlockEmployee: employeeService.unlockEmployee,
+                                user: user,
                               }) || [];
-                              if (viewState.viewType !== 'chantier-table' || !chantierColumns) return structure;
+                              if (viewType !== 'chantier-table' || !chantierColumns) return structure;
                               if (chantierColumns.length === 0) return structure;
                               const order = new Map(chantierColumns.map((column, index) => [column, index]));
                               const filteredStructure = structure
@@ -1226,9 +1272,16 @@ export default function HomePage({
                             paginatedSearchFunction={handlePaginatedSearch}
                             refreshKey={dataLayer.appointmentsVersion + tableRefreshVersion}
                             loadingElement={<Loader message="Chargement des données..." />}
-                            showGroupHeaders={viewState.viewType === 'chantier-table'}
-                            onRowClick={viewState.viewType === 'employee-table' ? undefined : handleTableRowClick}
-                            onRightClick={viewState.viewType === 'employee-table' ? undefined : interaction.handleDataTableContextMenu}
+                            showGroupHeaders={viewType === 'chantier-table'}
+                            onRowClick={
+                              (viewType === 'employee-table' 
+                                || viewType === 'chantier-table' && !hasPermission(232, 3) 
+                                || viewType === 'paie-table' && !hasPermission(231, 3)
+                                || viewType === 'manual-event-table' && !hasPermission(233, 3)) 
+                                  ? undefined 
+                                  : handleTableRowClick
+                            }
+                            onRightClick={viewType === 'employee-table' ? undefined : interaction.handleDataTableContextMenu}
                             heightCell={60}
                           />
                       }
@@ -1242,101 +1295,99 @@ export default function HomePage({
               </div>
             </div>
           </div>
-        
-         
 
           {/* --- COMPOSANTS FLOTTANTS & MODALES --- */}
-          
-          {/* {!viewState.isMobile && (
-            <ThemeSelector position='bottom-right' onThemeChange={onThemeChange} />
-          )} */}
 
           <RightClickComponent
             open={!!interaction.contextMenu}
             coordinates={interaction.contextMenu}
             rightClickItem={interaction.contextMenu?.item || []}
             onClose={interaction.closeContextMenu} 
-            clipBoardAppointment={appointmentLogic.clipboardAppointment} // Le clipboard est interne au hook, on peut le retirer d'ici si le composant ne l'utilise pas pour l'affichage
+            clipBoardAppointment={appointmentLogic.clipboardAppointment}
           />
 
           {/* Gestion centralisée de toutes les modales */}
-          <CalendarModals 
+          <CalendarModals
             user={user}
             modalsState={{
               isModalOpen: appointmentLogic.isModalOpen,
-              isSettingsOpen: viewState.isSettingsOpen,
-              isFilterModalOpen: viewState.isFilterModalOpen,
               isImageSelectorOpen: interaction.isImageSelectorOpen,
-              isConfigModalOpen: viewState.calendarConfigHook.isConfigModalOpen,
               repeatData: appointmentLogic.repeatData,
               extendData: appointmentLogic.extendData,
-              modalInfo: viewState.modalInfo,
               selectedAppointmentForm: appointmentLogic.selectedAppointment,
               deleteConfirmData: deleteConfirmData,
-              tagPlacement: viewState.tagPlacement,
             }}
             handlers={{
               closeModal: () => appointmentLogic.setIsModalOpen(false),
               saveAppointment: appointmentLogic.handleSaveAppointment,
+              applyEventStateToAppointments: appointmentLogic.applyEventStateToAppointments,
               handleAddManualRessource: appointmentLogic.handleAddManualRessource,
               handleEditRessource: appointmentLogic.handleEditRessource,
               handleDeleteManualRessource: appointmentLogic.handleDeleteManualRessource,
               handleDeactivateDimension: appointmentLogic.handleDeactivateDimension,
               setDeleteConfirmData: setDeleteConfirmData,
-              
+
               // Repeat / Extend
               setRepeatData: appointmentLogic.setRepeatData,
               handleRepeat: appointmentLogic.handleRepeat,
               setExtendData: appointmentLogic.setExtendData,
               handleExtend: appointmentLogic.handleExtend,
-              
+
+              applyDisplaySettingsToAllEvents: appointmentLogic.applyDisplaySettingsToAllEvents,
+
               // Images
               closeImageModal: interaction.handleCloseImageModal,
-              handleImageSelect: (newImage) => {
-                // Logique de décision basée sur la vue active
-                if (viewState.viewType === 'employee-table') {
-                    const id = appointmentLogic.selectedEmployee?.IdPersonnel || null;
-                    if (id === null) return;                    
+              handleImageSelect: useCallback((newImage: ImageType) => {
+                if (viewType === 'employee-table') {
+                  const id = appointmentLogic.selectedEmployee?.IdPersonnel ?? null;
+                  if (id !== null) {
                     dataLayer.updateEmployeeImage(id, newImage);
-                } else {
-                  const id = appointmentLogic.selectedItem?.IdPlanningRessource || null;
-                  //console.log("Selected Item ID:", id, "New Image:", newImage);
-                    if (id === null) return;                    
-                    appointmentLogic.setSelectedItem(prev => {
-                        if (prev) {
-                            return { ...prev, Image: { id: newImage.id, image: newImage.image } };
-                        }
-                        return prev;
-                    });
+                  }
+                  interaction.handleCloseImageModal();
+                  return;
                 }
-                // Fermer la modale via l'interaction
+
+                appointmentLogic.setSelectedItem((prev) => {
+                  const baseItem = prev ?? ({
+                    IdPlanningRessource: -1,
+                    CodePlanningRessource: '',
+                    LibellePlanningRessource: '',
+                    CouleurFondPlanningRessource: '#1E40AF',
+                    CouleurBordurePlanningRessource: '#1E40AF',
+                    CouleurTextePlanningRessource: '#FFFFFF',
+                    Actif: true,
+                    droits: {
+                      canAdd: false,
+                      canEdit: false,
+                      canDelete: false,
+                      canView: false
+                    },
+                    Etiquettes: [],
+                    Type: 'Rubrique Perso',
+                    Verrou: false,
+                    Category: '',
+                    Image: null
+                  } as Item);
+
+                  return {
+                    ...baseItem,
+                    Image: { id: newImage.id, image: newImage.image },
+                  };
+                });
+
                 interaction.handleCloseImageModal();
-              },
+              }, [viewType, appointmentLogic, dataLayer, interaction]),
               handleImageUpload: interaction.handleImageUpload,
               openImageModalForEvent: () => interaction.handleOpenImageModal(),
               fetchPaginatedImages: dataLayer.fetchPaginatedImages,
+              addImage: dataLayer.addImage,
 
-              // Settings & Config
-              closeSettings: () => viewState.setIsSettingsOpen(false),
-              closeFilterModal: () => viewState.setIsFilterModalOpen(false),
+              // Filters
               submitFilters: saveChantierFilters,
               applyFilters: applyChantierFilters,
-              
-              closeConfigModal: viewState.calendarConfigHook.closeConfigModal,
-              setCurrentConfig: viewState.onCalendarConfigChange,
-              saveCustomConfig: viewState.calendarConfigHook.saveConfig,
-              deleteCustomConfig: viewState.calendarConfigHook.deleteConfig,
-              setEditingConfig: viewState.calendarConfigHook.setEditingConfig,
-              setIsCreatingConfig: viewState.calendarConfigHook.setIsCreatingConfig,
 
-              // Correction : Setter pour l'item sélectionné
               setSelectedItem: appointmentLogic.setSelectedItem,
-              onLockedError: setLockNotification,
-              
-              addNonWorkingDatesToPlanning: calendarConfigService.addNonWorkingDatesToPlanning,
-              removeNonWorkingDatesFromPlanning: calendarConfigService.removeNonWorkingDatesFromPlanning,
-              editNonWorkingDates: calendarConfigService.editNonWorkingDate,
-              addImage: dataLayer.addImage,
+              onLockedError: notify,
             }}
             data={{
               appointments: dataLayer.appointmentsRef.current,
@@ -1344,41 +1395,16 @@ export default function HomePage({
               employees: globalEmployees,
               selectedItem: appointmentLogic.selectedItem,
               selectedEmployee: appointmentLogic.selectedEmployee,
-              // Correction : Passer la config de filtre calculée
               keyOfFilter: keyOfFilter,
               isUploading: interaction.isUploading,
               uploadError: interaction.uploadError,
-              
-              editingConfig: viewState.calendarConfigHook.editingConfig,
-              isCreatingConfig: viewState.calendarConfigHook.isCreatingConfig,
-              availableConfigs: viewState.availableConfigs,
-              currentConfig: viewState.currentCalendarConfig,
-            }}
-            config={{
-              includeWeekend: viewState.includeWeekend,
-              setIncludeWeekend: viewState.setIncludeWeekend,
-              respectNonWorkingDays: viewState.respectNonWorkingDays,
-              setRespectNonWorkingDays: viewState.setRespectNonWorkingDays,
-              nonWorkingDates: viewState.nonWorkingDates,
-              setNonWorkingDates: viewState.setNonWorkingDates,
-              tagPlacement: viewState.tagPlacement,
-              setTagPlacement: viewState.setTagPlacement,
-              mobileAppointmentDisplay: viewState.mobileAppointmentDisplay,
-              setMobileAppointmentDisplay: viewState.setMobileAppointmentDisplay,
-              mobileAppointmentFieldOptions: viewState.mobileAppointmentFieldOptions,
-              mobileAppointmentSettingsLoading: viewState.mobileAppointmentSettingsLoading,
-              loadMobileAppointmentSettings: viewState.loadMobileAppointmentSettings,
-              HALF_DAY_INTERVALS: viewState.constants.intervals,
-              isFullDay: viewState.isFullDay,
-              isDisplayWeekend: viewState.isDisplayWeekend,
-              viewType: viewState.viewType,
-              setNotification: setLockNotification,
+              lastMercureEvent,
             }}
           />
 
           <NotificationsPanel 
-            isOpen={viewState.isNotificationsPanelOpen}
-            onClose={() => viewState.setIsNotificationsPanelOpen(false)}
+            isOpen={isNotificationsPanelOpen}
+            onClose={() => setIsNotificationsPanelOpen(false)}
             notifications={notifications.notifications}
             onMarkAsRead={notifications.markAsRead}
           />
@@ -1387,18 +1413,18 @@ export default function HomePage({
             alertState={appointmentLogic.alertState}
             confirmLabel="Confirmer"
             cancelLabel="Annuler"
-            onClose={() =>  appointmentLogic.alertState.onCancel()}
+            onClose={() => appointmentLogic.alertState.onCancel()}
             fetchToLockAppointment={appointmentLogic.alertState.fetchToLockAppointment}
           />
 
           <SearchOverlay
-            isOpen={viewState.isSearchOverlayOpen}
-            onClose={() => viewState.setIsSearchOverlayOpen(false)}
+            isOpen={isSearchOverlayOpen}
+            onClose={() => setIsSearchOverlayOpen(false)}
             onSearch={searchOverlayItems}
             onItemAction={handleSearchOverlayItemAction}
             placeholder="Rechercher un événement..."
             emptyStateConfig={{
-              noInput: isMobile 
+              noInput: effectiveIsMobile 
               ? {
                   icon: (
                     <svg className="w-16 h-16 mx-auto mb-4 text-teal-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1409,7 +1435,7 @@ export default function HomePage({
                   description: "Tapez pour rechercher un chantier, paie ou congé"
                 }
               : { title: "Rechercher un événement", description: "Tapez pour rechercher parmi les chantiers, absences et autres événements" },
-              noResults: isMobile 
+              noResults: effectiveIsMobile 
                 ? {
                   icon: (
                     <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" className="w-16 h-16 mx-auto mb-4 text-gray-400" viewBox="0 0 16 16">
@@ -1423,9 +1449,9 @@ export default function HomePage({
                 : { title: "Aucun résultat", description: "Aucun événement ne correspond à votre recherche" }
             }}
             renderItem={(event: any, index: number) => {
-              if (isMobile){
+              if (effectiveIsMobile) {
                 const itemData = event as any as Item;
-                const isChantier = itemData.Type === 'Projet';
+                const isChantier = itemData.Type === 'Chantier';
                 const chantierData = isChantier ? itemData as any : null;
                 
                 return (
@@ -1459,12 +1485,12 @@ export default function HomePage({
                 <DraggableSource
                   key={`${event.label}-${event.id}-${index}`}
                   id={event.id as number}
-                  IdentifiantProjet={(event as any).Identifiant}
+                  IdentifiantChantier={(event as any).Identifiant}
                   item={event as Item}
                   imageUrl={event.Image}
                   title={event.label}
                   codeItem={(event as any).CodePlanningRessource || (event as any).identifiant || ""}
-                  type={(event as any).Type as "Projet" | "Paie" | "Rubrique Perso"}
+                  type={(event as any).Type as "Chantier" | "Paie" | "Rubrique Perso"}
                   className="w-full"
                 />
               );

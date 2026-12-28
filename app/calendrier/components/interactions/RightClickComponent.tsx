@@ -177,7 +177,7 @@ const RightClickComponent = ({
         className="
         rightClickComponent 
         fixed flex flex-col 
-        bg-secondary-bg border border-default rounded-xl shadow-lg z-60 p-2
+        bg-secondary border border-default rounded-xl shadow-lg z-60 p-2
         "
         style={{ 
           top: position.y, 
@@ -192,15 +192,16 @@ const RightClickComponent = ({
             key={item.label} 
             className={`
               flex items-center p-2 rounded-xl 
-              ${(item.label === 'Coller' && !clipBoardAppointment) || (item.disabled && !item.control)
+            ${(item.label === 'Coller' && !clipBoardAppointment) || (item.disabled && !item.control) || item.actif === false
                 ? 'opacity-50 cursor-not-allowed pointer-events-none' 
                 : ' cursor-pointer'
               }
-              item hover:bg-primary-ultra-light
+              item hover:bg-primary-500-ultra-light
               `
             }
             onClick={() => {
-              if (item.control) return;
+              if (item.control || item.disabled || item.actif === false ||
+                (item.label === 'Coller' && !clipBoardAppointment)) return;
               item.action && item.action();
               onClose();
             }}

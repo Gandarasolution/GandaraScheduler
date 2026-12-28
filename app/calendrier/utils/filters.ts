@@ -1,18 +1,4 @@
-import { User, Appointment, Filter, DimensionItem, Equipe, GroupingLevel, GroupingLevels, Item, PoleActivite } from '../types';
-
-// Types pour l'accès sécurisé aux propriétés
-type UserField = keyof User;
-type AppointmentField = keyof Appointment;
-
-// Fonction d'accès sécurisé aux propriétés d'employé
-function getEmployeeProperty(employee: User, field: string): any {
-  return employee[field as UserField];
-}
-
-// Fonction d'accès sécurisé aux propriétés de rendez-vous
-function getAppointmentProperty(appointment: Appointment, field: string): any {
-  return appointment[field as AppointmentField];
-}
+import { User, Equipe, GroupingLevel, GroupingLevels, PoleActivite } from '../types';
 
 // Interface pour une structure hiérarchique de groupes
 export interface HierarchicalGroupItem {
@@ -30,7 +16,26 @@ export interface HierarchicalGroupItem {
   level: number; // 0 = sans groupement, 1 = premier groupe, 2 = second groupe
   children?: HierarchicalGroupItem[];
   employees?: User[];
-  data?: any;
+}
+
+/**
+ * Retourne les éléments d'un Record ou d'un tableau triés par ordre alphabétique sur `Nom`.
+ */
+function getSortedDimensionList<T extends { Nom?: string | null }>(
+  collection: Record<number, T> | T[] | undefined | null
+): T[] {
+  if (!collection) return [];
+
+  const list = Array.isArray(collection)
+    ? [...collection]
+    : Object.values(collection);
+
+  return list.sort((a, b) =>
+    (a.Nom ?? '').localeCompare(b.Nom ?? '', 'fr', {
+      sensitivity: 'base',
+      numeric: true,
+    })
+  );
 }
 
 /**
@@ -134,7 +139,6 @@ export function getHierarchicalDimensionItems(
       name: emp.Nom,
       level: 0,
       employees: [emp],
-      data: emp
     }));
   }
 
@@ -216,7 +220,9 @@ function getItemsByLevel(
   const result: HierarchicalGroupItem[] = [];
 
   if (levelType === 'pole') {
-    Object.values(poleActivites).forEach(pole => {
+    const sortedPoles = getSortedDimensionList(poleActivites);
+
+    sortedPoles.forEach(pole => {
       const poleEmployees = employees.filter(emp =>
         sameDimensionId(emp.PoleActivite, pole.Id)
       );
@@ -228,7 +234,6 @@ function getItemsByLevel(
           name: pole.Nom || 'Pôle sans nom',
           level: 0,
           employees: poleEmployees,
-          data: { pole }
         });
       }
     });
@@ -246,19 +251,11 @@ function getItemsByLevel(
     // Toujours ajouté en dernier pour conserver les vrais pôles en premier.
     if (unassignedEmployees.length > 0) {
       result.push({
-        id: buildDimensionId(
-          'pole',
-          UNASSIGNED_DIMENSION_ID,
-          parentId
-        ),
+        id: buildDimensionId('pole', UNASSIGNED_DIMENSION_ID, parentId),
         rawId: UNASSIGNED_DIMENSION_ID,
         name: 'Sans Pôle',
         level: 0,
         employees: unassignedEmployees,
-        data: {
-          pole: null,
-          unassigned: true
-        }
       });
     }
 
@@ -266,7 +263,9 @@ function getItemsByLevel(
   }
 
   if (levelType === 'equipe') {
-    Object.values(groups).forEach(group => {
+    const sortedGroups = getSortedDimensionList(groups);
+
+    sortedGroups.forEach(group => {
       const groupEmployees = employees.filter(emp =>
         sameDimensionId(emp.Equipe, group.Id)
       );
@@ -278,7 +277,6 @@ function getItemsByLevel(
           name: group.Nom || 'Équipe sans nom',
           level: 0,
           employees: groupEmployees,
-          data: group
         });
       }
     });
@@ -296,19 +294,11 @@ function getItemsByLevel(
     // Toujours ajouté en dernier pour conserver les vraies équipes en premier.
     if (unassignedEmployees.length > 0) {
       result.push({
-        id: buildDimensionId(
-          'equipe',
-          UNASSIGNED_DIMENSION_ID,
-          parentId
-        ),
+        id: buildDimensionId('equipe', UNASSIGNED_DIMENSION_ID, parentId),
         rawId: UNASSIGNED_DIMENSION_ID,
         name: 'Sans Équipe',
         level: 0,
         employees: unassignedEmployees,
-        data: {
-          group: null,
-          unassigned: true
-        }
       });
     }
 

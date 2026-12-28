@@ -18,6 +18,8 @@ import {
   Plus,
   SlidersHorizontal,
   Sparkles,
+  UserCheck,
+  UserX,
   X,
 } from "lucide-react";
 
@@ -33,6 +35,12 @@ import type { CategoryStructure } from "./DataTableFrame";
 import calendarConfigService from "@/app/service/calendarConfig.service";
 import ressourceService from "@/app/service/ressource.service";
 import employeeService from "@/app/service/employee.service";
+import { useAuth, useCurrentUser } from "../../hooks/utils/AuthContext";
+import { GroupIcon } from "@/app/calendrier";
+
+export type ExtendedFilterOption = FilterOption & {
+  isActif?: boolean;
+};
 
 export type ChantierView = {
   id: string;
@@ -43,6 +51,7 @@ export type ChantierView = {
   columns: string[];
   filters: ActiveFilters;
   isEphemeral?: boolean;
+  users?: number[];
 };
 
 export type ChantierViewsControlProps = {
@@ -61,10 +70,11 @@ export type ChantierViewsControlProps = {
   initialViews: ChantierView[];
   initialViewId: string | null;
   onViewChange: (view: ChantierView | null) => void;
+  onViewsListChange?: (views: ChantierView[]) => void;
   compact?: boolean;
 };
 
-type ApiView = Record<string, any>;
+type ApiView = Record<string, unknown>;
 
 type ViewUser = {
   IdPersonnel: number;
@@ -72,76 +82,80 @@ type ViewUser = {
   Prenom?: string;
 };
 
-interface GroupIconProps extends React.SVGProps<SVGSVGElement> {
-  size?: number | string;
-  color?: string;
-}
+const isRecord = (value: unknown): value is ApiView =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
 
-const GroupIcon: React.FC<GroupIconProps> = ({
-  size = 24,
-  color = 'currentColor',
-  ...props
-}) => {
-  return (
-    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="lucide lucide-user-group preview-icon">
-      <path d="M17 21v-1a2 2 0 00-2-2H9a2 2 0 00-2 2v1"/>
-      <path d="M19 10h1a2 2 0 012 2v1"/>
-      <path d="M5 10H4a2 2 0 00-2 2v1"/>
-      <circle cx="12" cy="11" r="3"/>
-      <circle cx="18" cy="4" r="2"/>
-      <circle cx="6" cy="4" r="2"/>
-    </svg>
+const firstValue = (source: ApiView, ...keys: string[]): unknown => {
+  for (const key of keys) {
+    const value = source[key];
+    if (value !== undefined && value !== null) return value;
+  }
+  return undefined;
+};
+
+const normalizeUserIds = (value: unknown): number[] =>
+  Array.isArray(value)
+    ? value
+        .map((user) => {
+          const userRecord = isRecord(user) ? user : null;
+          return Number(
+            userRecord ? firstValue(userRecord, "Id", "IdPersonnel") : user
+          );
+        })
+        .filter((id) => Number.isFinite(id) && id > 0)
+    : [];
+
+const normalizeViewUser = (value: unknown): ViewUser | null => {
+  if (!isRecord(value)) return null;
+  const id = Number(firstValue(value, "Id", "IdPersonnel"));
+  if (!Number.isFinite(id) || id <= 0) return null;
+  const name = firstValue(value, "Nom", "name");
+  const firstName = firstValue(value, "Prenom", "firstName");
+  return {
+    IdPersonnel: id,
+    Nom: typeof name === "string" ? name : "",
+    ...(typeof firstName === "string" ? { Prenom: firstName } : {}),
+  };
+};
+
+const cleanFilters = (filters: unknown = {}): ActiveFilters => {
+  if (!isRecord(filters)) return {};
+  return Object.fromEntries(
+    Object.entries(filters)
+      .filter(([, values]) => Array.isArray(values) && values.length > 0)
+      .map(([key, values]) => [
+        key,
+        (values as unknown[]).map((value) => String(value)),
+      ])
   );
 };
 
-const cleanFilters = (
-  filters: ActiveFilters = {}
-): ActiveFilters =>
-  Object.fromEntries(
-    Object.entries(filters).filter(
-      ([, values]) => Array.isArray(values) && values.length > 0
-    )
-  );
-
 const normalizeFilters = (details: ApiView): ActiveFilters => {
-  const source =
-    details.activeFilters ??
-    details.ActiveFilters ??
-    details.filtres ??
-    details.Filtres;
+  const source = firstValue(details, "activeFilters", "ActiveFilters", "filtres", "Filtres");
 
-  if (source && typeof source === "object" && !Array.isArray(source)) {
+  if (isRecord(source)) {
     return cleanFilters(source);
   }
 
   const result: ActiveFilters = {};
-  const filters = details.filtrePerso ?? details.FiltrePerso ?? [];
+  const filters = firstValue(details, "filtrePerso", "FiltrePerso");
 
   if (!Array.isArray(filters)) return result;
 
   for (const filter of filters) {
-    const key =
-      filter.CodeFiltre ??
-      filter.Code ??
-      filter.code ??
-      filter.IdFiltre;
-
-    const values = filter.Valeurs ?? filter.Valeur ?? [];
+    if (!isRecord(filter)) continue;
+    const key = firstValue(filter, "CodeFiltre", "Code", "code", "IdFiltre");
+    const values = firstValue(filter, "Valeurs", "Valeur");
 
     const selected = Array.isArray(values)
       ? values
-          .filter(
-            (value: any) =>
-              value.Selection === 1 || value.selected
+          .filter((value) => isRecord(value) && (value.Selection === 1 || value.selected === true))
+          .map((value) =>
+            isRecord(value)
+              ? String(firstValue(value, "Id", "id", "Value", "value") ?? "")
+              : ""
           )
-          .map((value: any) =>
-            String(
-              value.Id ??
-                value.id ??
-                value.Value ??
-                value.value
-            )
-          )
+          .filter(Boolean)
       : [];
 
     if (key && selected.length) {
@@ -152,37 +166,14 @@ const normalizeFilters = (details: ApiView): ActiveFilters => {
   return result;
 };
 
-const columnCodeToId: Record<string, string> = {
-  Image: "IG.Image",
-  Pole: "IG.PoleActivite",
-  "IG.Pole": "IG.PoleActivite",
-  DateOS: "IG.DateOS",
-  DateFin: "IG.DateFin",
-  Code: "IG.CodePlanningRessource",
-  "IG.Code": "IG.CodePlanningRessource",
-  Identifiant: "IG.Identifiant",
-  Libelle: "IG.LibellePlanningRessource",
-  "IG.Libelle": "IG.LibellePlanningRessource",
-  Etat: "IG.Etat",
-  ChargeAffaire: "IG.ChargeAffaire",
-  ChefChantier: "IG.ChefChantier",
-  TM: "AC.TM",
-  HR: "AC.HR",
-  SH: "AC.SH",
-  DPF: "AC.DPF",
-  RPF: "AC.RPF",
-  AP: "AC.AP",
-  SP: "AC.SP",
-};
-
 const columnIdToApiCode: Record<string, string> = {
   "IG.Image": "IG.Image",
-  "IG.PoleActivite": "IG.Pole",
+  "IG.Pole": "IG.Pole",
   "IG.DateOS": "IG.DateOS",
   "IG.DateFin": "IG.DateFin",
-  "IG.CodePlanningRessource": "IG.Code",
+  "IG.Code": "IG.Code",
   "IG.Identifiant": "IG.Identifiant",
-  "IG.LibellePlanningRessource": "IG.Libelle",
+  "IG.Libelle": "IG.Libelle",
   "IG.Etat": "IG.Etat",
   "IG.ChargeAffaire": "IG.ChargeAffaire",
   "IG.ChefChantier": "IG.ChefChantier",
@@ -195,62 +186,58 @@ const columnIdToApiCode: Record<string, string> = {
   "AC.SP": "AC.SP",
 };
 
-const normalizeColumn = (column: any): string | null => {
-  const code =
-    typeof column === "string"
-      ? column
-      : column?.code ?? column?.Code ?? column?.id ?? column?.Id;
+const normalizeColumn = (column: unknown): string | null => {
+  const code = typeof column === "string"
+    ? column
+    : isRecord(column)
+      ? firstValue(column, "code", "Code", "id", "Id", "PlanningVueColonneCodeColonne")
+      : null;
 
-  if (!code) return null;
-
-  return columnCodeToId[code] ?? String(code);
+  if (typeof code !== "string" && typeof code !== "number") return null;
+  const normalizedCode = String(code);
+  return columnIdToApiCode[normalizedCode] ?? normalizedCode;
 };
 
 const toApiColumnCode = (id: string): string =>
   columnIdToApiCode[id] ?? id;
 
-export const normalizeChantierView = (
-  item: ApiView
-): ChantierView => {
-  const planningVue =
-    item.planningVue ?? item.PlanningVue ?? item.planningChantierVue ?? item;
-
-  const rawColumns =
-    planningVue.ChantierColonnes ??
-    planningVue.chantierColonnes ??
-    planningVue.Columns ??
-    planningVue.columns ??
-    planningVue.colonnes;
+export const normalizeChantierView = (payload: unknown): ChantierView => {
+  const item = isRecord(payload) ? payload : {};
+  const rawPlanningView = firstValue(item, "planningVue", "PlanningVue", "planningChantierVue");
+  const planningVue = isRecord(rawPlanningView) ? rawPlanningView : item;
+  const rawColumns = firstValue(
+    planningVue,
+    "ChantierColonnes",
+    "chantierColonnes",
+    "Columns",
+    "columns",
+    "colonnes"
+  );
 
   const columns = Array.isArray(rawColumns)
-    ? rawColumns.map(normalizeColumn).filter(Boolean) as string[]
+    ? rawColumns.map(normalizeColumn).filter((column): column is string => column !== null)
     : [];
 
-  const users =
-    item.utilisateursAutorises ??
-    item.UtilisateursAutorises ??
-    planningVue.utilisateursAutorises ??
-    [];
-
-  const rawId =
-    planningVue.IdPlanningChantierVue ??
-    planningVue.id ??
-    planningVue.IdPlanningVue ??
-    item.IdPlanningVue;
+  const userIds = normalizeUserIds(
+    firstValue(item, "utilisateursAutorises", "UtilisateursAutorises") ??
+      firstValue(planningVue, "utilisateursAutorises")
+  );
+  const rawId = firstValue(
+    planningVue,
+    "IdPlanningChantierVue",
+    "id",
+    "IdPlanningVue"
+  ) ?? item.IdPlanningVue;
+  const rawName = firstValue(planningVue, "LibellePlanningVue", "libelle", "name");
 
   return {
     id: rawId == null ? "" : String(rawId),
-    name:
-      planningVue.LibellePlanningVue ??
-      planningVue.libelle ??
-      planningVue.name ??
-      "Vue sans nom",
-    isPrivate:
-      (Array.isArray(users) && users.length > 0) ||
-      Boolean(planningVue.isPrivate),
+    name: typeof rawName === "string" ? rawName : "Vue sans nom",
+    isPrivate: userIds.length > 0 || Boolean(planningVue.isPrivate),
     isLocked: Boolean(planningVue.isLocked),
     columns,
     filters: normalizeFilters(planningVue),
+    users: userIds,
   };
 };
 
@@ -260,9 +247,7 @@ export const extractLastChantierViewId = (
   if (!response || response.success === false) return null;
 
   const payload = response.data ?? response;
-  const candidate = Array.isArray(payload)
-    ? payload[0]
-    : payload;
+  const candidate = Array.isArray(payload) ? payload[0] : payload;
 
   if (!candidate || typeof candidate !== "object") return null;
 
@@ -285,7 +270,7 @@ const Skeleton = memo(function Skeleton({
   return (
     <div
       aria-hidden="true"
-      className={`animate-pulse rounded-lg bg-secondary-bg ${className}`}
+      className={`animate-pulse rounded-lg bg-secondary ${className}`}
     />
   );
 });
@@ -298,7 +283,7 @@ const LoadingMessage = memo(function LoadingMessage({
   return (
     <div
       role="status"
-      className="flex items-center justify-center gap-3 rounded-xl border border-default bg-secondary-bg px-4 py-5 text-sm text-secondary"
+      className="flex items-center justify-center gap-3 rounded-xl border border-default bg-secondary px-4 py-5 text-sm text-secondary"
     >
       <Loader2 className="h-4 w-4 animate-spin text-primary" />
       {message}
@@ -306,28 +291,30 @@ const LoadingMessage = memo(function LoadingMessage({
   );
 });
 
-const ChantierViewsControl: React.FC<
-  ChantierViewsControlProps
-> = ({
+const ChantierViewsControl: React.FC<ChantierViewsControlProps> = ({
   structure,
   keyOfFilter,
   activeFilters,
-  userId,
   planningId,
   initialViews,
   initialViewId,
   onViewChange,
+  onViewsListChange,
   compact = false,
 }) => {
-  
-  const [detailsLoaded, setDetailsLoaded] = useState(false);
+  const { hasPermission, user} = useAuth();
 
-  // 1. Stockage en ref des colonnes disponibles renvoyées par l'API
+
+  const userId = user?.IdPersonnel;
+
+  const [detailsLoaded, setDetailsLoaded] = useState(false);
   const availableApiColumnsRef = useRef<string[] | null>(null);
 
-  // Mappage global de la structure reçue en props
   const globalColumnsMap = useMemo(() => {
-    const map = new Map<string, { id: string; apiCode: string; label: string; categoryLabel: string }>();
+    const map = new Map<
+      string,
+      { id: string; apiCode: string; label: string; categoryLabel: string }
+    >();
     structure.forEach((category) => {
       category.attributes.forEach((attribute) => {
         const id = `${category.key}.${attribute.key}`;
@@ -342,16 +329,22 @@ const ChantierViewsControl: React.FC<
     return map;
   }, [structure]);
 
-  // Si l'API nous renvoie une liste spécifique, on ne garde que celles qui existent dans l'API,
-  // sinon on se rabat sur l'ensemble de la structure.
   const allColumns = useMemo(() => {
-    if (availableApiColumnsRef.current && availableApiColumnsRef.current.length > 0) {
+    if (
+      availableApiColumnsRef.current &&
+      availableApiColumnsRef.current.length > 0
+    ) {
       return availableApiColumnsRef.current
         .map((colId) => globalColumnsMap.get(colId))
-        .filter(Boolean) as Array<{ id: string; apiCode: string; label: string; categoryLabel: string }>;
+        .filter(Boolean) as Array<{
+        id: string;
+        apiCode: string;
+        label: string;
+        categoryLabel: string;
+      }>;
     }
     return Array.from(globalColumnsMap.values());
-  }, [globalColumnsMap, detailsLoaded]); // réévalué dès que detailsLoaded bascule à true
+  }, [globalColumnsMap, detailsLoaded]);
 
   const columnsById = useMemo(
     () => new Map(allColumns.map((column) => [column.id, column])),
@@ -364,7 +357,7 @@ const ChantierViewsControl: React.FC<
   );
 
   const filterKeys = useMemo(
-    () => Object.keys(keyOfFilter).sort(),
+    () => Object.keys(keyOfFilter),
     [keyOfFilter]
   );
 
@@ -375,7 +368,9 @@ const ChantierViewsControl: React.FC<
       initialViews
         .map(
           (view) =>
-            `${view.id}:${view.name}:${view.columns.join(",")}:${JSON.stringify(view.filters)}`
+            `${view.id}:${view.name}:${view.columns.join(",")}:${JSON.stringify(
+              view.filters
+            )}`
         )
         .join("|"),
     [initialViews]
@@ -388,37 +383,32 @@ const ChantierViewsControl: React.FC<
   const [columns, setColumns] = useState<string[]>(defaultColumns);
   const [filterDraft, setFilterDraft] = useState<ActiveFilters>({});
   const [name, setName] = useState("");
-  const [editingView, setEditingView] =
-    useState<ChantierView | null>(null);
+  const [editingView, setEditingView] = useState<ChantierView | null>(null);
   const [isPrivate, setIsPrivate] = useState(false);
   const [selectedUsers, setSelectedUsers] = useState<number[]>([]);
   const [availableUsers, setAvailableUsers] = useState<ViewUser[]>([]);
-  const [filterOptions, setFilterOptions] =
-    useState<Record<string, FilterOption[]>>({});
+  const [filterOptions, setFilterOptions] = useState<
+    Record<string, ExtendedFilterOption[]>
+  >({});
   const [isEditorOpen, setIsEditorOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isLoadingOptions, setIsLoadingOptions] = useState(false);
   const [isLoadingDetails, setIsLoadingDetails] = useState(false);
   const [optionsLoaded, setOptionsLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [draggedColumn, setDraggedColumn] =
-    useState<string | null>(null);
-  const [dragOverColumn, setDragOverColumn] =
-    useState<string | null>(null);
-  const [activeFilterKey, setActiveFilterKey] =
-    useState<string | null>(null);
-  const [deletingViewId, setDeletingViewId] =
-    useState<string | null>(null);
+  const [draggedColumn, setDraggedColumn] = useState<string | null>(null);
+  const [dragOverColumn, setDragOverColumn] = useState<string | null>(null);
+  const [activeFilterKey, setActiveFilterKey] = useState<string | null>(null);
+  const [deletingViewId, setDeletingViewId] = useState<string | null>(null);
 
-  const columnElementsRef = useRef(
-    new Map<string, HTMLDivElement>()
-  );
+  // État pour la suppression avec modale
+  const [viewToDelete, setViewToDelete] = useState<ChantierView | null>(null);
+
+  const columnElementsRef = useRef(new Map<string, HTMLDivElement>());
   const columnRefCallbacks = useRef(
     new Map<string, (element: HTMLDivElement | null) => void>()
   );
-  const previousColumnRectsRef = useRef(
-    new Map<string, DOMRect>()
-  );
+  const previousColumnRectsRef = useRef(new Map<string, DOMRect>());
   const draggedColumnRef = useRef<string | null>(null);
   const activeFiltersRef = useRef(activeFilters);
   const initialViewIdRef = useRef(initialViewId);
@@ -437,9 +427,7 @@ const ChantierViewsControl: React.FC<
       if (!Number.isInteger(id) || id <= 0) return;
 
       try {
-        const response =
-          await calendarConfigService.setLastChantierView(id);
-
+        const response = await calendarConfigService.setLastChantierView(id);
         if (response?.success === false) {
           throw new Error(
             "Impossible d'enregistrer la dernière vue sélectionnée."
@@ -458,9 +446,7 @@ const ChantierViewsControl: React.FC<
   const selectView = useCallback(
     (view: ChantierView) => {
       setSelectedId(view.id);
-      setColumns(
-        view.columns.length ? view.columns : defaultColumns
-      );
+      setColumns(view.columns.length ? view.columns : defaultColumns);
       setError(null);
       onViewChange(view);
       void persistLastChantierView(view);
@@ -482,15 +468,9 @@ const ChantierViewsControl: React.FC<
 
     setSelectedId(initialView.id);
     setColumns(
-      initialView.columns.length
-        ? initialView.columns
-        : defaultColumns
+      initialView.columns.length ? initialView.columns : defaultColumns
     );
-  }, [
-    initialViewsSignature,
-    initialViewId,
-    defaultColumns,
-  ]);
+  }, [initialViewsSignature, initialViewId, defaultColumns]);
 
   const selectedView = useMemo(
     () => views.find((view) => view.id === selectedId),
@@ -515,18 +495,9 @@ const ChantierViewsControl: React.FC<
     if (!fallback) return;
 
     setSelectedId(fallback.id);
-    setColumns(
-      fallback.columns.length ? fallback.columns : defaultColumns
-    );
+    setColumns(fallback.columns.length ? fallback.columns : defaultColumns);
     onViewChange(fallback);
-  }, [
-    selectedView,
-    initialViewId,
-    hasFilters,
-    views,
-    defaultColumns,
-    onViewChange,
-  ]);
+  }, [selectedView, initialViewId, hasFilters, views, defaultColumns, onViewChange]);
 
   const getColumnRef = useCallback((id: string) => {
     const cached = columnRefCallbacks.current.get(id);
@@ -560,8 +531,7 @@ const ChantierViewsControl: React.FC<
       if (Math.abs(deltaX) < 1 && Math.abs(deltaY) < 1) return;
 
       element.style.transition = "none";
-      element.style.transform =
-        `translate(${deltaX}px, ${deltaY}px)`;
+      element.style.transform = `translate(${deltaX}px, ${deltaY}px)`;
 
       void element.offsetHeight;
 
@@ -572,114 +542,108 @@ const ChantierViewsControl: React.FC<
       const handleTransitionEnd = (event: TransitionEvent) => {
         if (event.propertyName !== "transform") return;
         element.style.transition = "";
-        element.removeEventListener(
-          "transitionend",
-          handleTransitionEnd
-        );
+        element.removeEventListener("transitionend", handleTransitionEnd);
       };
 
-      element.addEventListener(
-        "transitionend",
-        handleTransitionEnd
-      );
+      element.addEventListener("transitionend", handleTransitionEnd);
     });
 
     return () => {
       const rects = new Map<string, DOMRect>();
-
       columnElementsRef.current.forEach((element, id) => {
         rects.set(id, element.getBoundingClientRect());
       });
-
       previousColumnRectsRef.current = rects;
     };
   }, [columns]);
 
-  const openEditor = useCallback(
-    (view?: ChantierView) => {
-      
-      const editableView =
-        view && !view.isEphemeral ? view : null;
+  const openEditor = useCallback((view?: ChantierView) => {
+    const editableView = view && !view.isEphemeral ? view : null;
 
-        
-      setEditingView(editableView);
-      setName(
-        view?.name === "Vue éphémère" ? "" : view?.name ?? ""
-      );
-      setIsPrivate(view?.isPrivate ?? false);
-      setSelectedUsers([]);
-      setFilterDraft(view?.filters ?? {});
-      setActiveFilterKey(null);
-      setError(null);
-      setOptionsLoaded(false);
-      setDetailsLoaded(false);
-      setIsEditorOpen(true);
-    },
-    []
-  );
+    setEditingView(editableView);
+    setName(view?.name === "Vue éphémère" ? "" : view?.name ?? "");
+    setIsPrivate(view?.isPrivate ?? false);
+    setSelectedUsers([]);
+    setFilterDraft(view?.filters ?? {});
+    setActiveFilterKey(null);
+    setError(null);
+    setOptionsLoaded(false);
+    setDetailsLoaded(false);
+    setIsEditorOpen(true);
+  }, []);
 
-  // 2. Chargement des utilisateurs et filtres
   useEffect(() => {
     if (!isEditorOpen) return;
 
     let cancelled = false;
-
     setIsLoadingOptions(true);
     setOptionsLoaded(false);
 
     Promise.all([
       employeeService.getAllUsersActif(),
-      ressourceService.getFilterOptionsDynamic(
-        "chantier-table",
-        filterKeys
-      ),
+      ressourceService.getFilterOptionsDynamic("chantier-table", filterKeys),
     ])
       .then(([usersResponse, filtersResponse]) => {
         if (cancelled) return;
 
-        const rawUsers = usersResponse?.data ?? usersResponse ?? [];
+        const usersEnvelope: unknown = usersResponse;
+        const rawUsers: unknown = isRecord(usersEnvelope)
+          ? usersEnvelope.data ?? usersEnvelope
+          : usersEnvelope;
 
         setAvailableUsers(
           Array.isArray(rawUsers)
             ? rawUsers
-                .map((user: any) => ({
-                  IdPersonnel: Number(user.Id ?? user.IdPersonnel),
-                  Nom: user.Nom ?? user.name ?? "",
-                  Prenom: user.Prenom ?? user.firstName,
-                }))
-                .filter((user: ViewUser) => user.IdPersonnel > 0)
+                .map(normalizeViewUser)
+                .filter((user): user is ViewUser => user !== null)
             : []
         );
 
+        const filtersEnvelope: unknown = filtersResponse;
+        const filtersData =
+          isRecord(filtersEnvelope) && isRecord(filtersEnvelope.data)
+            ? filtersEnvelope.data
+            : {};
         const payload =
-          filtersResponse?.data?.filters ??
-          filtersResponse?.data?.Filters ??
-          filtersResponse?.data?.filtres ??
-          filtersResponse?.data?.Filtres ??
-          filtersResponse?.data ??
-          {};
+          firstValue(filtersData, "filters", "Filters", "filtres", "Filtres") ??
+          filtersData;
 
-        const normalized: Record<string, FilterOption[]> = {};
+        const normalized: Record<string, ExtendedFilterOption[]> = {};
 
-        if (payload && typeof payload === "object") {
+        if (isRecord(payload)) {
           for (const [key, rawOptions] of Object.entries(payload)) {
             normalized[key] = Array.isArray(rawOptions)
               ? rawOptions
-                  .map((option: any) =>
-                    typeof option === "string"
-                      ? { value: option, label: option }
-                      : {
-                          value: String(
-                            option.value ?? option.Id ?? option.id ?? ""
-                          ),
-                          label:
-                            option.label ??
-                            option.Nom ??
-                            option.name ??
-                            String(option.value ?? option.Id ?? ""),
-                        }
+                  .map((option): ExtendedFilterOption | null => {
+                    if (typeof option === "string") {
+                      return { value: option, label: option, isActif: true };
+                    }
+                    if (!isRecord(option)) return null;
+
+                    const rawIsActif = firstValue(
+                      option,
+                      "isActif",
+                      "IsActif",
+                      "actif",
+                      "Actif"
+                    ) ?? true;
+                    const rawValue = firstValue(option, "value", "Id", "id");
+                    const rawLabel = firstValue(option, "label", "Nom", "name");
+                    const optionValue = String(rawValue ?? "");
+
+                    return {
+                      value: optionValue,
+                      label: typeof rawLabel === "string" ? rawLabel : optionValue,
+                      isActif:
+                        rawIsActif !== false &&
+                        rawIsActif !== "false" &&
+                        rawIsActif !== 0,
+                    };
+                  })
+                  .filter(
+                    (option): option is ExtendedFilterOption =>
+                      option !== null && option.value.length > 0
                   )
-                  .filter((option) => option.value)
               : [];
           }
         }
@@ -690,9 +654,7 @@ const ChantierViewsControl: React.FC<
       .catch((reason) => {
         if (cancelled) return;
         console.error("Erreur de chargement des options :", reason);
-        setError(
-          "Impossible de charger les utilisateurs ou les filtres."
-        );
+        setError("Impossible de charger les utilisateurs ou les filtres.");
       })
       .finally(() => {
         if (!cancelled) setIsLoadingOptions(false);
@@ -703,9 +665,7 @@ const ChantierViewsControl: React.FC<
     };
   }, [isEditorOpen, filterKeysSignature]);
 
-
-  // 3. Appel de l'API des colonnes disponibles + chargement des détails lors de l'ouverture de la modale
- useEffect(() => {
+  useEffect(() => {
     if (!isEditorOpen) return;
 
     let cancelled = false;
@@ -714,7 +674,6 @@ const ChantierViewsControl: React.FC<
     setIsLoadingDetails(true);
     setDetailsLoaded(false);
 
-    // En mode Création, force l'état `columns` à vide immédiatement
     if (!editingView) {
       setColumns([]);
       setFilterDraft({});
@@ -731,7 +690,6 @@ const ChantierViewsControl: React.FC<
       .then(([viewDetailsResponse, columnsResponse]) => {
         if (cancelled) return;
 
-        // Stockage dans la ref des colonnes disponibles
         if (columnsResponse) {
           const rawApiColumns = columnsResponse?.data ?? columnsResponse;
           if (Array.isArray(rawApiColumns)) {
@@ -741,7 +699,8 @@ const ChantierViewsControl: React.FC<
           }
         }
 
-        const availableIds = availableApiColumnsRef.current ?? Array.from(globalColumnsMap.keys());
+        const availableIds =
+          availableApiColumnsRef.current ?? Array.from(globalColumnsMap.keys());
 
         if (editingView && viewDetailsResponse) {
           if (viewDetailsResponse?.success === false) {
@@ -751,15 +710,14 @@ const ChantierViewsControl: React.FC<
             );
           }
 
-          const payload = viewDetailsResponse?.data ?? viewDetailsResponse;
+          const payload =
+            viewDetailsResponse?.data ?? viewDetailsResponse;
           const details = normalizeChantierView(payload);
 
-          // Filtrage strict : on garde les colonnes enregistrées qui existent dans l'API
           const validSelectedColumns = details.columns.filter((col) =>
             availableIds.includes(col)
           );
 
-          // Ne remplace PAS par `availableIds` si le tableau est vide !
           setColumns(validSelectedColumns);
 
           if (details.name !== "Vue sans nom") {
@@ -768,26 +726,23 @@ const ChantierViewsControl: React.FC<
 
           setFilterDraft(details.filters);
 
-          const planningVue =
-            payload?.planningVue ?? payload?.PlanningVue ?? payload;
-          const users =
-            payload?.utilisateursAutorises ??
-            payload?.UtilisateursAutorises ??
-            planningVue?.utilisateursAutorises ??
-            [];
-
-          const userIds = Array.isArray(users)
-            ? users
-                .map((user: any) =>
-                  Number(user?.Id ?? user?.IdPersonnel ?? user)
-                )
-                .filter((id: number) => Number.isFinite(id) && id > 0)
-            : [];
+          const payloadRecord = isRecord(payload) ? payload : {};
+          const planningVueValue = firstValue(
+            payloadRecord,
+            "planningVue",
+            "PlanningVue"
+          );
+          const planningVue = isRecord(planningVueValue)
+            ? planningVueValue
+            : payloadRecord;
+          const userIds = normalizeUserIds(
+            firstValue(payloadRecord, "utilisateursAutorises", "UtilisateursAutorises") ??
+              firstValue(planningVue, "utilisateursAutorises")
+          );
 
           setIsPrivate(userIds.length > 0);
           setSelectedUsers(userIds);
         } else {
-          // En mode Création, on s'assure impérativement d'avoir un tableau vide
           setColumns([]);
         }
 
@@ -813,22 +768,13 @@ const ChantierViewsControl: React.FC<
     };
   }, [isEditorOpen, editingView, globalColumnsMap]);
 
-  useEffect(() => {
-    console.log(columns, "columns");
-  }, [columns]);
-
-
-  // Colonnes non encore sélectionnées dans le formulaire
   const availableColumns = useMemo(
     () => allColumns.filter((column) => !columns.includes(column.id)),
     [allColumns, columns]
   );
 
   const availableColumnsByCategory = useMemo(() => {
-    const groups = new Map<
-      string,
-      typeof availableColumns
-    >();
+    const groups = new Map<string, typeof availableColumns>();
 
     for (const column of availableColumns) {
       const existing = groups.get(column.categoryLabel) ?? [];
@@ -849,25 +795,40 @@ const ChantierViewsControl: React.FC<
     [keyOfFilter]
   );
 
-  const leftFilterEntries = useMemo(
-    () => filterEntries.filter((_, index) => index % 2 === 0),
-    [filterEntries]
+  const hasViewPermission = useCallback(
+    (view: ChantierView): boolean => {
+      if (view.isPrivate) {
+        return (
+          !view.users ||
+          view.users.length === 0 ||
+          (userId !== undefined && view.users.includes(userId))
+        );
+      }
+
+      return hasPermission(220, 3);
+    },
+    [hasPermission, userId]
   );
 
-  const rightFilterEntries = useMemo(
-    () => filterEntries.filter((_, index) => index % 2 !== 0),
-    [filterEntries]
+  const isEditableView = useCallback(
+    (view?: ChantierView | null): boolean => {
+      if (!view || view.isEphemeral) return false;
+
+      return hasViewPermission(view);
+    },
+    [hasViewPermission]
   );
 
   const isDeletableView = useCallback(
-    (view?: ChantierView | null) =>
-      Boolean(
-        view &&
-          !view.isEphemeral && !view.isLocked &&
-          Number.isInteger(Number(view.id)) &&
-          Number(view.id) > 0
-      ),
-    []
+    (view?: ChantierView | null): boolean => {
+      if (!view || view.isEphemeral || view.isLocked) return false;
+
+      const viewIdNum = Number(view.id);
+      if (!Number.isInteger(viewIdNum) || viewIdNum <= 0) return false;
+
+      return hasViewPermission(view);
+    },
+    [hasViewPermission]
   );
 
   const moveColumn = useCallback((target: string) => {
@@ -906,13 +867,14 @@ const ChantierViewsControl: React.FC<
     setError(null);
 
     const filters = cleanFilters(filterDraft);
+    const userList = isPrivate
+      ? Array.from(new Set([userId, ...selectedUsers]))
+      : [];
 
     try {
       const payload = {
         planningVue: {
-          IdPlanningVue: editingView
-            ? Number(editingView.id)
-            : 0,
+          IdPlanningVue: editingView ? Number(editingView.id) : 0,
           IdPlanning: planningId,
           TypeVue: "chantier-table",
           LibellePlanningVue: name.trim(),
@@ -921,9 +883,7 @@ const ChantierViewsControl: React.FC<
           IdPlanningImage: null,
         },
         filtres: filters,
-        utilisateursAutorises: isPrivate
-          ? Array.from(new Set([userId, ...selectedUsers]))
-          : [],
+        utilisateursAutorises: userList,
       };
 
       const response = editingView
@@ -939,10 +899,7 @@ const ChantierViewsControl: React.FC<
         );
       }
 
-      const saved = normalizeChantierView(
-        response?.data ?? response
-      );
-
+      const saved = normalizeChantierView(response?.data ?? response);
       const savedId = editingView?.id || saved.id;
 
       if (
@@ -960,21 +917,19 @@ const ChantierViewsControl: React.FC<
         ...saved,
         id: savedId,
         name:
-          saved.name === "Vue sans nom"
-            ? name.trim()
-            : saved.name,
+          saved.name === "Vue sans nom" ? name.trim() : saved.name,
         columns: [...columns],
         filters,
         isPrivate,
+        users: userList,
       };
 
-      setViews((current) =>
-        editingView
-          ? current.map((view) =>
-              view.id === editingView.id ? next : view
-            )
-          : [...current, next]
-      );
+      const nextViews = editingView
+        ? views.map((view) => (view.id === editingView.id ? next : view))
+        : [...views, next];
+
+      setViews(nextViews);
+      onViewsListChange?.(nextViews);
 
       setIsEditorOpen(false);
       setEditingView(null);
@@ -1002,31 +957,21 @@ const ChantierViewsControl: React.FC<
     planningId,
     isPrivate,
     selectedUsers,
+    views,
+    onViewsListChange,
     selectView,
   ]);
 
   const deleteView = useCallback(
     async (target: ChantierView) => {
-      if (!isDeletableView(target) || deletingViewId || target.isLocked) return;
+      if (!isDeletableView(target) || deletingViewId || target.isLocked)
+        return;
 
       setDeletingViewId(target.id);
       setError(null);
 
       try {
-        const service = calendarConfigService as Record<string, any>;
-        const deleteFn =
-          service.deleteChantierVue ??
-          service.deletePlanningVue ??
-          service.deleteView;
-
-        if (typeof deleteFn !== "function") {
-          throw new Error(
-            "La méthode de suppression n'est pas disponible sur calendarConfigService."
-          );
-        }
-
-        const response = await deleteFn.call(
-          calendarConfigService,
+        const response = await calendarConfigService.deleteChantierVue(
           Number(target.id)
         );
 
@@ -1036,11 +981,9 @@ const ChantierViewsControl: React.FC<
           );
         }
 
-        const remaining = views.filter(
-          (view) => view.id !== target.id
-        );
-
+        const remaining = views.filter((view) => view.id !== target.id);
         setViews(remaining);
+        onViewsListChange?.(remaining);
 
         if (editingView?.id === target.id) {
           setIsEditorOpen(false);
@@ -1049,8 +992,7 @@ const ChantierViewsControl: React.FC<
 
         if (selectedId === target.id) {
           const fallback =
-            remaining.find((view) => !view.isEphemeral) ??
-            remaining[0];
+            remaining.find((view) => !view.isEphemeral) ?? remaining[0];
 
           if (fallback) {
             selectView(fallback);
@@ -1076,6 +1018,7 @@ const ChantierViewsControl: React.FC<
       isDeletableView,
       deletingViewId,
       views,
+      onViewsListChange,
       editingView,
       selectedId,
       selectView,
@@ -1084,38 +1027,18 @@ const ChantierViewsControl: React.FC<
     ]
   );
 
-  const groupCodesByRange = (options: FilterOption[]) => {
-    const groups: Record<string, FilterOption[]> = {};
+  const handleConfirmDelete = useCallback(async () => {
+    if (!viewToDelete) return;
+    const target = viewToDelete;
+    setViewToDelete(null);
+    await deleteView(target);
+  }, [viewToDelete, deleteView]);
 
-    for (const option of options) {
-      const num = parseInt(option.value, 10);
-      if (isNaN(num)) {
-        const fallbackKey = "Autres";
-        groups[fallbackKey] = groups[fallbackKey] || [];
-        groups[fallbackKey].push(option);
-        continue;
-      }
+  const isEditorLoading = isLoadingOptions || isLoadingDetails;
 
-      const thousands = Math.floor(num / 1000) * 1000;
-      const groupKey = `${thousands} - ${thousands + 999}`;
-      groups[groupKey] = groups[groupKey] || [];
-      groups[groupKey].push(option);
-    }
-
-    return groups;
-  };
-
-  const isEditorLoading =
-    isLoadingOptions || isLoadingDetails;
-
-  const renderFilterCard = (
-    [key, category]: (typeof filterEntries)[number]
-  ) => {
-
+  const renderFilterCard = ([key, category]: (typeof filterEntries)[number]) => {
     const options = filterOptions[key] || [];
     const values = filterDraft[key] || [];
-
-    if (key === "etat"){console.log(options, values);}
 
     const handleFilterChange = (nextValues: string[]) => {
       const normalizedValues =
@@ -1137,125 +1060,43 @@ const ChantierViewsControl: React.FC<
     };
 
     const toggleFilter = (categoryKey: string, value: string) => {
-      setFilterDraft((prev) => ({
-        ...prev,
-        [categoryKey]: (prev[categoryKey] || []).includes(value)
-          ? (prev[categoryKey] || []).filter((item) => item !== value)
-          : [...(prev[categoryKey] || []), value],
-      }));
+      setFilterDraft((prev) => {
+        const currentList = prev[categoryKey] || [];
+        const isSelected = currentList.includes(value);
+
+        const updatedList = isSelected
+          ? currentList.filter((item) => item !== value)
+          : [...currentList, value];
+
+        const next = { ...prev };
+
+        if (updatedList.length > 0) {
+          next[categoryKey] = updatedList;
+        } else {
+          delete next[categoryKey];
+        }
+
+        return next;
+      });
     };
-
-    if (key === "code" || key === "Code") {
-      const groupedCodes = groupCodesByRange(options);
-
-      const toggleGroup = (groupOptions: FilterOption[]) => {
-        const groupValues = groupOptions.map((opt) => String(opt.value));
-        const allSelected = groupValues.every((val) => values.includes(val));
-
-        setFilterDraft((prev) => {
-          const currentValues = prev[key] || [];
-          let nextValues: string[];
-
-          if (allSelected) {
-            // Désélectionner tout le groupe
-            nextValues = currentValues.filter((v) => !groupValues.includes(v));
-          } else {
-            // Ajouter tout le groupe sans doublons
-            nextValues = Array.from(new Set([...currentValues, ...groupValues]));
-          }
-
-          const next = { ...prev };
-          if (nextValues.length > 0) {
-            next[key] = nextValues;
-          } else {
-            delete next[key];
-          }
-          return next;
-        });
-      };
-
-      return (
-        <div key={category.label + '-group-' + Math.random()} className="min-w-0 space-y-3 rounded-xl border border-default p-3 bg-primary-bg/50">
-          <div className="flex items-center justify-between px-1">
-            <label className="text-xs font-semibold uppercase tracking-wider text-secondary">
-              {category.label} (Par tranche)
-            </label>
-            {values.length > 0 && (
-              <span className="flex h-5 min-w-5 items-center justify-center rounded-md bg-primary/10 px-1.5 text-[10px] font-semibold text-primary">
-                {values.length} sélectionné(s)
-              </span>
-            )}
-          </div>
-
-          {/* Boutons de sélection rapide par groupe/tranche */}
-          <div className="flex flex-wrap gap-2">
-            {Object.entries(groupedCodes).map(([groupLabel, groupOptions]) => {
-              const groupValues = groupOptions.map((opt) => String(opt.value));
-              const selectedCountInGroup = groupValues.filter((v) => values.includes(v)).length;
-              const isFullySelected = selectedCountInGroup === groupValues.length && groupValues.length > 0;
-              const isPartiallySelected = selectedCountInGroup > 0 && !isFullySelected;
-
-              return (
-                <button
-                  key={groupLabel}
-                  type="button"
-                  onClick={() => toggleGroup(groupOptions)}
-                  className={`
-                    cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-all
-                    ${
-                      isFullySelected
-                        ? "border-primary bg-primary text-white"
-                        : isPartiallySelected
-                          ? "border-primary/50 bg-primary/10 text-primary"
-                          : "border-default bg-secondary-bg/60 text-secondary hover:border-primary/40"
-                    }
-                  `}
-                >
-                  <span>Série {groupLabel}</span>
-                  <span className={`text-[10px] rounded-full px-1.5 py-0.2 ${isFullySelected ? "bg-white/20 text-white" : "bg-primary/10 text-primary"}`}>
-                    {selectedCountInGroup}/{groupOptions.length}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Combobox classique pour affiner au cas par cas si besoin */}
-          <Combobox
-            multiple={true}
-            options={options.map((option) => ({
-              value: String(option.value),
-              label: String(option.label),
-            }))}
-            value={values.map(String)}
-            onValueChange={(nextValues) => {
-              setFilterDraft((current) => {
-                const next = { ...current };
-                if (nextValues.length > 0) next[key] = nextValues;
-                else delete next[key];
-                return next;
-              });
-            }}
-            placeholder="Rechercher ou ajuster un code précis..."
-          />
-        </div>
-      );
-    }
 
     if (key === "etat") {
       return (
-        <React.Fragment key={category.label + '-group-' + Math.random()}> 
-          <div className="flex items-center justify-between gap-2 px-1 py-0.5">
+        <div
+          key={category.label + "-group-" + key}
+          className="min-w-0 space-y-2 rounded-xl border border-default bg-primary p-3"
+        >
+          <div className="flex items-center justify-between gap-2 px-0.5">
             <label className="text-xs font-semibold uppercase tracking-wider text-secondary">
               {category.label}
             </label>
             {values.length > 0 && (
-              <span className="flex h-5 min-w-5 items-center justify-center rounded-md bg-primary/10 px-1.5 text-[10px] font-semibold text-primary">
+              <span className="flex h-5 min-w-5 items-center justify-center rounded-md bg-primary-500/10 px-1.5 text-[10px] font-semibold text-primary">
                 {values.length}
               </span>
             )}
           </div>
-          <div className="flex flex-wrap gap-4" key={category.label + '-group-' + Math.random()}>
+          <div className="flex flex-wrap gap-2 pt-1">
             {options.map((option) => {
               const isSelected = values.includes(option.value) ?? false;
               return (
@@ -1264,38 +1105,57 @@ const ChantierViewsControl: React.FC<
                   type="button"
                   onClick={() => toggleFilter(key, option.value)}
                   className={`
-                    inline-flex items-center px-3 py-1.5 rounded-3xl text-xs font-medium
-                    transition-all duration-200 cursor-pointer
+                    inline-flex items-center px-3 py-1.5 rounded-full text-xs font-medium
+                    transition-all duration-200 cursor-pointer border
                     ${
                       isSelected
-                        ? "ring-1 ring-primary ring-offset-2 scale-105 bg-gray-100 text-gray-800"
-                        : "opacity-70 hover:opacity-100 hover:scale-105"
+                        ? "border-primary bg-primary-500 text-white shadow-sm"
+                        : "border-default bg-secondary/60 text-secondary hover:border-primary/40"
                     }
                   `}
                 >
                   {option.label}
-                  {isSelected && (
-                    <svg className="ml-1 h-3 w-3" fill="currentColor" viewBox="0 0 20 20">
-                      <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
-                    </svg>
-                  )}
+                  {isSelected && <Check className="ml-1.5 h-3 w-3" />}
                 </button>
               );
             })}
           </div>
-        </React.Fragment>
-        
+        </div>
       );
     }
 
+    const isPersonFilter =
+      key.includes("chargeAffaire") ||
+      key.includes("ChargeAffaire") ||
+      key.includes("chefChantier") ||
+      key.includes("ChefChantier") ;
+
+  
+
+    const comboboxOptions = options.map((option) => ({
+      value: String(option.value),
+      label: isPersonFilter ? String(option.label) + ' ( ' + String(option.value) + ' )' : String(option.label),
+      isActif: option.isActif !== false,
+      icon: isPersonFilter ? (
+        option.isActif !== false ? (
+          <UserCheck className="h-4 w-4 shrink-0 text-emerald-500" />
+        ) : (
+          <UserX className="h-4 w-4 shrink-0 text-amber-500/80" />
+        )
+      ) : undefined,
+    }));
+
     return (
-      <div key={category.label + '-group-' + Math.random()} className="min-w-0 space-y-1.5">
-        <div className="flex items-center justify-between gap-2 px-1 py-0.5">
+      <div
+        key={category.label + "-group-" + key}
+        className="min-w-0 space-y-2 rounded-xl border border-default bg-primary p-3"
+      >
+        <div className="flex items-center justify-between gap-2 px-0.5">
           <label className="text-xs font-semibold uppercase tracking-wider text-secondary">
             {category.label}
           </label>
           {values.length > 0 && (
-            <span className="flex h-5 min-w-5 items-center justify-center rounded-md bg-primary/10 px-1.5 text-[10px] font-semibold text-primary">
+            <span className="flex h-5 min-w-5 items-center justify-center rounded-md bg-primary-500/10 px-1.5 text-[10px] font-semibold text-primary">
               {values.length}
             </span>
           )}
@@ -1306,13 +1166,11 @@ const ChantierViewsControl: React.FC<
         ) : (
           <Combobox
             multiple={true}
-            options={options.map((option) => ({
-              value: String(option.value),
-              label: String(option.label),
-            }))}
+            options={comboboxOptions}
             value={values.map(String)}
             onValueChange={handleFilterChange}
             placeholder={`Rechercher ${category.label.toLowerCase()}...`}
+            showInactiveToggle={isPersonFilter}
           />
         )}
 
@@ -1337,7 +1195,7 @@ const ChantierViewsControl: React.FC<
         <div className="flex min-w-0 flex-wrap items-center gap-3">
           {!compact && (
             <div className="flex items-center gap-3">
-              <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+              <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-primary-500/10 text-primary">
                 <Globe2 className="h-5 w-5" />
               </div>
               <div className="min-w-0">
@@ -1365,30 +1223,31 @@ const ChantierViewsControl: React.FC<
                 ) : view.isPrivate ? (
                   <Lock className="h-3.5 w-3.5 text-primary" />
                 ) : (
-                  <GroupIcon className="text-primary"/>
+                  <GroupIcon className="text-primary" />
                 ),
                 badge: view.isPrivate ? "Privée" : undefined,
                 canDelete: isDeletableView(view),
+                canEdit: isEditableView(view),
               }))}
               value={selectedId}
               disabled={isSaving || deletingViewId !== null}
               onChange={(value) => {
-                const view = views.find(
-                  (item) => item.id === String(value)
-                );
+                const view = views.find((item) => item.id === String(value));
                 if (view) selectView(view);
               }}
               onEditOption={(option) => {
+                if (!option.canEdit) return;
                 const target = views.find((item) => item.id === String(option.id));
                 if (target) openEditor(target);
               }}
-              onAddOption={() => openEditor()}
+              onAddOption={hasPermission(220, 3) ? () => openEditor() : undefined}
               addOptionLabel="Créer une vue"
               onDeleteOption={(option) => {
-                const target = views.find(
-                  (item) => item.id === String(option.id)
-                );
-                if (target && !target.isLocked) void deleteView(target);
+                if (!option.canDelete) return;
+                const target = views.find((item) => item.id === String(option.id));
+                if (target) {
+                  setViewToDelete(target);
+                }
               }}
               deletingOptionId={deletingViewId}
               placeholder={
@@ -1396,28 +1255,27 @@ const ChantierViewsControl: React.FC<
                   ? "Sélectionner une vue"
                   : "Aucune vue enregistrée"
               }
-              illustrationImage={
-                (() => {
-                  const view = views.find((item) => item.id === selectedId);
-                  if (!view) return null;
+              illustrationImage={(() => {
+                const view = views.find((item) => item.id === selectedId);
+                if (!view) return null;
 
-                  if (view.isEphemeral) {
-                    return <Sparkles className="h-4 w-4 text-amber-500" />;
-                  }
-                  
-                  if (view.isPrivate) {
-                    return <Lock className="h-3.5 w-3.5 text-primary" />;
-                  }
+                if (view.isEphemeral) {
+                  return <Sparkles className="h-4 w-4 text-amber-500" />;
+                }
 
-                  return <GroupIcon className="text-primary" />;
-                })()
-              }
-              className="rounded-xl border-default bg-secondary-bg px-2 py-1.5"
+                if (view.isPrivate) {
+                  return <Lock className="h-3.5 w-3.5 text-primary" />;
+                }
+
+                return <GroupIcon className="text-primary" />;
+              })()}
+              className="rounded-xl border-default bg-secondary px-2 py-1.5"
             />
           </div>
         </div>
       </div>
 
+      {/* Modale d'édition / création de vue */}
       <Modal
         isOpen={isEditorOpen}
         onClose={() => !isSaving && setIsEditorOpen(false)}
@@ -1426,10 +1284,10 @@ const ChantierViewsControl: React.FC<
             ? "Modifier la vue du tableau"
             : "Créer une vue du tableau"
         }
-        className="w-[98vw] max-w-8xl overflow-hidden"
+        className="w-[98vw] max-w-7xl overflow-hidden"
       >
         <div className="flex max-h-[85vh] flex-col">
-          <div className="flex-1 space-y-6 overflow-y-auto px-5 py-5 sm:px-7 sm:py-6">
+          <div className="flex-1 space-y-5 overflow-y-auto px-5 py-5 sm:px-6 sm:py-6">
             {error && (
               <div
                 role="alert"
@@ -1444,117 +1302,123 @@ const ChantierViewsControl: React.FC<
               <LoadingMessage message="Chargement des données de la vue..." />
             )}
 
-            <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-12">              
-              <section className="min-w-0 rounded-2xl border border-default bg-secondary-bg/40 p-4 sm:p-5 xl:col-span-5">
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-semibold uppercase tracking-wider text-secondary">
-                    Nom de la vue *
-                  </label>
-                  <span className="text-xs text-secondary">
-                    {name.length}/100
-                  </span>
-                </div>
+            {/* En-tête : Nom & Visibilité dans un cadre (lg:col-span-5) + Utilisateurs autorisés dans l'autre (lg:col-span-7) */}
+            <div className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-12">
+              {/* Cadre 1 : Nom de la vue + Visibilité */}
+              <section
+                className={`flex flex-col justify-between min-w-0 rounded-2xl border border-default bg-secondary/40 p-4 transition-all lg:col-span-7 `}
+              >
+                <div className="grid grid-cols-1 items-end gap-4 sm:grid-cols-12">
+                  {/* Input : Nom de la vue */}
+                  <div className="sm:col-span-7">
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-semibold uppercase tracking-wider text-secondary">
+                        Nom de la vue *
+                      </label>
+                      <span className="text-xs text-secondary">
+                        {name.length}/100
+                      </span>
+                    </div>
 
-                {isLoadingDetails ? (
-                  <Skeleton className="mt-3 h-11 w-full" />
-                ) : (
-                  <input
-                    value={name}
-                    onChange={(event) => setName(event.target.value)}
-                    placeholder="Ex. Suivi des chantiers en cours"
-                    maxLength={100}
-                    className="mt-3 w-full rounded-xl border border-default bg-primary-bg px-4 py-3 text-sm text-primary outline-none focus:border-primary focus:ring-4 focus:ring-primary/10"
-                    autoFocus
-                  />
-                )}
+                    {isLoadingDetails ? (
+                      <Skeleton className="mt-1.5 h-9 w-full" />
+                    ) : (
+                      <input
+                        value={name}
+                        onChange={(event) => setName(event.target.value)}
+                        placeholder="Ex. Suivi des chantiers en cours"
+                        maxLength={100}
+                        className="mt-1.5 w-full rounded-xl border border-default bg-primary px-3 py-2 text-sm text-primary outline-none focus:border-primary focus:ring-2 focus:ring-primary/10"
+                        autoFocus
+                      />
+                    )}
+                  </div>
+
+                  {/* Boutons : Visibilité */}
+                  <div className="sm:col-span-5">
+                    <span className="block text-xs font-semibold uppercase tracking-wider text-secondary mb-1.5">
+                      Visibilité
+                    </span>
+
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setIsPrivate(false)}
+                        disabled={isLoadingDetails}
+                        className={`cursor-pointer flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium transition-all ${
+                          !isPrivate
+                            ? "border-primary bg-primary-500 text-white"
+                            : "border-default bg-primary text-secondary hover:bg-secondary"
+                        }`}
+                      >
+                        <GroupIcon className="h-3.5 w-3.5 shrink-0" />
+                        <span className="truncate">Publique</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setIsPrivate(true)}
+                        disabled={isLoadingDetails}
+                        className={`cursor-pointer flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium transition-all ${
+                          isPrivate
+                            ? "border-primary bg-primary-500 text-white"
+                            : "border-default bg-primary text-secondary hover:bg-secondary"
+                        }`}
+                      >
+                        <Lock className="h-3.5 w-3.5 shrink-0" />
+                        <span className="truncate">Privée</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
               </section>
 
-              <section className="min-w-0 rounded-2xl border border-default bg-secondary-bg/40 p-4 sm:p-5 xl:col-span-7">
-                <div className="flex items-center justify-between gap-3">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-secondary">
-                    Visibilité
-                  </span>
-                  <span className="text-xs font-semibold text-primary">
-                    {isPrivate ? "Accès restreint" : "Accès public"}
-                  </span>
-                </div>
+              {/* Cadre 2 : Sélection des utilisateurs autorisés (S'affiche uniquement si privée) */}
+              {isPrivate && (
+                <section className="flex flex-col justify-between min-w-0 rounded-2xl border border-default bg-secondary/40 p-4 lg:col-span-5">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-semibold uppercase tracking-wider text-secondary">
+                        Utilisateurs autorisés
+                      </label>
+                      <span className="text-xs font-semibold text-primary">
+                        {selectedUsers.length} sélectionné(s)
+                      </span>
+                    </div>
 
-                <div className="mt-3 grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setIsPrivate(false)}
-                    disabled={isLoadingDetails}
-                    className={`cursor-pointer flex items-center justify-center gap-2 rounded-xl border p-3 text-sm ${
-                      !isPrivate
-                        ? "border-primary bg-primary text-white"
-                        : "border-default bg-primary-bg text-secondary"
-                    }`}
-                  >
-                    <GroupIcon className="h-4 w-4" />
-                    Partagée
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIsPrivate(true)}
-                    disabled={isLoadingDetails}
-                    className={`cursor-pointer flex items-center justify-center gap-2 rounded-xl border p-3 text-sm ${
-                      isPrivate
-                        ? "border-primary bg-primary text-white"
-                        : "border-default bg-primary-bg text-secondary"
-                    }`}
-                  >
-                    <Lock className="h-4 w-4" />
-                    Privée
-                  </button>
-                </div>
-              </section>
+                    <div className="mt-1">
+                      {isLoadingOptions ? (
+                        <Skeleton className="h-10 w-full rounded-xl" />
+                      ) : (
+                        <Combobox
+                          multiple={true}
+                          options={availableUsers
+                            .filter((user) => user.IdPersonnel !== userId)
+                            .map((user) => ({
+                              value: String(user.IdPersonnel),
+                              label: `${user.Nom} ${user.Prenom ?? ""} (${user.IdPersonnel})`.trim(),
+                            }))}
+                          value={selectedUsers.map(String)}
+                          onValueChange={(nextValues) =>
+                            setSelectedUsers(nextValues.map(Number))
+                          }
+                          placeholder="Rechercher un collaborateur..."
+                        />
+                      )}
+                    </div>
+                  </div>
+                </section>
+              )}
             </div>
 
-            {isPrivate && (
-              <section className="rounded-2xl border border-primary/30 bg-primary/5 p-4 sm:p-5">
-                <div className="mb-3 flex items-center justify-between gap-3">
-                  <div>
-                    <h3 className="text-sm font-semibold text-primary">
-                      Utilisateurs autorisés
-                    </h3>
-                    <p className="text-xs text-secondary">
-                      Sélectionnez les collaborateurs autorisés.
-                    </p>
-                  </div>
-                  <span className="text-xs font-semibold text-primary">
-                    {selectedUsers.length} sélectionné(s)
-                  </span>
-                </div>
-
-                {isLoadingOptions ? (
-                  <Skeleton className="h-10 w-full rounded-xl" />
-                ) : (
-                  <Combobox
-                    multiple={true}
-                    options={availableUsers
-                      .filter((user) => user.IdPersonnel !== userId)
-                      .map((user) => ({
-                        value: String(user.IdPersonnel),
-                        label: `${user.Nom} ${user.Prenom ?? ""} (${user.IdPersonnel})`.trim(),
-                      }))}
-                    value={selectedUsers.map(String)}
-                    onValueChange={(nextValues) =>
-                      setSelectedUsers(nextValues.map(Number))
-                    }
-                    placeholder="Rechercher un collaborateur..."
-                  />
-                )}
-              </section>
-            )}
-
+            {/* Layout principal : Colonnes (col-span-7) & Filtres (col-span-5) */}
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-              <section className="rounded-2xl border border-default bg-secondary-bg/50 p-4 sm:p-5 lg:col-span-5">
+              <section className="rounded-2xl border border-default bg-secondary/50 p-4 sm:p-5 lg:col-span-7">
                 <div className="mb-4 flex items-center justify-between gap-3">
                   <div>
                     <h3 className="text-sm font-semibold text-primary">
                       Colonnes affichées et ordre
                     </h3>
-                    <p className="mt-1 text-xs text-secondary">
+                    <p className="mt-0.5 text-xs text-secondary">
                       Glissez les colonnes ou utilisez les flèches.
                     </p>
                   </div>
@@ -1567,7 +1431,7 @@ const ChantierViewsControl: React.FC<
                   <Skeleton className="h-64 w-full" />
                 ) : (
                   <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-12">
-                    <div className="min-w-0 rounded-xl border border-default bg-primary-bg p-3 lg:col-span-5">
+                    <div className="min-w-0 rounded-xl border border-default bg-primary p-3 lg:col-span-5">
                       <div className="mb-3 flex items-center justify-between">
                         <span className="text-xs font-semibold text-secondary">
                           Disponibles ({availableColumns.length})
@@ -1607,7 +1471,7 @@ const ChantierViewsControl: React.FC<
                                           : [...current, column.id]
                                       )
                                     }
-                                    className="cursor-pointer inline-flex items-center gap-1 rounded-lg border border-dashed border-default px-2 py-1.5 text-xs text-primary hover:border-primary hover:bg-primary/5"
+                                    className="cursor-pointer inline-flex items-center gap-1 rounded-lg border border-dashed border-default px-2 py-1.5 text-xs text-primary hover:border-primary hover:bg-primary-500/5"
                                   >
                                     <Plus className="h-3.5 w-3.5" />
                                     {column.label}
@@ -1626,7 +1490,7 @@ const ChantierViewsControl: React.FC<
                       </div>
                     </div>
 
-                    <div className="min-w-0 rounded-xl border border-default bg-primary-bg p-3 lg:col-span-7">
+                    <div className="min-w-0 rounded-xl border border-default bg-primary p-3 lg:col-span-7">
                       <div className="mb-3 flex items-center justify-between">
                         <span className="text-xs font-semibold text-secondary">
                           Ordre d'affichage ({columns.length})
@@ -1661,7 +1525,9 @@ const ChantierViewsControl: React.FC<
                               onDragLeave={(event) => {
                                 if (
                                   !(event.relatedTarget instanceof Node) ||
-                                  !event.currentTarget.contains(event.relatedTarget)
+                                  !event.currentTarget.contains(
+                                    event.relatedTarget
+                                  )
                                 ) {
                                   setDragOverColumn(null);
                                 }
@@ -1673,10 +1539,10 @@ const ChantierViewsControl: React.FC<
                               }}
                               className={`flex min-w-0 items-center gap-2 rounded-xl border px-2 py-2 text-sm ${
                                 draggedColumn === id
-                                  ? "border-primary bg-primary/10 opacity-50"
+                                  ? "border-primary bg-primary-500/10 opacity-50"
                                   : dragOverColumn === id
-                                    ? "border-primary bg-primary/10"
-                                    : "border-default bg-secondary-bg/30"
+                                  ? "border-primary bg-primary-500/10"
+                                  : "border-default bg-secondary/30"
                               }`}
                             >
                               <button
@@ -1699,7 +1565,7 @@ const ChantierViewsControl: React.FC<
                                 <GripVertical className="h-4 w-4" />
                               </button>
 
-                              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-primary/10 text-xs font-semibold text-primary">
+                              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-primary-500/10 text-xs font-semibold text-primary">
                                 {index + 1}
                               </span>
 
@@ -1707,7 +1573,7 @@ const ChantierViewsControl: React.FC<
                                 {column.label}
                               </span>
 
-                              <span className="hidden shrink-0 rounded-md bg-primary-bg px-2 py-0.5 text-[10px] text-xs font-semibold uppercase tracking-wide text-secondary sm:inline-block">
+                              <span className="hidden shrink-0 rounded-md bg-primary px-2 py-0.5 text-[10px] text-xs font-semibold uppercase tracking-wide text-secondary sm:inline-block">
                                 {column.categoryLabel}
                               </span>
 
@@ -1736,7 +1602,8 @@ const ChantierViewsControl: React.FC<
                                   disabled={index === columns.length - 1}
                                   onClick={() =>
                                     setColumns((current) => {
-                                      if (index >= current.length - 1) return current;
+                                      if (index >= current.length - 1)
+                                        return current;
                                       const next = [...current];
                                       [next[index], next[index + 1]] = [
                                         next[index + 1],
@@ -1753,9 +1620,11 @@ const ChantierViewsControl: React.FC<
                                 <button
                                   type="button"
                                   onClick={() =>
-                                    setColumns((current) =>
-                                      current.filter((item) => item !== id)
-                                    )
+                                    setColumns((current) => {
+                                      return current.filter(
+                                        (item) => item !== id
+                                      );
+                                    })
                                   }
                                   aria-label={`Retirer ${column.label}`}
                                   className="cursor-pointer rounded p-1 text-secondary hover:bg-red-50 hover:text-red-600"
@@ -1778,7 +1647,8 @@ const ChantierViewsControl: React.FC<
                 )}
               </section>
 
-              <section className="rounded-2xl border border-default bg-secondary-bg/50 p-4 sm:p-5 lg:col-span-7">
+              {/* Section Filtres : Affichage vertical uniquement */}
+              <section className="rounded-2xl border border-default bg-secondary/50 p-4 sm:p-5 lg:col-span-5">
                 <div className="mb-4 flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3">
                     <SlidersHorizontal className="h-5 w-5 text-primary" />
@@ -1791,32 +1661,27 @@ const ChantierViewsControl: React.FC<
                       </p>
                     </div>
                   </div>
-                  <span className="rounded-full bg-primary px-2.5 py-1 text-xs font-semibold text-white">
+                  <span className="rounded-full bg-primary-500 px-2.5 py-1 text-xs font-semibold text-white">
                     {selectedFilterCount}
                   </span>
                 </div>
 
                 {isLoadingOptions ? (
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    {Array.from({ length: 6 }, (_, index) => (
+                  <div className="flex flex-col gap-3">
+                    {Array.from({ length: 4 }, (_, index) => (
                       <Skeleton key={index} className="h-16 w-full" />
                     ))}
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 items-start gap-3 md:grid-cols-2">
-                    <div className="flex min-w-0 flex-col gap-3">
-                      {leftFilterEntries.map(renderFilterCard)}
-                    </div>
-                    <div className="flex min-w-0 flex-col gap-3">
-                      {rightFilterEntries.map(renderFilterCard)}
-                    </div>
+                  <div className="flex flex-col gap-3">
+                    {filterEntries.map(renderFilterCard)}
                   </div>
                 )}
               </section>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-default bg-primary-bg px-5 py-4 sm:px-7">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-default bg-primary px-5 py-4 sm:px-7">
             <div className="text-xs text-red-600">
               {columns.length === 0 && detailsLoaded
                 ? "Sélectionnez au moins une colonne."
@@ -1828,7 +1693,7 @@ const ChantierViewsControl: React.FC<
                 type="button"
                 disabled={isSaving}
                 onClick={() => setIsEditorOpen(false)}
-                className="rounded-xl border border-default px-4 py-2.5 text-sm text-secondary hover:bg-secondary-bg disabled:opacity-50"
+                className="rounded-xl border border-default px-4 py-2.5 text-sm text-secondary hover:bg-secondary disabled:opacity-50"
               >
                 Annuler
               </button>
@@ -1843,7 +1708,7 @@ const ChantierViewsControl: React.FC<
                   !userId
                 }
                 onClick={() => void saveView()}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-white hover:bg-primary-dark disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary-500 px-5 py-2.5 text-sm font-semibold text-white hover:bg-primary-500-dark disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {isSaving || isEditorLoading ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -1853,10 +1718,51 @@ const ChantierViewsControl: React.FC<
                 {isSaving
                   ? "Enregistrement..."
                   : isEditorLoading
-                    ? "Chargement..."
-                    : "Enregistrer la vue"}
+                  ? "Chargement..."
+                  : "Enregistrer la vue"}
               </button>
             </div>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Modale de confirmation de suppression */}
+      <Modal
+        isOpen={viewToDelete !== null}
+        onClose={() => setViewToDelete(null)}
+        title="Confirmer la suppression"
+        className="max-w-md"
+      >
+        <div className="space-y-4 px-5 py-4">
+          <p className="text-sm text-secondary">
+            Êtes-vous sûr de vouloir supprimer la vue{" "}
+            <span className="font-semibold text-primary">
+              "{viewToDelete?.name}"
+            </span>{" "}
+            ? Cette action est irréversible.
+          </p>
+
+          <div className="flex justify-end gap-3 pt-2">
+            <button
+              type="button"
+              onClick={() => setViewToDelete(null)}
+              disabled={deletingViewId !== null}
+              className="cursor-pointer rounded-xl border border-default px-4 py-2 text-sm font-medium text-secondary hover:bg-secondary disabled:opacity-50"
+            >
+              Annuler
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void handleConfirmDelete()}
+              disabled={deletingViewId !== null}
+              className="cursor-pointer inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50"
+            >
+              {deletingViewId !== null && (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              )}
+              Supprimer
+            </button>
           </div>
         </div>
       </Modal>

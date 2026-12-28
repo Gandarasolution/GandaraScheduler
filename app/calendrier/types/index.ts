@@ -29,6 +29,14 @@ export interface Equipe {
   Id: number;
   /** Libellé de l'équipe (LibelleEquipe) */
   Nom: string;  
+  isLocked?: {
+    /** Indique si l'équipe est verrouillée (non modifiable) */
+    status: boolean;
+    /** Date et heure du dernier verrouillage/déverrouillage */
+    expiresAt: number;
+    updatedById?: number | null;
+    updatedByNom?: string | null;
+  }
 }
 
 
@@ -108,6 +116,13 @@ export interface TagsManagerState {
   };
 }
 
+export interface DroitsRessource {
+  canAdd: boolean;
+  canEdit: boolean;
+  canDelete: boolean;
+  canView: boolean;
+}
+
 export interface BaseItemCategory{
   id: number;
   name: string;
@@ -120,19 +135,23 @@ interface BaseItem {
   CouleurBordurePlanningRessource: string;
   CouleurTextePlanningRessource: string;
   CodePlanningRessource: string;
-  Image?: ImageType;
+  Image: ImageType | null;
   defaultDescription?: string;
   Etiquettes?: Tag[];
-  Adresse?: string;
+  EstPlanifiablePlanningRessource?: boolean;
+  droits: DroitsRessource;
 }
 
 export interface ChantierItem extends BaseItem {
-  Type: "Projet";
+  Type: "Chantier";
   Identifiant: number;
   PoleActivite: string;
   Etat: string;
+  AdresseChantier: string;
   ChargeAffaire: string;
   ChefChantier: string;
+  NumeroChargeAffaire: string;
+  NumeroChefChantier: string;
   DateOS: string;
   DateFin: string;
   TM: number;
@@ -168,12 +187,25 @@ export type ImageType = {
   image: string;
 };
 
+export interface AppointmentState {
+  IdPlanningEtat: number | string;
+  IdTypeDocument: number | string;
+  EstVerrouillePlanningEtat: number | string | boolean;
+  EstHachurePlanningEtat: number | string | boolean;
+  LibellePlanningEtat: string;
+  ActifPlanningEtat?: number | string | boolean | null;
+  CouleurFondPlanningEtat: string | null;
+  CouleurBordurePlanningEtat: string | null;
+  CouleurTextePlanningEtat: string | null;
+  Image?: ImageType | null;
+}
+
 /**
  * Interface représentant un rendez-vous/événement dans le calendrier
  * Simplifié pour ne contenir que les attributs spécifiques à chaque instance
  * @interface Appointment
  */
-export interface Appointment{
+export interface Appointment {
   /** Identifiant unique du rendez-vous */
   IdPlanningEvenement: number;
   /** Description spécifique du rendez-vous */
@@ -189,33 +221,89 @@ export interface Appointment{
   /** Étiquette sélectionnée pour ce rendez-vous (optionnel) */
   Etiquette?: Tag;
   EtapeValidation?: string; // Étape de validation du rendez-vous (ex: "En attente", "Validé", etc.)
-  isReadOnly?: boolean; // Indique si le rendez-vous est en lecture seule (non modifiable)
   /** Indice de priorité pour le chevauchement (nombre plus élevé = au-dessus de la pile) */
   PlanningEvenementPriorite?: number;
-  
+
   isLocked: boolean; // Indique si le rendez-vous est verrouillé (non modifiable)
+
+  Etat?: AppointmentState;
 }
 
-/**
- * Champs disponibles dans la carte d'un rendez-vous sur mobile.
- * Les valeurs sont volontairement stables afin de pouvoir être utilisées
- * directement par le futur endpoint de configuration.
- */
-export type MobileAppointmentField =
-  | 'LibellePlanningRessource'
-  | 'Type'
-  | 'DebutPlanningEvenement'
-  | 'FinPlanningEvenement'
-  | 'AnnotationPlanningEvenement'
-  | 'IdEmploye'
-  | 'EtapeValidation'
-  | 'Etiquette'
-  | 'ChefChantier'
-  | 'ChargeAffaire';
 
-export interface MobileAppointmentDisplayConfig {
-  primaryFields: MobileAppointmentField[];
-  secondaryFields: MobileAppointmentField[];
+export interface AppointmentDisplayConfig {
+  primaryFields: string[];
+  secondaryFields: string[];
+  primaryFieldRows?: string[][];
+  secondaryFieldRows?: string[][];
+  secondaryImageSplitIndex?: number;
+  specialFields?: string[];
+  /** Libellés renvoyés avec la configuration, indexés par code de champ. */
+  fieldLabels?: Record<string, string>;
+}
+
+export type AppointmentDisplayConfigByType = Record<TypeEvenement, AppointmentDisplayConfig>;
+
+export const APPOINTMENT_DISPLAY_TYPES = [
+  { value: 'Chantier', label: 'Chantier' },
+  { value: 'SocialRubriquePaie', label: 'Rubrique sociale' },
+  { value: 'PlanningRubriquePersonnalise', label: 'Rubrique personnalisée' },
+] as const;
+
+export type AppointmentDisplayType = (typeof APPOINTMENT_DISPLAY_TYPES)[number]['value'];
+export type TypeEvenement = AppointmentDisplayType;
+export type TypeSupport = 'MOBILE' | 'PC';
+
+export interface PlanningChamp {
+  code: string;
+  estCaractereSpecial: boolean;
+  libelle: string;
+}
+
+export interface PlanningZoneConfig {
+  ligneMax: number;
+  positionMax: number;
+  lignes: PlanningChamp[][];
+}
+
+export interface PlanningEventConfigMobile {
+  primaryFields: PlanningZoneConfig;
+  secondaryFields: PlanningZoneConfig;
+}
+
+export interface PlanningEventConfigPC {
+  pcFields: PlanningZoneConfig;
+}
+
+export interface PlanningAffichageApiResponse {
+  typeSupport: TypeSupport;
+  availableFields: PlanningChamp[];
+  limits: {
+    Mobile_primary?: { ligneMax: number; positionMax: number };
+    Mobile_secondary?: { ligneMax: number; positionMax: number };
+    PC?: { ligneMax: number; positionMax: number };
+  };
+  configs:
+    | PlanningEventConfigMobile
+    | PlanningEventConfigPC
+    | Partial<Record<TypeEvenement, PlanningEventConfigMobile | PlanningEventConfigPC>>;
+}
+
+export interface AppointmentFieldOption {
+  Id: number;
+  Libelle: string;
+  Code: string;
+  CaractereSpecial: boolean;
+}
+
+export interface AppointmentFieldPlacement {
+  CodeChamp: string;
+  Ligne: number;
+  Position: number;
+}
+
+export interface PcAppointmentDisplaySettings {
+  fields: AppointmentFieldOption[];
+  config: AppointmentFieldPlacement[];
 }
 
 
@@ -236,7 +324,7 @@ export interface Filter {
   /** Type de filtre à appliquer */
   type: FilterType;
   /** Valeur du filtre */
-  value: any;
+  value: unknown;
 }
 
 /**
@@ -287,7 +375,7 @@ export interface DimensionItem {
   name: string;
   avatar?: string;
   groupId?: number;
-  data?: any; // Données additionnelles spécifiques à la dimension
+  data?: unknown; // Données additionnelles spécifiques à la dimension
 }
 
 
@@ -302,62 +390,6 @@ export interface HistoryAction {
   createdAppointments?: Appointment[]; // Pour les RDV créés lors d'un resize split
 } 
 
-/**
- * Rôles disponibles dans l'application
- * @type UserRole
- */
-export type UserRole = 'admin' | 'manager' | 'user' | 'viewer';
-
-/**
- * Permissions pour les actions sur les rubriques sociales
- * @interface SocialPermissions
- */
-export interface SocialPermissions {
-  /** Peut voir les rubriques sociales */
-  canView: boolean;
-  /** Peut créer des événements de rubriques sociales */
-  canCreate: boolean;
-  /** Peut éditer les événements de rubriques sociales */
-  canEdit: boolean;
-  /** Peut supprimer les événements de rubriques sociales */
-  canDelete: boolean;
-}
-
-/**
- * Permissions pour les actions sur les chantiers
- * @interface ChantierPermissions
- */
-export interface ChantierPermissions {
-  /** Peut voir les chantiers */
-  canView: boolean;
-  /** Peut créer des chantiers */
-  canCreate: boolean;
-  /** Peut éditer les chantiers */
-  canEdit: boolean;
-  /** Peut supprimer les chantiers */
-  canDelete: boolean;
-}
-
-/**
- * Structure complète des permissions utilisateur
- * @interface UserPermissions
- */
-export interface UserPermissions {
-  /** Permissions sur les rubriques sociales */
-  social: SocialPermissions;
-  /** Permissions sur les chantiers */
-  chantier: ChantierPermissions;
-  /** Peut voir tous les calendriers */
-  canViewAllCalendars: boolean;
-  /** Peut éditer son propre calendrier */
-  canEditOwnCalendar: boolean;
-  /** Peut éditer tous les calendriers */
-  canEditAllCalendars: boolean;
-  /** Peut accéder à la vue rubrique sociale (paie) */
-  canAccessSocialView: boolean;
-  /** Peut accéder à la vue événements manuels */
-  canAccessManualEventsView: boolean;
-}
 
 /**
  * Interface représentant un utilisateur
@@ -385,6 +417,20 @@ export interface User{
   Image?: string;
   /** Statut actif de l'utilisateur (défaut: true) */
   Actif?: boolean;
+  isActif?: boolean;
+  isResponsable?: boolean;
+  IdEquipe?: number | null;
+  /** Indique si l'utilisateur est verrouillé (non modifiable) */
+  isLocked?: {
+    /** Statut de verrouillage */
+    status: boolean;
+    /** Timestamp du dernier verrouillage/déverrouillage (en ms) */
+    expiresAt?: number;
+    /** ID du personnel ayant verrouillé l'élément */
+    updatedById?: number | null;
+    /** Nom complet du personnel ayant verrouillé l'élément */
+    updatedByNom?: string | null;
+  };
 }
 
 
@@ -400,11 +446,32 @@ export interface Notification {
 
 
 export interface DayType {
-  Id: string;
+  Code: string;
   Libelle: string;
   CouleurFond: string;
   CouleurTexte: string;
   isBold: boolean;
   isItalic: boolean;
   isLocked: boolean;
+  viewDay: boolean;
+  IdPlanningVue?: number | null;
+  priorite: number | null;
 }
+
+export type {
+  ApiOperationResult,
+  ControlPanelActionResult,
+  DayManagementCategory,
+  DayManagementSetting,
+  DayTypeSettings,
+  NewDayTypePayload,
+  NonWorkingDate,
+  NonWorkingDateDisplay,
+  NonWorkingDatesSettings,
+  TeamManagementCategory,
+  TeamAssignment,
+  TeamManagementEmployee,
+  TeamManagementSetting,
+  TeamMembersSettings,
+  TeamSettings,
+} from "./controlPanel";

@@ -679,7 +679,16 @@
   }
 }
 
+
+html,
 body {
+  width: 100%;
+  min-height: 100%;
+  margin: 0;
+}
+
+body {
+  overflow: hidden;
   background: var(--background);
   color: var(--foreground);
 }
@@ -708,6 +717,28 @@ input[type="date"] { font-variant-numeric: tabular-nums; }
   overscroll-behavior-y: contain;
 }
 
+.portrait-only-overlay {
+  display: none;
+}
+
+.calendar-rows-grabbing .appointment-item {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+@media screen and (orientation: landscape) and (pointer: coarse) {
+  .portrait-only-overlay {
+    display: flex;
+    background-color: var(--bg-card, #ffffff) !important;
+  }
+}
+
+@media screen and (min-width: 768px) and (max-width: 1200px) and (pointer: coarse) {
+  html {
+    font-size: 18px;
+  }
+}
+
 
 /* ================================================== */
 /* 4. CLASSES UTILITAIRES (Syntaxe Tailwind v4)      */
@@ -716,7 +747,7 @@ input[type="date"] { font-variant-numeric: tabular-nums; }
 // ══════════════════════════════════════════════════════════════════════════
 // BACKGROUNDS (Couleurs de marque)
 // ══════════════════════════════════════════════════════════════════════════
-@utility bg-primary-50 { background-color: var(--color-primary-50) !important; }
+@utility bg-primary-50  { background-color: var(--color-primary-50) !important; }
 @utility bg-primary-100 { background-color: var(--color-primary-100) !important; }
 @utility bg-primary-200 { background-color: var(--color-primary-200) !important; }
 @utility bg-primary-300 { background-color: var(--color-primary-300) !important; }
@@ -727,8 +758,20 @@ input[type="date"] { font-variant-numeric: tabular-nums; }
 @utility bg-primary-800 { background-color: var(--color-primary-800) !important; }
 @utility bg-primary-900 { background-color: var(--color-primary-900) !important; }
 
-// Alias pour compatibilité (recommandé : utiliser bg-primary-500)
-@utility bg-primary { background-color: var(--color-primary-500) !important; }
+
+
+@utility bg-primary-50  { background-color: var(--color-primary-50) !important; }
+@utility bg-primary-100 { background-color: var(--color-primary-100) !important; }
+@utility bg-primary-200 { background-color: var(--color-primary-200) !important; }
+@utility bg-primary-300 { background-color: var(--color-primary-300) !important; }
+@utility bg-primary-400 { background-color: var(--color-primary-400) !important; }
+@utility bg-primary-500 { background-color: var(--color-primary-500) !important; }
+@utility bg-primary-600 { background-color: var(--color-primary-600) !important; }
+@utility bg-primary-700 { background-color: var(--color-primary-700) !important; }
+@utility bg-primary-800 { background-color: var(--color-primary-800) !important; }
+@utility bg-primary-900 { background-color: var(--color-primary-900) !important; }
+
+
 
 // ══════════════════════════════════════════════════════════════════════════
 // BACKGROUNDS (Statuts)
@@ -753,9 +796,10 @@ input[type="date"] { font-variant-numeric: tabular-nums; }
 // BACKGROUNDS (Sémantiques)
 // ══════════════════════════════════════════════════════════════════════════
 @utility bg-page { background-color: var(--bg-page) !important; }
-@utility bg-primary-bg { background-color: var(--bg-primary) !important; }
-@utility bg-secondary-bg { background-color: var(--bg-secondary) !important; }
+@utility bg-primary { background-color: var(--bg-primary) !important; }
+@utility bg-secondary { background-color: var(--bg-secondary) !important; }
 @utility bg-tertiary { background-color: var(--bg-tertiary) !important; }
+@utility bg-quaternary { background-color: var(--bg-quaternary) !important; }
 @utility bg-card { background-color: var(--bg-card) !important; }
 @utility bg-elevated { background-color: var(--bg-elevated) !important; }
 @utility bg-subtle { background-color: var(--bg-subtle) !important; }
@@ -866,6 +910,10 @@ input[type="date"] { font-variant-numeric: tabular-nums; }
 @utility calendar-holiday { background-color: var(--calendar-bg-holiday) !important; }
 @utility calendar-today { background-color: var(--calendar-bg-today) !important; }
 @utility calendar-non-working { background-color: var(--calendar-bg-non-working) !important; }
+
+
+@utility ring-primary { --tw-ring-color: var(--color-primary-500) !important; }
+
 
 
 

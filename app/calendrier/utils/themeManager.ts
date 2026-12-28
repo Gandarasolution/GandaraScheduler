@@ -37,6 +37,9 @@ export type ThemeType =
   | 'client-purple'   // Thème personnalisé violet
   | 'client-orange';  // Thème personnalisé orange
 
+export const isThemeType = (theme: string): theme is ThemeType =>
+  Object.prototype.hasOwnProperty.call(AVAILABLE_THEMES, theme);
+
 export interface ThemeConfig {
   name: string;
   displayName: string;
@@ -60,7 +63,7 @@ export const AVAILABLE_THEMES: Record<ThemeType, ThemeConfig> = {
     displayName: 'Clair',
     description: 'Thème clair par défaut de Gandara Scheduler',
     preview: {
-      primary: 'bg-primary',
+      primary: 'bg-primary-500',
       background: '#ffffff',
       text: '#111827',
     },

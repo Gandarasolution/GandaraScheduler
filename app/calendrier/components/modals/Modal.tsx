@@ -64,6 +64,10 @@ interface ModalProps {
     isOpen: boolean;
     /** Callback appelé lors de la fermeture */
     onClose: () => void;
+    /** Callback optionnel pour intercepter une demande de fermeture */
+    onCloseAttempt?: () => boolean;
+    /** Callback optionnel pour intercepter Escape avant la fermeture de la modale */
+    onEscape?: () => boolean;
     /** Callback appelé pour sauvegarder les modifications (si l'utilisateur choisit "Oui") */
     onSave?: () => void | Promise<void>;
     /** Contenu à afficher dans la modal */
@@ -107,6 +111,8 @@ interface ModalProps {
 const Modal: React.FC<ModalProps> = ({ 
     isOpen, 
     onClose,
+    onCloseAttempt,
+    onEscape,
     onSave,
     children,
     isOverlayVisible = true, 
@@ -120,6 +126,7 @@ const Modal: React.FC<ModalProps> = ({
 }) => {
     const [showConfirm, setShowConfirm] = useState(false);
     const childSaveHandlerRef = useRef<(() => void | Promise<void>) | null>(null);
+    const modalRef = useRef<HTMLDivElement>(null);
     
     /**
      * Permet aux composants enfants d'enregistrer leur gestionnaire de sauvegarde
@@ -134,6 +141,7 @@ const Modal: React.FC<ModalProps> = ({
      */
     const handleCloseWithSave = useCallback(async () => {
         if (showConfirm) return;
+        if (onCloseAttempt?.()) return;
 
         const shouldConfirm = confirmCloseOnOverlay && (hasUnsavedChanges ?? true);
 
@@ -145,7 +153,7 @@ const Modal: React.FC<ModalProps> = ({
 
         // Afficher la confirmation
         setShowConfirm(true);
-    }, [showConfirm, confirmCloseOnOverlay, hasUnsavedChanges, onClose]);
+    }, [showConfirm, onCloseAttempt, confirmCloseOnOverlay, hasUnsavedChanges, onClose]);
 
     const modalContextValue = useMemo(
         () => ({ handleCloseWithSave, registerSaveHandler }),
@@ -159,17 +167,65 @@ const Modal: React.FC<ModalProps> = ({
      * Ajoute et nettoie automatiquement l'event listener
      */
     useEffect(() => {
-        const handleEscape = (event: KeyboardEvent) => {            
-            if (event.key === 'Escape') {
-                handleCloseWithSave();
+        if (!isOpen) return;
+
+        const handleEscape = (event: KeyboardEvent) => {
+            if (event.key !== 'Escape' || event.defaultPrevented) return;
+
+            // 1. Si la confirmation de sauvegarde est ouverte, Escape ferme uniquement cette confirmation
+            if (showConfirm) {
+                event.preventDefault();
+                event.stopPropagation();
+                setShowConfirm(false);
+                return;
             }
+
+            // 2. Vérifier si un popover / dropdown / sélecteur de couleur est ouvert dans la modale
+            const modalEl = modalRef.current;
+            if (modalEl) {
+                const hasOpenPopover = modalEl.querySelector(
+                    '[role="dialog"], [role="listbox"], [role="menu"], [data-state="open"], [aria-expanded="true"], .color-picker-popover'
+                );
+                if (hasOpenPopover) {
+                    return;
+                }
+            }
+
+            // 3. Vérifier l'élément actif (input natif, select, ou bouton de couleur avec aria-expanded)
+            const activeEl = document.activeElement as HTMLElement | null;
+            if (activeEl) {
+                const tagName = activeEl.tagName.toLowerCase();
+                if (tagName === 'select') return;
+
+                if (tagName === 'input') {
+                    const inputType = (activeEl as HTMLInputElement).type;
+                    if (['color', 'date', 'datetime-local', 'time', 'month', 'week'].includes(inputType)) {
+                        activeEl.blur();
+                        return;
+                    }
+                }
+            }
+
+            // 4. Ignorer si une autre modale est ouverte par-dessus
+            const modals = document.querySelectorAll('.modal');
+            if (modals.length > 1 && modals[modals.length - 1] !== modalEl) {
+                return;
+            }
+
+            if (onEscape?.()) {
+                event.preventDefault();
+                event.stopPropagation();
+                return;
+            }
+
+            handleCloseWithSave();
         };
 
         document.addEventListener('keydown', handleEscape);
         return () => {
             document.removeEventListener('keydown', handleEscape);
         };
-    }, [handleCloseWithSave]);
+    }, [isOpen, showConfirm, handleCloseWithSave, onEscape]);
     
     const handleOverlayClick = () => {
         handleCloseWithSave();
@@ -217,7 +273,7 @@ const Modal: React.FC<ModalProps> = ({
     if (!isOpen) return null;
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center modal">
+        <div ref={modalRef} className="fixed inset-0 z-50 flex items-center justify-center modal">
             {/* Overlay */}
             {isOverlayVisible && (
                 <div 
@@ -234,7 +290,7 @@ const Modal: React.FC<ModalProps> = ({
                     
                     <div className="bg-white p-6 rounded-xl shadow-2xl border border-gray-200 max-w-sm w-full mx-4 animate-zoomIn relative z-10">
                         <div className="absolute top-3 right-3 cursor-pointer">
-                            <button onClick={handleCancelClose}>
+                            <button type="button" onClick={handleCancelClose}>
                                 <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" fill="currentColor" className="bi bi-x text-gray-500 group-hover:text-red-500 transition" viewBox="0 0 16 16">
                                     <path d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708"/>
                                 </svg>
@@ -244,12 +300,14 @@ const Modal: React.FC<ModalProps> = ({
                         <p className="text-gray-600 mb-6 text-sm">Voulez-vous sauvegarder vos modifications avant de fermer ?</p>
                         <div className="flex justify-end gap-3">
                             <button 
+                                type="button"
                                 onClick={handleCloseWithoutSaving}
                                 className="px-4 py-2 text-sm font-medium text-white bg-red-500 hover:bg-red-600 rounded-lg transition-colors shadow-sm"
                             >
                                 Non
                             </button>
                             <button 
+                                type="button"
                                 onClick={handleSaveAndClose}
                                 className="px-4 py-2 text-sm font-medium text-white bg-[#009580] hover:bg-[#008070] rounded-lg transition-colors shadow-sm"
                             >
@@ -261,12 +319,13 @@ const Modal: React.FC<ModalProps> = ({
             )}
 
             {/* Modal content */}
-            <div className={`text-primary relative bg-secondary-bg rounded-${roundedSize} shadow-2xl  mx-4 p-0 animate-zoomIn border border-default z-10 modal-content ${className}`}>
+            <div className={`text-primary relative bg-secondary rounded-${roundedSize} shadow-2xl  mx-4 p-0 animate-zoomIn border border-default z-10 modal-content ${className}`}>
                 <div className="flex justify-between items-center px-4 pt-3 pb-2 modal-header">
                     <h2 className="text-xl font-bold ">{title}</h2>
 
                     {!whithoutCloseButton && (
                         <button
+                            type="button"
                             onClick={handleCloseWithSave}
                             className="cursor-pointer ml-4 p-2 rounded-full hover:bg-gray-100 focus:bg-gray-200 transition group"
                             aria-label="Fermer la fenêtre modale"

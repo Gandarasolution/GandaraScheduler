@@ -1,31 +1,13 @@
-/**
- * @fileoverview Composant CalendarRows - Lignes virtualisées du calendrier
- * 
- * Rend les lignes visibles du calendrier (groupes et employés)
- * Utilisé par DesktopCalendarGrid avec virtualisation
- * 
- * @component
- * @author Gandara Solutions
- * @version 1.0.0
- */
-
 import React, { memo } from 'react';
 import { Appointment, Item } from '../../types';
 import EmployeeRow from './EmployeeRow';
 import GroupRow from './GroupRow';
+import { VisibleCalendarRow } from '../../hooks/calendar/useCalendarVirtualization';
+import type { PcChantierDefaultColors } from '@/app/service/displaySettings.service';
 
 interface CalendarRowsProps {
-  mainScrollRef:React.RefObject<HTMLDivElement>;
-  visibleRows:{
-    start: number;
-    end: number;
-    domId: string;
-    type: "group" | "employee";
-    id: string | number;
-    uniqueKey: string;
-    data: any;
-    height: number;
-  }[];
+  mainScrollRef: React.RefObject<HTMLDivElement>;
+  visibleRows: VisibleCalendarRow[];
   dayInTimeline: number[];
   todayIndex: number;
   isFullDay: boolean;
@@ -33,6 +15,7 @@ interface CalendarRowsProps {
   appointmentsByEmployee: Record<number, Appointment[]>;
   EMPTY_APPOINTMENTS: Appointment[];
   events: Record<number, Item>;
+  defaultChantierColors?: PcChantierDefaultColors | null;
   visibleWindowStart: number;
   visibleWindowEnd: number;
   isDisplayWeekend: boolean;
@@ -43,17 +26,14 @@ interface CalendarRowsProps {
   selectedAppointmentId: number | undefined;
   onSelectCell: (cell: { employeeId: number; date: number } | null) => void;
   onSelectAppointment: (appointment: Appointment | null) => void;
-  expandedOverlapRows: Record<number, boolean>;
-  handleSetRowExpansion: (employeeId: number, expanded: boolean) => void;
+  onOverlapExpansionChange: (employeeId: number, expandedOverlapCount: number) => void;
+  onHiddenOverlapCountChange: (employeeId: number, hiddenOverlapCount: number) => void;
   collapseTriggers: Record<number, number>;
+  expandTriggers: Record<number, number>;
   tagPlacement: 'hover' | 'fixed';
   onLockedError: (message: string) => void;
 }
 
-/**
- * Composant qui rend les lignes visibles du calendrier
- * Utilisé avec virtualisation pour optimiser les performances
- */
 const CalendarRows: React.FC<CalendarRowsProps> = memo(({
   mainScrollRef,
   visibleRows,
@@ -64,6 +44,7 @@ const CalendarRows: React.FC<CalendarRowsProps> = memo(({
   appointmentsByEmployee,
   EMPTY_APPOINTMENTS,
   events,
+  defaultChantierColors,
   visibleWindowStart,
   visibleWindowEnd,
   isDisplayWeekend,
@@ -74,36 +55,29 @@ const CalendarRows: React.FC<CalendarRowsProps> = memo(({
   selectedAppointmentId,
   onSelectCell,
   onSelectAppointment,
-  expandedOverlapRows,
-  handleSetRowExpansion,
+  onOverlapExpansionChange,
+  onHiddenOverlapCountChange,
   collapseTriggers,
+  expandTriggers,
   tagPlacement,
   onLockedError
 }) => {
-  ////console.log('Rendering CalendarRows with visibleRows:', visibleRows);
   return (
-    <>
+    <div className={isGrabbing ? 'calendar-rows-grabbing' : undefined}>
       {visibleRows.map((row) => {
-               
-        const commonProps = {
-          style: {
-            width: '100%',
-            position: 'absolute' as const,
-            top: row.start,
-            height: row.height,
-            left: 0,
-            right: 0,
-          },
+        const rowStyle: React.CSSProperties = {
+          width: '100%',
+          position: 'absolute',
+          top: row.start,
+          height: row.height,
+          left: 0,
+          right: 0,
         };
-        // if (row.data.Nom === 'CABESTANT') {
-        //   //console.log(row.data);
-        //   //console.log(appointmentsByEmployee);
-        // }
 
         return row.type === 'group' ? (
           <GroupRow
             key={row.uniqueKey}
-            {...commonProps}
+            style={rowStyle}
             itemId={row.id}
             dayInTimeline={dayInTimeline}
             todayIndex={todayIndex}
@@ -113,13 +87,14 @@ const CalendarRows: React.FC<CalendarRowsProps> = memo(({
           <EmployeeRow
             key={row.uniqueKey}
             mainScrollRef={mainScrollRef}
-            {...commonProps}
+            style={rowStyle}
             employee={row.data}
             dayInTimeline={dayInTimeline}
             appointments={isGrabbing ? EMPTY_APPOINTMENTS : (appointmentsByEmployee[row.id as number] || EMPTY_APPOINTMENTS)}
             rowHeight={row.height}
             isFullDay={isFullDay}
             events={events}
+            defaultChantierColors={defaultChantierColors}
             visibleWindowStart={visibleWindowStart}
             visibleWindowEnd={visibleWindowEnd}
             isDisplayWeekend={isDisplayWeekend}
@@ -131,18 +106,18 @@ const CalendarRows: React.FC<CalendarRowsProps> = memo(({
             selectedAppointmentId={selectedAppointmentId}
             onSelectCell={onSelectCell}
             onSelectAppointment={onSelectAppointment}
-            isOverlapExpanded={!!expandedOverlapRows[row.id as number]}
-            onSetExpansion={handleSetRowExpansion}
+            onOverlapExpansionChange={onOverlapExpansionChange}
+            onHiddenOverlapCountChange={onHiddenOverlapCountChange}
             collapseTrigger={collapseTriggers[row.id as number]}
+            expandTrigger={expandTriggers[row.id as number]}
             tagPlacement={tagPlacement}
             onLockedError={onLockedError}
           />
         );
       })}
-    </>
+    </div>
   );
 });
 
 CalendarRows.displayName = 'CalendarRows';
-
 export default CalendarRows;

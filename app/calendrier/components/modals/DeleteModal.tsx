@@ -21,6 +21,8 @@ import Modal from './Modal';
 export interface ActionButton {
   /** Libellé du bouton */
   label: string;
+  /** Libellé accessible du bouton */
+  ariaLabel?: string;
   /** Callback à exécuter lors du clic */
   onClick: () => void;
   /** Style du bouton: 'primary' (rouge), 'secondary' (orange), 'cancel' (gris) */
@@ -31,6 +33,8 @@ export interface ActionButton {
   requiresConfirm?: boolean;
   /** Message de confirmation si requiresConfirm est true */
   confirmMessage?: string;
+  isLoading?: boolean;
+  disabled?: boolean;
 }
 
 /**
@@ -230,14 +234,29 @@ const DeleteModal: React.FC<DeleteModalProps> = memo(({
           {scenario.actions.map((action, index) => (
             <button
               key={index}
+              type="button"
               onClick={() => handleActionClick(action)}
+              disabled={action.disabled || action.isLoading}
+              aria-label={action.ariaLabel}
+              aria-busy={action.isLoading || undefined}
               className={`
                 ${scenario.actions.length > 2 ? 'w-full' : 'flex-1'} 
                 px-4 py-3 rounded-xl transition-colors font-medium
                 flex items-center justify-center gap-2
                 ${buttonStyles[action.variant]}
+                disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer
               `}
             >
+              {action.isLoading && (
+                <svg className="h-5 w-5 animate-spin" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                  <path
+                    className="opacity-75"
+                    fill="currentColor"
+                    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
+                  />
+                </svg>
+              )}
               {action.icon && (
                 <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={action.icon} />

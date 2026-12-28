@@ -63,6 +63,7 @@ export interface EmployeeSelectorProps {
   placeholder?: string;
   /** Disabled */
   disabled?: boolean;
+  canEdit?: boolean;
 }
 
 /**
@@ -75,7 +76,10 @@ export const EmployeeSelector: React.FC<EmployeeSelectorProps> = ({
   label = "Affecté",
   placeholder = "Sélectionner...",
   disabled = false,
+  canEdit = true,
 }) => {
+  const isDisabled = disabled || !canEdit;
+
   return (
     <div className="flex flex-col gap-2">
       {label && <label htmlFor="employeeId" className="block text-sm font-medium">{label}</label>}
@@ -83,9 +87,12 @@ export const EmployeeSelector: React.FC<EmployeeSelectorProps> = ({
         id="employeeId"
         name="employeeId"
         value={selectedEmployeeId || ''}
-        onChange={(e) => onEmployeeChange(Number(e.target.value))}
-        disabled={disabled}
-        className="w-full p-2 border border-default rounded-xl focus:outline-none focus:ring-2 focus:ring-color bg-secondary-bg text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+        onChange={(e) => {
+          if (!canEdit) return;
+          onEmployeeChange(Number(e.target.value));
+        }}
+        disabled={isDisabled}
+        className={`${canEdit ? 'bg-card' : 'bg-secondary'} w-full p-2 border border-default rounded-xl focus:outline-none focus:ring-2 focus:ring-color text-sm disabled:opacity-50 disabled:cursor-not-allowed`}
       >
         {!selectedEmployeeId && <option value="">{placeholder}</option>}
         {employees.map(employee => (
@@ -118,11 +125,14 @@ export interface AnnotationsFieldProps {
   maxLength?: number;
   /** Disabled */
   disabled?: boolean;
+
+  canEdit?: boolean;
 }
 
 /**
  * Composant AnnotationsField - Champ de texte multiligne pour annotations
  */
+
 export const AnnotationsField: React.FC<AnnotationsFieldProps> = ({
   value,
   onChange,
@@ -131,18 +141,24 @@ export const AnnotationsField: React.FC<AnnotationsFieldProps> = ({
   height = 96,
   maxLength,
   disabled = false,
+  canEdit = true,
 }) => {
+  const isDisabled = disabled || !canEdit;
+
   return (
     <div className="flex flex-col gap-6">
       {label && <label className="text-sm font-medium">{label}</label>}
       <textarea
         value={value || ''}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={(e) => {
+          if (!canEdit) return;
+          onChange(e.target.value);
+        }}
         placeholder={placeholder}
         maxLength={maxLength}
-        disabled={disabled}
+        disabled={isDisabled}
         style={{ height: `${height}px` }}
-        className="w-full p-3 border border-default rounded-xl resize-none focus:outline-none focus:ring-2 focus:ring-color text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+        className={`w-full p-3 border border-default rounded-xl resize-none focus:outline-none focus:ring-2 focus:ring-color text-sm disabled:opacity-50 disabled:cursor-not-allowed ${canEdit ? 'bg-card' : ''}`}
       />
       {maxLength && (
         <div className="text-xs text-gray-500 text-right">
@@ -215,7 +231,13 @@ export interface ActionButtonsProps {
   /** Type du bouton primaire (pour formulaire) */
   primaryType?: 'submit' | 'button';
   /** Disabled */
-  disabled?: boolean;
+  disabledPrimary?: boolean;
+  disabledSecondary?: boolean;
+  showPrimary?: boolean;
+  /** Classes personnalisées pour conserver une mise en page propre au formulaire */
+  containerClassName?: string;
+  primaryClassName?: string;
+  secondaryClassName?: string;
 }
 
 /**
@@ -227,23 +249,30 @@ export const ActionButtons: React.FC<ActionButtonsProps> = ({
   onPrimary,
   onSecondary,
   primaryType = 'submit',
-  disabled = false,
+  disabledPrimary = false,
+  disabledSecondary = false,
+  showPrimary = true,
+  containerClassName = "flex flex-col sm:flex-row justify-between gap-3 mt-auto pt-5",
+  primaryClassName = "px-4 py-3 bg-primary-500 cursor-pointer text-white rounded-xl flex-1 sm:flex-none sm:w-[110px] flex items-center poppins text-sm justify-center font-medium touch-manipulation disabled:opacity-50 disabled:cursor-not-allowed",
+  secondaryClassName = "px-4 py-3 bg-primary-500 cursor-pointer text-white rounded-xl flex-1 sm:flex-none sm:w-[110px] flex items-center poppins text-sm justify-center font-medium touch-manipulation disabled:opacity-50 disabled:cursor-not-allowed",
 }) => {
   return (
-    <div className="flex flex-col sm:flex-row justify-between gap-3 mt-auto pt-5">
-      <button
-        type={primaryType}
-        className="px-4 py-3 bg-primary cursor-pointer text-white rounded-xl flex-1 sm:flex-none sm:w-[110px] flex items-center poppins text-sm justify-center font-medium touch-manipulation disabled:opacity-50 disabled:cursor-not-allowed"
-        disabled={disabled}
-      >
-        {primaryLabel}
-      </button>
+    <div className={containerClassName}>
+      {showPrimary && (
+        <button
+          type={primaryType}
+          className={primaryClassName}
+          disabled={disabledPrimary}
+        >
+          {primaryLabel}
+        </button>
+      )}
     
       <button
         type="button"
         onClick={onSecondary}
-        disabled={disabled}
-        className="px-4 py-3 bg-primary cursor-pointer text-white rounded-xl flex-1 sm:flex-none sm:w-[110px] flex items-center poppins text-sm justify-center font-medium touch-manipulation disabled:opacity-50 disabled:cursor-not-allowed"
+        disabled={disabledSecondary}
+        className={secondaryClassName}
       >
         {secondaryLabel}
       </button>

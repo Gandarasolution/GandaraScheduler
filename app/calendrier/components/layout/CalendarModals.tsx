@@ -1,33 +1,37 @@
 import React, { memo, useEffect, useMemo, useState, lazy, Suspense } from 'react';
 import { format } from 'date-fns';
 import { 
-  ConfigurationModal,
+  CONTROL_PANEL_META_BY_KEY,
   ImageSelectorContentModal,
   Modal, 
 } from '@/app/calendrier/components';
 import Loader from '../ui/Loader';
-import { Appointment, Item, CalendarConfig, ImageType, User, AutreItem, MobileAppointmentDisplayConfig, MobileAppointmentField, DayType } from '../../types';
+import { Appointment, AppointmentState, Item, ImageType, User, AutreItem, DayType, Equipe } from '../../types';
 import { ActiveFilters, FilterType } from '../../utils/searchAndFilterUtils';
 import { RepeatData } from '../../hooks/appointments/useAppointmentLogic';
 import { DeleteScenario } from '../modals/DeleteModal';
 import etiquetteService from '@/app/service/etiquette.service';
 import eventService from '@/app/service/evenement.service';
+import ressourceService from '@/app/service/ressource.service';
 import { useAuth } from '../../hooks/utils/AuthContext';
 import permissionService from '@/app/service/permission.service';
 import { useDayTypesContext } from '../../hooks/data/dayTypesContext';
 import calendarConfigService from '@/app/service/calendarConfig.service';
+import displaySettingsService, { DisplaySettingsUpdate, DisplaySettings } from '@/app/service/displaySettings.service';
+import { useCalendarView, useDataLayer } from '../../hooks';
+import employeeService from '@/app/service/employee.service';
+import { AppointmentDisplayType } from '@/app/calendrier/types';
 
 type ModalActionResult = { success: boolean; message?: string };
 
 // Lazy loading des modales lourdes
 const AppointmentForm = lazy(() => import('../forms/AppointmentForm'));
-const SettingsModal = lazy(() => import('../modals/SettingsModal'));
+const ControlPanelModal = lazy(() => import('../modals/controlPanel/ControlPanelModal'));
 const FilterModal = lazy(() => import('../modals/FilterModal'));
 const DeleteModal = lazy(() => import('../modals/DeleteModal'));
 
-// Composant de fallback pour le chargement
 const ModalLoadingFallback = () => (
-  <div className="flex min-h-[320px] w-full items-center justify-center rounded-xl bg-secondary-bg">
+  <div className="flex min-h-[320px] w-full items-center justify-center rounded-xl bg-secondary">
     <Loader size="lg" message="Chargement en cours..." />
   </div>
 );
@@ -36,64 +40,48 @@ interface CalendarModalsProps {
   user: User;
   modalsState: {
     isModalOpen: boolean;
-    isSettingsOpen: boolean;
-    isFilterModalOpen: boolean;
     isImageSelectorOpen: boolean;
-    isConfigModalOpen: boolean;
     repeatData: RepeatData | null;
     extendData: number | null;
-    modalInfo: { message: string, color: string } | null;
     selectedAppointmentForm: Appointment | null;
-    deleteConfirmData: { item: Item, isUsedInPlanning: boolean, isActive: boolean } | null;
-    tagPlacement: 'hover' | 'fixed';
+    deleteConfirmData: { item: Item; isUsedInPlanning: boolean; isActive: boolean } | null;
   };
   handlers: {
     closeModal: () => void;
-    saveAppointment: (app: Appointment, evt: Item, includeNonWork: boolean, type: 'create' | 'update') => Promise<{ success: boolean; message?: string }>;
+    saveAppointment: (
+      app: Appointment,
+      evt: Item,
+      includeNonWork: boolean,
+      type: 'create' | 'update'
+    ) => Promise<{ success: boolean; message?: string }>;
+    applyEventStateToAppointments: (state: AppointmentState) => void;
     handleAddManualRessource: (dimension: AutreItem) => Promise<{ success: boolean; message?: string }>;
-    handleEditRessource: (dimension: Item) => Promise<{ success: boolean; message?: string }>;
+    handleEditRessource: (dimension: Item, options?: { closeModal?: boolean }) => Promise<{ success: boolean; message?: string }>;
     handleDeleteManualRessource?: (dimensionId: number, forceDelete?: boolean) => any;
     handleDeactivateDimension?: (dimensionId: number) => any;
-    setDeleteConfirmData?: (data: { item: Item, isUsedInPlanning: boolean, isActive: boolean } | null) => void;
-    
-    // Repeat Handlers
+    setDeleteConfirmData?: (data: { item: Item; isUsedInPlanning: boolean; isActive: boolean } | null) => void;
+
+    // Repeat & Extend Handlers
     setRepeatData: (data: RepeatData | null) => void;
     handleRepeat: () => Promise<ModalActionResult>;
-    
-    // Extend Handlers
     setExtendData: (date: number | null) => void;
     handleExtend: () => Promise<ModalActionResult>;
-    
+
     // Image Handlers
     closeImageModal: () => void;
     handleImageSelect: (image: ImageType) => void;
     handleImageUpload: (file: File) => Promise<ImageType>;
     openImageModalForEvent: (id?: number) => void;
     fetchPaginatedImages: (page: number, limit?: number) => Promise<{ image: ImageType[]; totalLignes: number }>;
+    addImage: (base64: string) => Promise<{ success: boolean; id?: number; message?: string }>;
 
-    // Settings & Config Handlers
-    closeSettings: () => void;
-    closeFilterModal: () => void;
+    // Filter Handlers
     submitFilters: (filters: ActiveFilters) => Promise<boolean>;
     applyFilters: (filters: ActiveFilters) => void;
-    
-    // Config Calendar
-    closeConfigModal: () => void;
-    setCurrentConfig: (config: CalendarConfig) => void;
-    saveCustomConfig: (config: { planningVue: any; filtrePerso: any, utilisateursAutorises: number[] }) => Promise<{success: boolean, data: any} | {success: boolean, message: string} | void> | void;
-    deleteCustomConfig: (configId: number) => Promise<{success: boolean, message?: string} | void> | void;
-    
-    // Config Configuration Editing State (from hook)
-    setEditingConfig: (config: any) => void;
-    setIsCreatingConfig: (val: boolean) => void;
-    addNonWorkingDatesToPlanning: (date: number, codeType: string) => Promise<any>;
-    removeNonWorkingDatesFromPlanning: (idPlanning: number, date: number) => Promise<any>;
-    editNonWorkingDates: (data: {id: number, date: Date, typeJourCode: string}) => Promise<any>;
 
     setSelectedItem: (item: Item | null) => void;
     onLockedError: (message: string) => void;
-
-    addImage: (base64: string) => Promise<{ success: boolean; id?: number; message?: string }>;
+    applyDisplaySettingsToAllEvents: (value: DisplaySettings) => Promise<{ success: boolean; message?: string }>;
   };
   data: {
     appointments: Appointment[];
@@ -104,60 +92,147 @@ interface CalendarModalsProps {
     keyOfFilter: { [key: string]: { label: string; type: FilterType; badgeColors?: Record<string, string> } };
     isUploading: boolean;
     uploadError: string | null;
-    
-    // Config Editing Data
-    editingConfig: any;
-    isCreatingConfig: boolean;
-    availableConfigs: CalendarConfig[];
-    currentConfig: CalendarConfig | null;
-  };
-  config: {
-    // Settings Values
-    includeWeekend: boolean;
-    setIncludeWeekend: (v: boolean) => void;
-    respectNonWorkingDays: boolean;
-    setRespectNonWorkingDays: (v: boolean) => void;
-    nonWorkingDates: Record<string, {Id: number; TypeJourCode: string }>;
-    setNonWorkingDates: (dates: Record<string, {Id: number; TypeJourCode: string }>) => void;
-    tagPlacement: 'hover' | 'fixed';
-    setTagPlacement: (v: 'hover' | 'fixed') => void;
-    mobileAppointmentDisplay: MobileAppointmentDisplayConfig;
-    setMobileAppointmentDisplay: (v: MobileAppointmentDisplayConfig) => void;
-    mobileAppointmentFieldOptions: Array<{ CodeChamp: MobileAppointmentField; Libelle: string }>;
-    mobileAppointmentSettingsLoading: boolean;
-    loadMobileAppointmentSettings: () => Promise<void>;
-
-    setNotification: (notifications: any) => void;
-    
-    // Constants
-    HALF_DAY_INTERVALS: any[];
-    isFullDay: boolean;
-    isDisplayWeekend: boolean;
-    viewType: 'calendar' | 'chantier-table' | 'paie-table' | 'employee-table' | 'manual-event-table';
+    lastMercureEvent: { action: string; data: any } | null;
   };
 }
 
-export const CalendarModals = memo(({ 
+export const CalendarModals = memo(({
   user,
-  modalsState, 
-  handlers, 
-  data, 
-  config 
+  modalsState,
+  handlers,
+  data,
 }: CalendarModalsProps) => {
-  const { hasPermission } = useAuth();
+  const { hasPermission, currentVueId } = useAuth();
   const [isFormDirty, setIsFormDirty] = useState(false);
   const [isSubmittingModalAction, setIsSubmittingModalAction] = useState(false);
   const [modalSubmitError, setModalSubmitError] = useState<string | null>(null);
+  const [displaySettings, setDisplaySettings] = useState<DisplaySettings | null>(null);
 
-  const { DayTypes, fetchDayTypes, addDayType, updateDayType, removeDayType } = useDayTypesContext();
+  const {
+    DayTypes,
+    fetchDayTypes,
+    addDayType,
+    updateDayType,
+    removeDayType,
+    onCheckDeleteDayType,
+    nonWorkingDates,
+    setNonWorkingDates,
+    loadNonWorkingDates,
+    reorderDayTypes
+  } = useDayTypesContext();
 
- 
+  // Récupération directe des états, configs et handlers depuis useCalendarView
+  const {
+    includeWeekend,
+    setIncludeWeekend,
+    respectNonWorkingDays,
+    setRespectNonWorkingDays,
+    tagPlacement,
+    setTagPlacement,
+    overlapDisplayMode,
+    setOverlapDisplayMode,
+    mobileAppointmentDisplay,
+    isMobile,
+    handleSaveMobileAppointmentDisplay,
+    eventAppointmentDisplay,
+    handleSaveEventAppointmentDisplay,
+    appointmentFieldOptions,
+    appointmentSettingsLoading,
+    loadMobileAppointmentSettings,
+    loadPcAppointmentDisplaySettings,
+    pcChantierDefaultColors,
+    loadPcChantierDefaultColors,
+    isControlPanelModalOpen,
+    setIsControlPanelModalOpen,
+    isFilterModalOpen,
+    setIsFilterModalOpen,
+    modalInfo,
+    viewType,
+    isFullDay,
+    constants,
+    calendarConfigHook,
+    currentCalendarConfig,
+    onCalendarConfigChange,
+    availableConfigs,
+  } = useCalendarView();
+
+
+  const {
+    initialTeams,
+    globalEmployees,
+    addTeam,
+    updateTeam,
+    deleteTeam,
+    addPersonnelToTeam,
+    removePersonnelFromTeam,
+    fetchTeamMembers,
+    onCheckDeleteTeam,
+    loadTeams,
+    lockTeam,
+    unlockTeam,
+    addDroitsResponsableEquipeToEmployee,
+    removeDroitsResponsableEquipeFromEmployee
+  } = useDataLayer();
+
+  const loadDisplaySettings = async () => {
+    const result = await displaySettingsService.getDisplaySettings();
+    if (!result?.success || !result.data) {
+      return { success: false, message: result?.message || 'Erreur lors du chargement des options d’affichage.' };
+    }
+    setDisplaySettings(result.data);
+    return { success: true };
+  };
+
+  const saveDisplaySettings = async (value: DisplaySettings) => {
+    if (!displaySettings) {
+      return { success: false, message: 'Les options d’affichage ne sont pas chargées.' };
+    }
+
+    const changedValues: Partial<DisplaySettings> = {};
+    if (value.CouleurBordureParDefaut !== displaySettings.CouleurBordureParDefaut) {
+      changedValues.CouleurBordureParDefaut = value.CouleurBordureParDefaut;
+    }
+    if (value.CouleurFondParDefaut !== displaySettings.CouleurFondParDefaut) {
+      changedValues.CouleurFondParDefaut = value.CouleurFondParDefaut;
+    }
+    if (value.CouleurTexteParDefaut !== displaySettings.CouleurTexteParDefaut) {
+      changedValues.CouleurTexteParDefaut = value.CouleurTexteParDefaut;
+    }
+    if (JSON.stringify(value.ImageParDefaut) !== JSON.stringify(displaySettings.ImageParDefaut)) {
+      changedValues.ImageParDefaut = value.ImageParDefaut;
+    }
+
+    if (Object.keys(changedValues).length === 0) return { success: true };
+
+    const updatePayload: DisplaySettingsUpdate = {
+      ...(changedValues.CouleurBordureParDefaut !== undefined
+        ? { CouleurBordureParDefaut: changedValues.CouleurBordureParDefaut }
+        : {}),
+      ...(changedValues.CouleurFondParDefaut !== undefined
+        ? { CouleurFondParDefaut: changedValues.CouleurFondParDefaut }
+        : {}),
+      ...(changedValues.CouleurTexteParDefaut !== undefined
+        ? { CouleurTexteParDefaut: changedValues.CouleurTexteParDefaut }
+        : {}),
+      ...(changedValues.ImageParDefaut
+        ? { ImageParDefaut: String(changedValues.ImageParDefaut.id) }
+        : {}),
+    };
+
+    const result = await displaySettingsService.updateDisplaySettings(updatePayload);
+    if (!result?.success) {
+      return { success: false, message: result?.message || 'Erreur lors de la sauvegarde des options d’affichage.' };
+    }
+    setDisplaySettings(value);
+    return { success: true };
+  };
+
   const [configImageSelectorContext, setConfigImageSelectorContext] = useState<{
-    actualImage?: ImageType;
+    actualImage?: ImageType | null;
     onSelect: (image: ImageType) => void;
   } | null>(null);
 
-  const openImageModalForConfig = (actualImage: ImageType | undefined, onSelect: (image: ImageType) => void) => {
+  const openImageModalForConfig = (actualImage: ImageType | null | undefined, onSelect: (image: ImageType) => void) => {
     setConfigImageSelectorContext({ actualImage, onSelect });
     handlers.openImageModalForEvent();
   };
@@ -173,7 +248,6 @@ export const CalendarModals = memo(({
       closeImageSelector();
       return;
     }
-
     handlers.handleImageSelect(image);
   };
 
@@ -212,152 +286,334 @@ export const CalendarModals = memo(({
     }
   }, [modalsState.repeatData, modalsState.extendData]);
 
-  useEffect(() => {
-    if (modalsState.isSettingsOpen) {
-      void config.loadMobileAppointmentSettings();
-    }
-  }, [modalsState.isSettingsOpen, config.loadMobileAppointmentSettings]);
-
   const settings = useMemo(() => [
-    ...(hasPermission(23) ? [
+    ...(CONTROL_PANEL_META_BY_KEY.daysManagement.isAllowed(hasPermission) ? [
       {
-        category: "Gestion des jours non travaillés",
-        key: "nonWorkedDays",
+        category: CONTROL_PANEL_META_BY_KEY.daysManagement.categoryTitle,
+        key: CONTROL_PANEL_META_BY_KEY.daysManagement.key,
         items: [
-          {
-            id: "nonWorkedDay", 
-            label: "Dates non travaillées personnalisées", 
+          ...(hasPermission(224, 3) ? [{
+            id: "dayTypeSettings",
+            label: "Styles des types de jours",
+            type: "day-type-settings",
+            dayTypes: DayTypes || [],
+            calendarViews: availableConfigs,
+            currentViewId: currentCalendarConfig?.IdPlanningVue || currentVueId || null,
+            canEdit: hasPermission(224, 3),
+            canDelete: hasPermission(224, 3),
+            canAdd: hasPermission(224, 3),
+            fetchCalendarViews: async () => {
+              try {
+                return await calendarConfigHook.loadConfigs();
+              } catch (error: any) {
+                return { success: false, message: error?.message || "Erreur lors du chargement des vues." };
+              }
+            },
+            fetchDayTypes: async (planningVueId?: number | null) => {
+              try {
+                // Si viewId === null => l'utilisateur a choisi "Toutes les vues" => on envoie undefined (sans paramètre)
+                const idToFetch = planningVueId === null ? undefined : (planningVueId ?? currentVueId ?? undefined);
+                return await fetchDayTypes(idToFetch);
+              } catch (error: any) {
+                return { success: false, message: error?.message || "Erreur lors du chargement des types de jours" };
+              }
+            },
+            onAddDayType: async (newType: DayType) => {
+              try {
+                return await addDayType(newType);
+              } catch (error: any) {
+                return { success: false, message: error?.message || "Erreur lors de la création" };
+              }
+            },
+            onUpdateDayType: async (updatedType: DayType) => {
+              try {
+                return await updateDayType(updatedType);
+              } catch (error: any) {
+                return { success: false, message: error?.message || "Erreur lors de la mise à jour" };
+              }
+            },
+            onDeleteDayType: async (id: string, numberDayCheck: number) => {
+              try {
+                return await removeDayType(id, numberDayCheck);
+              } catch (error: any) {
+                return { success: false, message: error?.message || "Erreur lors de la suppression" };
+              }
+            },
+            onCheckDeleteDayType: async (id: string) => {
+              try {
+                return await onCheckDeleteDayType(id);
+              } catch (error: any) {
+                return { success: false, message: error?.message || "Erreur lors de la récupération du nombre de jours affectés" };
+              }
+            },
+            onReorderDayTypes: async (orderedDayTypes: DayType[], idPlanningVue?: number | null) => {
+              try {
+                return await reorderDayTypes(orderedDayTypes, idPlanningVue);
+              } catch (error: any) {
+                return { success: false, message: error?.message || "Erreur lors du réordonnancement des types de jours" };
+              }
+            }
+          }] : []),
+          ...(hasPermission(223, 3) ? [{
+            id: "nonWorkedDay",
+            label: "Dates non travaillées personnalisées",
             type: "custom-non-working-dates",
-            nonWorkingDates: config.nonWorkingDates,
-            setNonWorkingDates: config.setNonWorkingDates,
-            addNonWorkingDatesToPlanning: handlers.addNonWorkingDatesToPlanning,
-            removeNonWorkingDatesFromPlanning: handlers.removeNonWorkingDatesFromPlanning,
-            updateNonWorkingDate: handlers.editNonWorkingDates,
-            
-            // Récupération des années disponibles via l'API
+            nonWorkingDates: nonWorkingDates,
+            canEdit: hasPermission(223, 3),
+            canDelete: hasPermission(223, 3),
+            canAdd: hasPermission(223, 3),
+            setNonWorkingDates: setNonWorkingDates,
+            addNonWorkingDatesToPlanning: calendarConfigService.addNonWorkingDatesToPlanning,
+            removeNonWorkingDatesFromPlanning: calendarConfigService.removeNonWorkingDatesFromPlanning,
+            updateNonWorkingDate: calendarConfigService.editNonWorkingDate,
             getAvailablesYearForNonWorkingDate: async () => {
               try {
-                const response = await calendarConfigService.getAvailablesYearForNonWorkingDate();
-                return response; // Attend un tableau de nombres, ex: [2024, 2025, 2026]
-              } catch (error: any) {
+                return await calendarConfigService.getAvailablesYearForNonWorkingDate();
+              } catch {
                 return [];
               }
             },
-
-            fetchNonWorkingDays: async (selectedYear: number) => {
-              try {
-                const response = await calendarConfigService.getNonWorkingDates([selectedYear]);
-                return response;
-              } catch (error: any) {
-                return { success: false, message: error?.message || "Erreur lors du chargement" };
-              }
+            fetchNonWorkingDays: (years: number[], typeJourCode?: string) => {
+              return loadNonWorkingDates(years, undefined, typeJourCode);
             },
-            dayTypesOptions: DayTypes || [],
-          }
+            dayTypesOptions: (DayTypes || []).filter(
+              (dayType) =>
+                !dayType.isLocked &&
+                Number(dayType.IdPlanningVue) === Number(currentCalendarConfig?.IdPlanningVue ?? currentVueId)
+            ),
+          }] : [])
         ]
-      },
+      }
+    ] : []),
+    ...(CONTROL_PANEL_META_BY_KEY.teamsManagement.isAllowed(hasPermission) ? [
       {
-        category: "Affichage mobile des événements",
-        key: "mobileAppointmentFields",
+        category: CONTROL_PANEL_META_BY_KEY.teamsManagement.categoryTitle,
+        key: CONTROL_PANEL_META_BY_KEY.teamsManagement.key,
+        items: [
+          {
+            id: "teamSettings",
+            label: "Liste des équipes",
+            type: "team-settings",
+            canEdit: hasPermission(172, 3),
+            canDelete: hasPermission(172, 3),
+            canAdd: hasPermission(172, 3),
+            initialTeams,
+            onAddTeam: addTeam,
+            onUpdateTeam: updateTeam,
+            onDeleteTeam: deleteTeam,
+            onCheckDeleteTeam: onCheckDeleteTeam,
+            fetchEquipes: loadTeams,
+            lockEquipe: lockTeam,
+            unlockEquipe: unlockTeam,
+          },
+          {
+            id: "teamMembersSettings",
+            label: "Personnel de l'équipe",
+            type: "team-members-settings",
+            canAdd: hasPermission(172, 3),
+            canDelete: hasPermission(172, 3),
+            globalEmployees,
+            lastMercureEvent: data.lastMercureEvent,
+            fetAllPersonnel: employeeService.getAllUsersActif,
+            fetchTeamMembers,
+            onAddPersonnelToTeam: addPersonnelToTeam,
+            onRemovePersonnelFromTeam: (_teamId: number, personnelId: number) =>
+              removePersonnelFromTeam(personnelId),
+            onAddPersonnelDroit: addDroitsResponsableEquipeToEmployee,
+            onRemovePersonnelDroit: removeDroitsResponsableEquipeFromEmployee,
+          },
+        ],
+      },
+    ] : []),
+    ...(CONTROL_PANEL_META_BY_KEY.mobileAppointmentFields.isAllowed(hasPermission) ? [
+      {
+        category: CONTROL_PANEL_META_BY_KEY.mobileAppointmentFields.categoryTitle,
+        key: CONTROL_PANEL_META_BY_KEY.mobileAppointmentFields.key,
         items: [
           {
             id: "mobileAppointmentFields",
             label: null,
             type: "mobile-appointment-fields",
-            value: config.mobileAppointmentDisplay,
-            onChange: config.setMobileAppointmentDisplay,
-            options: config.mobileAppointmentFieldOptions,
-            isLoading: config.mobileAppointmentSettingsLoading
+            value: mobileAppointmentDisplay,
+            onChange: handleSaveMobileAppointmentDisplay,
+            options: appointmentFieldOptions,
+            isLoading: appointmentSettingsLoading,
+            appointmentFieldOptions,
+            fetchFieldOptions: async (type: AppointmentDisplayType) => {
+              try {
+                return await loadMobileAppointmentSettings(type);
+              } catch (error: any) {
+                return { success: false, message: error?.message || "Erreur lors du chargement des options" };
+              }
+            }
           }
         ],
         hasUnsavedChanges: true
-      },
+      }
+    ] : []),
+    ...(!isMobile && CONTROL_PANEL_META_BY_KEY.eventDisplay.isAllowed(hasPermission) ? [
       {
-        category: "Gestion des types de jours",
+        category: CONTROL_PANEL_META_BY_KEY.eventDisplay.categoryTitle,
+        key: CONTROL_PANEL_META_BY_KEY.eventDisplay.key,
         items: [
           {
-            id: "dayTypeSettings",
-            label: "Styles des types de jours",
-            type: "day-type-settings",
-            dayTypes: DayTypes || [],
-
-            fetchDayTypes: async () => {
-              try {
-                const response = await fetchDayTypes(); 
-
-                return response
-              } catch (error: any) {
-                return { success: false, message: error?.message || "Erreur lors du chargement des types de jours" };
-              }
+            id: "eventAppointmentDisplay",
+            label: null,
+            type: "event-appointment-fields",
+            displayLabel: "PC",
+            value: eventAppointmentDisplay ?? {
+              primaryFields: ["LibellePlanningRessource", "Type"],
+              secondaryFields: [
+                "DebutPlanningEvenement",
+                "FinPlanningEvenement",
+                "AnnotationPlanningEvenement",
+                "IdEmploye",
+                "EtapeValidation",
+                "Etiquette",
+              ],
             },
-
-            // 2. Ajout d'un type de jour
-            onAddDayType: async (newType: DayType) => {
+            onChange: handleSaveEventAppointmentDisplay,
+            options: appointmentFieldOptions,
+            pcChantierDefaultColors,
+            isLoading: appointmentSettingsLoading,
+            fetchFieldOptions: async (type: AppointmentDisplayType) => {
               try {
-                const response = await addDayType(newType); // Ton handler de création
-                return response;
+                const displayResult = await loadPcAppointmentDisplaySettings(type);
+                if (!displayResult.success || type !== "Chantier") return displayResult;
+                return await loadPcChantierDefaultColors();
               } catch (error: any) {
-                return { success: false, message: error?.message || "Erreur lors de la création" };
+                return { success: false, message: error?.message || "Erreur lors du chargement des options" };
               }
-            },
-
-            // 3. Mise à jour d'un type de jour
-            onUpdateDayType: async (updatedType: DayType) => {
-              try {
-                const response = await updateDayType(updatedType); // Ton handler de mise à jour
-                return response;
-              } catch (error: any) {
-                return { success: false, message: error?.message || "Erreur lors de la mise à jour" };
-              }
-            },
-
-            // 4. Suppression d'un type de jour
-            onDeleteDayType: async (id: string) => {
-              try {
-                const response = await removeDayType(id); // Ton handler de suppression
-                return response;
-              } catch (error: any) {
-                return { success: false, message: error?.message || "Erreur lors de la suppression" };
-              }
-            },
-          },
+            }
+          }
         ],
-      }  
+        hasUnsavedChanges: true
+      }
+    ] : []),
+    ...(CONTROL_PANEL_META_BY_KEY.calendarConfigurations.isAllowed(hasPermission) ? [
+      {
+        category: CONTROL_PANEL_META_BY_KEY.calendarConfigurations.categoryTitle,
+        key: CONTROL_PANEL_META_BY_KEY.calendarConfigurations.key,
+        items: [
+          {
+            id: "calendarConfigurations",
+            label: "Configurations des vues",
+            type: "calendar-configurations",
+            user: user,
+            availableConfigs: availableConfigs,
+            currentConfig: currentCalendarConfig,
+            onConfigChange: onCalendarConfigChange,
+            onSaveConfig: calendarConfigHook.saveConfig,
+            onDeleteConfig: calendarConfigHook.deleteConfig,
+            handleOpenImageModal: openImageModalForConfig,
+            addImage: handlers.addImage,
+          }
+        ]
+      },
     ] : []),
     {
-      category: "Affichage des étiquettes",
+      category: CONTROL_PANEL_META_BY_KEY.displaySettings.categoryTitle,
+      key: CONTROL_PANEL_META_BY_KEY.displaySettings.key,
       items: [
+        ...(hasPermission(227, 3) ? [{
+          id: "defaultDisplaySettings",
+          label: "Paramètres par défaut",
+          type: "default-display-settings",
+          value: displaySettings,
+          fetchDisplaySettings: loadDisplaySettings,
+          onChange: saveDisplaySettings,
+          onSelectImage: (onSelect: (image: ImageType) => void, actualImage?: ImageType) =>
+            openImageModalForConfig(actualImage, onSelect),
+          onApplyToAllEvents: handlers.applyDisplaySettingsToAllEvents,
+          canManageEventStates: hasPermission(227, 3),
+          onFetchEventStates: eventService.getEvenementEtats,
+          onSaveEventState: eventService.updateEvenementEtat,
+          onCreateEventState: eventService.createEvenementEtat,
+          onDeleteEventState: eventService.deleteEvenementEtat,
+          onCheckEventStateDeleteImpact: eventService.getEvenementEtatDeleteImpact,
+          onDeactivateEventState: eventService.deactivateEvenementEtat,
+          onEventStateUpdated: handlers.applyEventStateToAppointments,
+          onOpenStateImageSelector: (actualImage: ImageType | null, onSelect: (image: ImageType) => void) =>
+            openImageModalForConfig(actualImage, onSelect),
+        }] : []),
         {
           id: "tagPlacement",
           label: "Placement de l'étiquette",
+          classNameLabel: "font-semibold",
+          classNameSelect: "bg-primary",
+          classNameInlineSaveButton: "ml-auto",
           type: "select",
-          value: config.tagPlacement,
-          onChange: config.setTagPlacement,
+          value: tagPlacement,
+          onChange: setTagPlacement,
           options: [
             { value: 'hover', label: 'Au clic sur une icône' },
             { value: 'fixed', label: 'Toujours visible (bord inférieur)' }
+          ]
+        },
+        {
+          id: "overlapDisplayMode",
+          label: "Affichage Multi-évenements sur la barre personnel",
+          classNameLabel: "font-semibold",
+          classNameSelect: "bg-primary",
+          classNameInlineSaveButton: "ml-auto",
+          type: "select",
+          value: overlapDisplayMode,
+          onChange: setOverlapDisplayMode,
+          options: [
+            { value: 'button', label: 'Bouton Développer / Réduire' },
+            { value: 'count', label: 'Nombre d’événements masqués' }
           ]
         }
       ]
     }
   ], [
-    config.includeWeekend, 
-    config.respectNonWorkingDays, 
-    config.nonWorkingDates, 
-    config.setIncludeWeekend, 
-    config.setRespectNonWorkingDays, 
-    config.setNonWorkingDates, 
-    config.tagPlacement, 
-    config.setTagPlacement, 
-    config.mobileAppointmentDisplay, 
-    config.setMobileAppointmentDisplay, 
-    config.mobileAppointmentFieldOptions, 
-    config.mobileAppointmentSettingsLoading, 
-    handlers.addNonWorkingDatesToPlanning, 
-    handlers.removeNonWorkingDatesFromPlanning,
+    data.lastMercureEvent,
+    hasPermission,
+    includeWeekend,
+    respectNonWorkingDays,
+    nonWorkingDates,
+    setIncludeWeekend,
+    setRespectNonWorkingDays,
+    setNonWorkingDates,
+    tagPlacement,
+    setTagPlacement,
+    overlapDisplayMode,
+    setOverlapDisplayMode,
+    displaySettings,
+    mobileAppointmentDisplay,
+    isMobile,
+    handleSaveMobileAppointmentDisplay,
+    eventAppointmentDisplay,
+    handleSaveEventAppointmentDisplay,
+    appointmentFieldOptions,
+    appointmentSettingsLoading,
+    loadMobileAppointmentSettings,
+    loadPcAppointmentDisplaySettings,
+    pcChantierDefaultColors,
+    loadPcChantierDefaultColors,
     DayTypes,
-  ]);  
-
+    user,
+    availableConfigs,
+    currentCalendarConfig,
+    onCalendarConfigChange,
+    calendarConfigHook.saveConfig,
+    calendarConfigHook.deleteConfig,
+    handlers.addImage,
+    handlers.applyDisplaySettingsToAllEvents,
+    fetchDayTypes,
+    addDayType,
+    updateDayType,
+    removeDayType,
+    onCheckDeleteDayType,
+    initialTeams,
+    globalEmployees,
+    addTeam,
+    updateTeam,
+    deleteTeam,
+    addPersonnelToTeam,
+    removePersonnelFromTeam,
+    fetchTeamMembers
+  ]);
 
   const resourceEditMode: 'createRessource' | 'editRessource' | 'editAppointment' | null = useMemo(() => {
     if (!modalsState.selectedAppointmentForm) return null;
@@ -370,35 +626,38 @@ export const CalendarModals = memo(({
     if (modalsState.repeatData) return "Répéter ce rendez-vous";
     if (modalsState.extendData) return "Prolonger le rendez-vous";
     if (modalsState.selectedAppointmentForm) {
-        if (resourceEditMode === 'createRessource') return "Création de la ressource";
-        if (resourceEditMode === 'editRessource') 
-          return `Modification de la ressource ${data.items[Number(modalsState.selectedAppointmentForm?.IdPlanningRessource)]?.Type === 'Projet' 
-            ? ` - ${data.items[Number(modalsState.selectedAppointmentForm?.IdPlanningRessource)]?.CodePlanningRessource}` 
-            : '' 
-          }`;
-        return `Modifier l'Évènement - ${data.items[Number(modalsState.selectedAppointmentForm?.IdPlanningRessource)]?.CodePlanningRessource || 'Ressource inconnue'}`;
+      if (resourceEditMode === 'createRessource') return "Création de la ressource";
+      if (resourceEditMode === 'editRessource') {
+        return `Modification  ${
+          data.items[Number(modalsState.selectedAppointmentForm?.IdPlanningRessource)]?.Type === 'Chantier'
+            ? `du chantier - ${data.items[Number(modalsState.selectedAppointmentForm?.IdPlanningRessource)]?.CodePlanningRessource}`
+            : 'de la ressource'
+        }`;
+      }
+      return `Modifier l'Évènement ${
+        data.items[Number(modalsState.selectedAppointmentForm?.IdPlanningRessource)]?.Type === 'Chantier'
+          ? `- ${data.items[Number(modalsState.selectedAppointmentForm?.IdPlanningRessource)]?.CodePlanningRessource || 'Chantier inconnue'}`
+          : ''
+      }`;
     }
     return "Ajouter un rendez-vous";
-  };  
+  };
 
   const handleCloseModal = () => {
-      // Le composant enfant (AppointmentForm) gère déjà son propre unlock si besoin
-      // Mais en sécurité, on débloque si c'est une édition classique
-      if (resourceEditMode === 'editAppointment' && !modalsState.repeatData && !modalsState.extendData) {
-        eventService.unlockEvenement(modalsState.selectedAppointmentForm?.IdPlanningEvenement);
-      }
-      handlers.closeModal();
-  }
+    if (resourceEditMode === 'editAppointment' && !modalsState.repeatData && !modalsState.extendData) {
+      eventService.unlockEvenement(modalsState.selectedAppointmentForm?.IdPlanningEvenement);
+    }
+    handlers.closeModal();
+  };
 
   const handleCloseRepeatOrExtend = () => {
-    // Si on annule Repeat ou Extend, on doit libérer le verrou récupéré lors de l'ouverture
     if (modalsState.selectedAppointmentForm?.IdPlanningEvenement) {
       eventService.unlockEvenement(modalsState.selectedAppointmentForm.IdPlanningEvenement);
     }
     handlers.setRepeatData(null);
     handlers.setExtendData(null);
   };
-  
+
   return (
     <>
       <Modal
@@ -414,13 +673,15 @@ export const CalendarModals = memo(({
         title={getMainModalTitle()}
         whithoutCloseButton={true}
         roundedSize="2xl"
-        classNameContent='px-4 py-4'
+        classNameContent="px-4 py-4"
         confirmCloseOnOverlay={true}
         hasUnsavedChanges={isFormDirty}
         onSave={
-          !!modalsState.repeatData ? handleRepeatSubmit 
-          : !!modalsState.extendData ? handleExtendSubmit 
-          : undefined
+          !!modalsState.repeatData
+            ? handleRepeatSubmit
+            : !!modalsState.extendData
+              ? handleExtendSubmit
+              : undefined
         }
       >
         {/* CAS 1: Répétition */}
@@ -435,7 +696,7 @@ export const CalendarModals = memo(({
             error={modalSubmitError}
             onLockedError={handlers.onLockedError}
           />
-        ) : modalsState.extendData ? (          
+        ) : modalsState.extendData ? (
           /* CAS 2: Prolongation */
           <ExtendAppointmentContent
             appointment={modalsState.selectedAppointmentForm}
@@ -452,16 +713,17 @@ export const CalendarModals = memo(({
           <AppointmentForm
             key={`${resourceEditMode ?? 'new'}-${modalsState.selectedAppointmentForm?.IdPlanningEvenement ?? 'empty'}-${modalsState.selectedAppointmentForm?.IdPlanningRessource ?? 'empty'}`}
             appointments={data.appointments}
-            tagPlacement={modalsState.tagPlacement}
+            tagPlacement={tagPlacement}
             appointment={modalsState.selectedAppointmentForm as Appointment}
             item={data.selectedItem as Item}
             isReducedVersion={resourceEditMode !== null}
             resourceEditMode={resourceEditMode}
             employees={data.employees}
-            HALF_DAY_INTERVALS={config.HALF_DAY_INTERVALS}
-            isFullDay={config.isFullDay}
-            nonWorkingDates={config.nonWorkingDates}
+            HALF_DAY_INTERVALS={constants.intervals}
+            isFullDay={isFullDay}
+            nonWorkingDates={nonWorkingDates}
             onSave={handlers.saveAppointment}
+            isExpand={resourceEditMode === 'editAppointment'}
             onClose={() => handlers.closeModal()}
             handleOpenImageModal={handlers.openImageModalForEvent}
             onDirtyChange={setIsFormDirty}
@@ -471,6 +733,17 @@ export const CalendarModals = memo(({
             onFetchTagsForResource={etiquetteService.getEtiquettes}
             onAddTagToResource={etiquetteService.createEtiquette}
             onFetchEventAndRessource={eventService.getEvenement}
+            onFetchEventStates={eventService.getEvenementEtats}
+            onSaveEventState={eventService.updateEvenementEtat}
+            onCreateEventState={eventService.createEvenementEtat}
+            onDeleteEventState={eventService.deleteEvenementEtat}
+            onCheckEventStateDeleteImpact={eventService.getEvenementEtatDeleteImpact}
+            onDeactivateEventState={eventService.deactivateEvenementEtat}
+            onEventStateUpdated={handlers.applyEventStateToAppointments}
+            onOpenStateImageSelector={(actualImage, onSelect) =>
+              openImageModalForConfig(actualImage, onSelect)
+            }
+            onFetchRessourceById={ressourceService.getRessourceById}
             onFetchPermissions={permissionService.getPermissions}
             onSetPermissions={permissionService.setPermissions}
             onLockedError={handlers.onLockedError}
@@ -480,34 +753,17 @@ export const CalendarModals = memo(({
       </Modal>
 
       {/* --- PARAMETRES --- */}
-      {modalsState.isSettingsOpen && (
-        <SettingsModal 
-          onClose={handlers.closeSettings}
-          settings={settings} 
-          isSettingsOpen={modalsState.isSettingsOpen}
+      {isControlPanelModalOpen && (
+        <ControlPanelModal
+          onClose={() => setIsControlPanelModalOpen(false)}
+          settings={settings}
+          isControlPanelModalOpen={isControlPanelModalOpen}
         />
       )}
-      
+
       {/* --- CONFIGURATION VUES CALENDRIER --- */}
-      {modalsState.isConfigModalOpen && (
-        <ConfigurationModal
-          user={user}
-          isOpen={modalsState.isConfigModalOpen}
-          onClose={handlers.closeConfigModal}
-          availableConfigs={data.availableConfigs}
-          currentConfig={data.currentConfig}
-          onConfigChange={handlers.setCurrentConfig}
-          onSaveConfig={handlers.saveCustomConfig}
-          onDeleteConfig={handlers.deleteCustomConfig}
-          editingConfig={data.editingConfig}
-          setEditingConfig={handlers.setEditingConfig}
-          isCreatingConfig={data.isCreatingConfig}
-          setIsCreatingConfig={handlers.setIsCreatingConfig}
-          handleOpenImageModal={openImageModalForConfig}
-          addImage={handlers.addImage}
-        />
-      )}
       
+
       {/* --- SELECTEUR D'IMAGES --- */}
       {modalsState.isImageSelectorOpen && (
         <Suspense fallback={<ModalLoadingFallback />}>
@@ -525,29 +781,29 @@ export const CalendarModals = memo(({
       )}
 
       {/* --- FILTRES TABLEAUX --- */}
-      {modalsState.isFilterModalOpen && (
+      {isFilterModalOpen && (
         <FilterModal
-          title='Filtres avancés'
-          isOpen={modalsState.isFilterModalOpen}
+          title="Filtres avancés"
+          isOpen={isFilterModalOpen}
           onSubmit={handlers.submitFilters}
           onApply={handlers.applyFilters}
-          onClose={handlers.closeFilterModal}
+          onClose={() => setIsFilterModalOpen(false)}
           keyOfFilter={data.keyOfFilter}
-          viewType={config.viewType}
+          viewType={viewType}
         />
       )}
 
       {/* --- NOTIFICATION FLOTTANTE (INFO MODALE) --- */}
-      {modalsState.modalInfo && (
-        <div className={`fixed top-6 left-1/2 transform -translate-x-1/2 bg-${modalsState.modalInfo.color}-100 px-6 py-3 rounded-xl shadow-2xl z-50 flex items-center gap-4 border border-${modalsState.modalInfo.color}-300`}>
-          <span className={`font-semibold text-lg text-${modalsState.modalInfo.color}-800`}>{modalsState.modalInfo.message}</span>
+      {modalInfo && (
+        <div className={`fixed top-6 left-1/2 transform -translate-x-1/2 bg-${modalInfo.color}-100 px-6 py-3 rounded-xl shadow-2xl z-50 flex items-center gap-4 border border-${modalInfo.color}-300`}>
+          <span className={`font-semibold text-lg text-${modalInfo.color}-800`}>{modalInfo.message}</span>
         </div>
       )}
 
       {/* --- CONFIRMATION SUPPRESSION RUBRIQUE --- */}
       {modalsState.deleteConfirmData && (() => {
         const { item, isUsedInPlanning, isActive } = modalsState.deleteConfirmData;
-        
+
         // Scénario 1 : Rubrique déjà désactivée
         if (!isActive) {
           const scenario: DeleteScenario = {
@@ -697,7 +953,6 @@ export const CalendarModals = memo(({
 });
 
 
-
 const RepeatAppointmentContent = ({
   appointment,
   repeatData,
@@ -773,7 +1028,7 @@ const RepeatAppointmentContent = ({
             />
           </label>
           <select
-            className="border border-default bg-secondary-bg rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-color transition ml-2 custom-select"
+            className="border border-default bg-secondary rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-color transition ml-2 custom-select"
             value={repeatData.repeatInterval || "day"}
             onChange={(e) => {
               const value = e.target.value as "day" | "week" | "month";
@@ -857,7 +1112,7 @@ const RepeatAppointmentContent = ({
           type="button"
           onClick={onClose}
           disabled={isSubmitting}
-          className={`px-4 py-2 bg-primary text-white rounded-xl transition-colors ${isSubmitting ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
+          className={`px-4 py-2 bg-primary-500 text-white rounded-xl transition-colors ${isSubmitting ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
         >
           Annuler
         </button>
@@ -865,7 +1120,7 @@ const RepeatAppointmentContent = ({
           type="button"
           onClick={onSubmit}
           disabled={isSubmitting}
-          className={`px-4 py-2 bg-primary text-white rounded-xl transition-colors flex items-center justify-center min-w-[120px] ${isSubmitting ? 'opacity-75 cursor-not-allowed' : 'cursor-pointer'}`}
+          className={`px-4 py-2 bg-primary-500 text-white rounded-xl transition-colors flex items-center justify-center min-w-[120px] ${isSubmitting ? 'opacity-75 cursor-not-allowed' : 'cursor-pointer'}`}
         >
           {isSubmitting && (
             <svg className="animate-spin -ml-1 mr-3 h-5 w-5 text-white" fill="none" viewBox="0 0 24 24">
@@ -959,7 +1214,7 @@ const ExtendAppointmentContent = ({
           type="button"
           onClick={onClose}
           disabled={isSubmitting}
-          className={`px-4 py-2 bg-primary text-white rounded-xl transition-colors w-[110px] mr-[89px] ${isSubmitting ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
+          className={`px-4 py-2 bg-primary-500 text-white rounded-xl transition-colors w-[110px] mr-[89px] ${isSubmitting ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
         >
           Annuler
         </button>
@@ -967,7 +1222,7 @@ const ExtendAppointmentContent = ({
           type="button"
           onClick={onSubmit}
           disabled={isSubmitting}
-          className={`px-4 py-2 bg-primary text-white rounded-xl transition-colors w-[140px] flex items-center justify-center ${isSubmitting ? 'opacity-75 cursor-not-allowed' : 'cursor-pointer'}`}
+          className={`px-4 py-2 bg-primary-500 text-white rounded-xl transition-colors w-[140px] flex items-center justify-center ${isSubmitting ? 'opacity-75 cursor-not-allowed' : 'cursor-pointer'}`}
         >
           {isSubmitting && (
             <svg className="animate-spin -ml-1 mr-3 h-5 w-5 text-white" fill="none" viewBox="0 0 24 24">

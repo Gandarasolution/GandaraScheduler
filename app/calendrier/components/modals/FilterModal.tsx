@@ -4,16 +4,23 @@ import { FilterCategory, FilterConfig, ActiveFilters, FilterOption } from "../..
 import { Combobox } from "../ui/Combobox";
 import ressourceService from "@/app/service/ressource.service";
 
-const filterOptionsCache: Record<string, { timestamp: number; data: any }> = {};
+const filterOptionsCache: Record<string, { timestamp: number; data: Record<string, FilterOption[]> }> = {};
 const CACHE_DURATION_MS = 60 * 60 * 1000;
+
+const isFilterOption = (option: unknown): option is FilterOption =>
+  typeof option === 'object' &&
+  option !== null &&
+  'value' in option &&
+  typeof option.value === 'string' &&
+  'label' in option &&
+  typeof option.label === 'string';
 
 const normalizeFilterOptions = (options: unknown): FilterOption[] =>
   Array.isArray(options)
-    ? options.map(option =>
-        typeof option === 'string'
-          ? { value: option, label: option }
-          : option as FilterOption
-      )
+    ? options.flatMap((option): FilterOption[] => {
+        if (typeof option === 'string') return [{ value: option, label: option }];
+        return isFilterOption(option) ? [option] : [];
+      })
     : [];
 
 type FilterModalProps = {
@@ -50,14 +57,32 @@ const FilterModal: React.FC<FilterModalProps> = ({
   const [activeFilters, setActiveFilters] = useState<ActiveFilters>({});
 
   const toggleFilter = (categoryKey: string, value: string) => {
-    setActiveFilters(prev => ({
-      ...prev,
-      [categoryKey]: (prev[categoryKey] || []).includes(value)
-        ? (prev[categoryKey] || []).filter(item => item !== value)
-        : [...(prev[categoryKey] || []), value]
-    }));
+    setActiveFilters(prev => {
+      const currentList = prev[categoryKey] || [];
+      const isSelected = currentList.includes(value);
+
+      // 1. Calcul de la nouvelle liste pour la clé cliquée
+      const updatedList = isSelected
+        ? currentList.filter(item => item !== value)
+        : [...currentList, value];
+
+      const next = {
+        ...prev,
+        [categoryKey]: updatedList,
+      };
+
+      // 2. Nettoyage global : conserve uniquement les clés ayant au moins 1 élément
+      return Object.fromEntries(
+        Object.entries(next).filter(([, val]) => Array.isArray(val) && val.length > 0)
+      );
+    });
   };
 
+  useEffect(() => {
+    console.log("Active Filters Updated:", activeFilters);
+  }, [activeFilters]);
+
+  
   const setSelectFilter = (categoryKey: string, value: string) => {
     setActiveFilters(prev => ({
       ...prev,
@@ -155,17 +180,27 @@ const FilterModal: React.FC<FilterModalProps> = ({
             ))}
           </div>
         );
-      case 'combobox':
+        case 'combobox':
         return (
           <Combobox
             multiple={true}
             options={category.options}
             value={activeFilters[categoryKey] || []}
-            onValueChange={(newValues) =>
-              setActiveFilters(prev => ({
-                ...prev,
-                [categoryKey]: newValues
-              }))
+            onValueChange={(newValues: string[]) =>
+              setActiveFilters((prev: ActiveFilters): ActiveFilters => {
+                // 1. Sécurité : s'assurer que prev est toujours un objet {} et non un tableau []
+                const next = Array.isArray(prev) ? {} : { ...prev };
+
+                // 2. Si le tableau contient des éléments, on enregistre
+                if (Array.isArray(newValues) && newValues.length > 0) {
+                  next[categoryKey] = newValues;
+                } else {
+                  // 3. Sinon, on SUPPRIME la clé pour éviter { chargeAffaire: [] }
+                  delete next[categoryKey];
+                }
+
+                return next;
+              })
             }
             placeholder="Sélectionner..."
           />
@@ -321,7 +356,7 @@ const FilterModal: React.FC<FilterModalProps> = ({
                 setIsSubmitting(false);
               }
             }}
-            className="px-4 py-2 cursor-pointer bg-primary text-white rounded hover:bg-primary-600 transition rounded-lg disabled:cursor-not-allowed disabled:opacity-60 inline-flex items-center gap-2"
+            className="px-4 py-2 cursor-pointer bg-primary-500 text-white rounded hover:bg-primary-500-600 transition rounded-lg disabled:cursor-not-allowed disabled:opacity-60 inline-flex items-center gap-2"
             >
             {isSubmitting && (
               <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />

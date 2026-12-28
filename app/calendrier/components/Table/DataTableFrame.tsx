@@ -88,7 +88,10 @@ import type { ChantierItem, AbsenceItem, AutreItem } from '@/app/calendrier/type
 /**
  * Type générique pour un élément de données
  */
-export type GenericDataItem = Record<string, any> & { id: number | string };
+export type GenericDataItem = Record<string, unknown> & { id: number | string };
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
 
 /**
  * Type pour les fonctions de calcul dynamiques
@@ -99,7 +102,7 @@ export type ComputedField<T = GenericDataItem> = (item: T) => string | number;
  * Type pour les renderers personnalisés
  */
 export type CellRenderer<T = GenericDataItem> = (
-  value: any,
+  value: unknown,
   item: T,
   attributeKey: string
 ) => React.ReactNode;
@@ -129,7 +132,7 @@ export type PaginatedInitialItem = ChantierItem | AbsenceItem | AutreItem;
 /**
  * Interface pour la structure des attributs
  */
-export interface AttributeConfig {
+export interface AttributeConfig<T = GenericDataItem> {
   /** Clé unique de l'attribut */
   key: string;
   /** Sous-clé pour les attributs imbriqués */
@@ -139,7 +142,7 @@ export interface AttributeConfig {
   /** Type de données (pour le tri et l'affichage) */
   type?: 'string' | 'number' | 'date' | 'boolean' | 'custom' | 'hidden-column';
   /** Renderer personnalisé pour cette colonne */
-  renderer?: CellRenderer;
+  renderer?: CellRenderer<T>;
   /** Indique si c'est une propriété de base de l'objet */
   isBaseProperty?: boolean;
   /** Indique si la colonne peut être triée */
@@ -155,13 +158,13 @@ export interface AttributeConfig {
 /**
  * Interface pour la structure des catégories
  */
-export interface CategoryStructure {
+export interface CategoryStructure<T = GenericDataItem> {
   /** Clé unique de la catégorie */
   key: string;
   /** Label affiché pour le groupe */
   label: string;
   /** Liste des attributs de cette catégorie */
-  attributes: AttributeConfig[];
+  attributes: AttributeConfig<T>[];
 }
 
 /**
@@ -187,7 +190,7 @@ export interface DataTableFrameProps<T extends GenericDataItem = GenericDataItem
   /** Styles inline */
   style?: React.CSSProperties;
   /** Structure des catégories et colonnes */
-  categoriesStructure: CategoryStructure[];
+  categoriesStructure: CategoryStructure<T>[];
   /** Données à afficher */
   items?: T[] | null;
   /** Élément à afficher pendant le chargement des données */
@@ -221,7 +224,7 @@ export interface DataTableFrameProps<T extends GenericDataItem = GenericDataItem
   /** Callback lors du clic sur une ligne */
   onRowClick?: (item: T) => void;
   /** Callback lors du double-clic sur une cellule */
-  onCellDoubleClick?: (item: T, attributeKey: string, value: any) => void;
+  onCellDoubleClick?: (item: T, attributeKey: string, value: unknown) => void;
   /** Tri initial */
   defaultSort?: {
     key: string;
@@ -234,7 +237,7 @@ export interface DataTableFrameProps<T extends GenericDataItem = GenericDataItem
   /** Clé pour forcer le rafraîchissement des données (si pagination) */
   refreshKey?: number;
   /** Événement temps réel pour mettre à jour le tableau sans appel API */
-  realtimeUpdate?: { action: string; data: any } | null;
+  realtimeUpdate?: { action: string; data: unknown } | null;
 }
 
 /**
@@ -254,7 +257,7 @@ const DataTableFrame = <T extends GenericDataItem = GenericDataItem>({
   customRenderers = {},
   enableHighlight = true,
   showGroupHeaders = true,
-  headerClassName = 'bg-primary-50',
+  headerClassName = 'bg-primary-500-50',
   showColumnVisibilityToggle = true,
   withHeader = true,
   customHeader,
@@ -270,8 +273,6 @@ const DataTableFrame = <T extends GenericDataItem = GenericDataItem>({
   const DEFAULT_PAGE_SIZE = 20;
   const PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
   
-  
-  // État pour la largeur du conteneur (pour réagir aux changements de taille de fenêtre)
   const [containerWidth, setContainerWidth] = useState<number>(
     customContainerWidth || 1200
   );  
@@ -282,16 +283,63 @@ const DataTableFrame = <T extends GenericDataItem = GenericDataItem>({
   const containerRef = useRef<HTMLDivElement>(null);
   const tableWidth = useRef<number>(containerWidth);
 
+  // --- NOUVEAU : Références pour la sauvegarde et restauration du scroll ---
+  const savedScrollTopRef = useRef<number>(0);
+  const shouldRestoreScrollRef = useRef<boolean>(false);
+
+  // Helper pour trouver l'élément HTML qui possède réellement le scroll vertical
+  const getScrollableElement = useCallback((): HTMLElement | null => {
+    const root = containerRef.current;
+    if (!root) return null;
+
+    if (root.scrollHeight > root.clientHeight) {
+      return root;
+    }
+
+    // Recherche du premier enfant scrollable dans FlexibleFrame
+    const children = root.querySelectorAll<HTMLElement>('*');
+    for (let i = 0; i < children.length; i++) {
+      const el = children[i];
+      const style = window.getComputedStyle(el);
+      if (
+        (style.overflowY === 'auto' || style.overflowY === 'scroll') &&
+        el.scrollHeight > el.clientHeight
+      ) {
+        return el;
+      }
+    }
+
+    return root;
+  }, []);
+
+  // Écoute continue du scroll pour toujours mémoriser la dernière position connue
+  useEffect(() => {
+    const root = containerRef.current;
+    if (!root) return;
+
+    const handleScroll = (e: Event) => {
+      const target = e.target as HTMLElement;
+      // On ignore les événements pendant le chargement des skeletons (où la hauteur change)
+      if (target && typeof target.scrollTop === 'number' && !shouldRestoreScrollRef.current) {
+        savedScrollTopRef.current = target.scrollTop;
+      }
+    };
+
+    // Utilisation de la phase de capture (true) car l'événement 'scroll' ne bubble pas
+    root.addEventListener('scroll', handleScroll, true);
+    return () => {
+      root.removeEventListener('scroll', handleScroll, true);
+    };
+  }, []);
+
   useEffect(() => {
     if (!containerRef.current) return;
 
-    // Si une largeur custom est fournie, l'utiliser directement
     if (customContainerWidth) {
       setContainerWidth(customContainerWidth);
       return;
     }
 
-    // Sinon, mesurer la largeur réelle du conteneur
     const resizeObserver = new ResizeObserver((entries) => {
       for (const entry of entries) {
         const { width } = entry.contentRect;
@@ -301,13 +349,11 @@ const DataTableFrame = <T extends GenericDataItem = GenericDataItem>({
 
     resizeObserver.observe(containerRef.current);
 
-    // Cleanup
     return () => {
       resizeObserver.disconnect();
     };
   }, [customContainerWidth]);
 
-  // États pour gérer le tri
   const [sortConfig, setSortConfig] = useState<{
     key: string | null;
     direction: 'asc' | 'desc';
@@ -316,21 +362,16 @@ const DataTableFrame = <T extends GenericDataItem = GenericDataItem>({
     direction: 'asc'
   });
 
-  // États pour le surlignage
   const [itemHoveredId, setItemHoveredId] = useState<string | number | null>(null);
   const [columnHoveredKey, setColumnHoveredKey] = useState<string | null>(null);
-  const [categoriesStructure, setCategoriesStructure] = useState<CategoryStructure[]>(categoriesStructureSource);
+  const [categoriesStructure, setCategoriesStructure] = useState<CategoryStructure<T>[]>(categoriesStructureSource);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [isPaginationLoading, setIsPaginationLoading] = useState(false);
   const [remotePageItems, setRemotePageItems] = useState<T[] | null>(null);
   const [remoteTotalPages, setRemoteTotalPages] = useState(1);
-
-  // État pour les colonnes cachées
   const [hiddenColumns, setHiddenColumns] = useState<Set<string>>(new Set());
 
-
-  // Fonction pour toggle la visibilité d'une colonne
   const toggleColumnVisibility = (columnKey: string) => {
     setHiddenColumns(prev => {
       const newSet = new Set(prev);
@@ -343,18 +384,15 @@ const DataTableFrame = <T extends GenericDataItem = GenericDataItem>({
     });
   };
 
-  // Mettre à jour la structure des catégories quand une colonne est cachée
   useEffect(() => {
     setCategoriesStructure( 
       categoriesStructureSource.map(category => {
-        // Pour chaque attribut de la catégorie
-        const updatedAttributes: AttributeConfig[] = [];
+        const updatedAttributes: AttributeConfig<T>[] = [];
         
         category.attributes.forEach(attr => {
           const isHidden = hiddenColumns.has(attr.key);
           
           if (isHidden) {
-            // Remplacer par une colonne spéciale "hidden-column"
             updatedAttributes.push({
               key: `hidden-${attr.key}`,
               label: attr.label,
@@ -362,7 +400,6 @@ const DataTableFrame = <T extends GenericDataItem = GenericDataItem>({
               hiddenColumnKey: attr.key,
             });
           } else {
-            // Garder la colonne normale
             updatedAttributes.push(attr);
           }
         });
@@ -381,11 +418,13 @@ const DataTableFrame = <T extends GenericDataItem = GenericDataItem>({
         return item;
       }
 
-      const source = item as any;
       return {
         ...item,
-        id: source?.IdPlanningRessource ?? source?.Id ?? `generated-${index}`,
-      } as T;
+        id:
+          Reflect.get(item, "IdPlanningRessource") ??
+          Reflect.get(item, "Id") ??
+          `generated-${index}`,
+      };
     });
   }, []);
 
@@ -400,8 +439,8 @@ const DataTableFrame = <T extends GenericDataItem = GenericDataItem>({
       const nested = responseObject.data
         ?? responseObject.rows
         ?? responseObject.items
-        ?? responseObject.projets
-        ?? responseObject.Projets
+        ?? responseObject.Chantiers
+        ?? responseObject.Chantiers
         ?? responseObject.ressources
         ?? responseObject.Ressources
         ?? responseObject.results
@@ -413,8 +452,8 @@ const DataTableFrame = <T extends GenericDataItem = GenericDataItem>({
         const nestedData = nestedObject.data
           ?? nestedObject.rows
           ?? nestedObject.items
-          ?? nestedObject.projets
-          ?? nestedObject.Projets
+          ?? nestedObject.Chantiers
+          ?? nestedObject.Chantiers
           ?? nestedObject.ressources
           ?? nestedObject.Ressources
           ?? nestedObject.results
@@ -454,9 +493,7 @@ const DataTableFrame = <T extends GenericDataItem = GenericDataItem>({
     setIsPaginationLoading(true);
     try {
       const callSearch = () => paginatedSearchFunction(requestedPageSize, targetPage, 15000);
-      let response: PaginatedSearchResponse<T> | undefined;
-
-      response  = await callSearch();
+      const response = await callSearch();
 
       if (response?.success === false) {
         setRemotePageItems([]);
@@ -466,7 +503,6 @@ const DataTableFrame = <T extends GenericDataItem = GenericDataItem>({
             
       const { pageData, totalLines } = extractPaginatedPayload(response);
       const totalPages = Math.max(1, Math.ceil(totalLines / requestedPageSize));
-
 
       setRemotePageItems(normalizeItemsWithId(pageData));
       setRemoteTotalPages(totalPages);
@@ -495,111 +531,181 @@ const DataTableFrame = <T extends GenericDataItem = GenericDataItem>({
       return;
     }
 
-    // 2. On analyse ce qui a déclenché ce useEffect grâce à nos mémoires
     const isMercureEvent = prevRealtimeRef.current !== realtimeUpdate;
     const isLocalAction = prevRefreshKeyRef.current !== refreshKey && !isMercureEvent;
     const isViewChanged = prevSearchFuncRef.current !== paginatedSearchFunction;
 
-
-    // 3. On met à jour les mémoires pour le prochain passage
     prevRefreshKeyRef.current = refreshKey;
     prevRealtimeRef.current = realtimeUpdate;
     prevSearchFuncRef.current = paginatedSearchFunction;
     
     if (remotePageItems === null || isViewChanged) {
+      // Nouvelle vue : on remet le scroll à 0
+      savedScrollTopRef.current = 0;
+      shouldRestoreScrollRef.current = false;
+
       setIsPaginationLoading(true);
       const timeoutId = setTimeout(() => {
-        setRemotePageItems(normalizeItemsWithId(([]) as unknown as T[]));
+        setRemotePageItems(normalizeItemsWithId([]));
         fetchPage(1);
       }, 500);
 
       return () => clearTimeout(timeoutId);
     }
 
-    // --- CAS 2 : ÉVÉNEMENT MERCURE ---
     if (isMercureEvent) {
-      // 🛑 ON COUPE TOUT ! On ne rappelle surtout pas l'API.
-      // Le deuxième useEffect (celui avec le switch) va se charger de patcher le tableau en mémoire.
       return;
     }
 
-    // --- CAS 3 : ACTION LOCALE (L'utilisateur a fait une modif) ---
+    // --- CAS 3 : ACTION LOCALE (Donnée modifiée + rafraîchissement) ---
     if (isLocalAction) {
+      // On capture la position exacte avant que les skeletons ne s'affichent
+      const scrollEl = getScrollableElement();
+      if (scrollEl) {
+        savedScrollTopRef.current = scrollEl.scrollTop;
+      }
+      shouldRestoreScrollRef.current = true;
       fetchPage(currentPage);
     }
 
-  }, [enablePagination, paginatedSearchFunction, fetchPage, normalizeItemsWithId, refreshKey]);
-    
+  }, [enablePagination, paginatedSearchFunction, fetchPage, normalizeItemsWithId, refreshKey, getScrollableElement]);
 
   // --- ECOUTEUR TEMPS RÉEL (MERCURE) ---
   useEffect(() => {
     if (!realtimeUpdate || !remotePageItems) return;
 
-    const { action, data } = realtimeUpdate;
-
+    const { action } = realtimeUpdate;
+    const data = isRecord(realtimeUpdate.data) ? realtimeUpdate.data : null;
+    if (!data) return;
     setRemotePageItems(prevItems => {
       if (!prevItems) return prevItems;
 
       switch (action) {
-        case 'EMPLOYEE_UPDATED':
-          // On cherche la ligne et on fusionne les nouvelles données
-          return prevItems.map(item => {
-            // Compare avec l'ID approprié selon le type de donnée
-            const itemId = item.IdPlanningRessource ?? item.IdPersonnel ?? item.id;
-            const updatedId = data.id ?? data.IdPlanningRessource ?? data.IdPersonnel;
-            
-            return itemId === updatedId ? { ...item, ...data } : item;
-          });
         case 'RESSOURCE_DELETED':
-          // On retire la ligne visuellement
           return prevItems.filter(item => {
             const itemId = item.IdPlanningRessource ?? item.IdPersonnel ?? item.id;
             return itemId !== data.id;
           });
         
         case 'APPOINTMENT_AND_RESSOURCE_UPDATED':
+          if (!isRecord(data.ressources)) {
+            return prevItems;
+          }
+          {
+          const resource = data.ressources;
           return prevItems.map(item => {
-            if (Number(item.IdPlanningRessource || item.id) === Number(data.ressources.IdPlanningRessource)) {
+            if (Number(item.IdPlanningRessource || item.id) === Number(resource.IdPlanningRessource)) {
               return {
                 ...item,
-                CouleurFondPlanningRessource: data.ressources.CouleurFondPlanningRessource,
-                CouleurBordurePlanningRessource: data.ressources.CouleurBordurePlanningRessource,
-                CouleurTextePlanningRessource: data.ressources.CouleurTextePlanningRessource,
-                Image: data.ressources.IdPlanningImage,
+                CouleurFondPlanningRessource: resource.CouleurFondPlanningRessource,
+                CouleurBordurePlanningRessource: resource.CouleurBordurePlanningRessource,
+                CouleurTextePlanningRessource: resource.CouleurTextePlanningRessource,
+                Image: resource.IdPlanningImage,
               }
             }
             return item;
           });
-
+          }
 
         case 'RESSOURCE_UPDATED':
           return prevItems.map(item => {
-            // Si l'ID de la ligne correspond à l'ID reçu
             if (Number(item.IdPlanningRessource || item.id) === Number(data.IdPlanningRessource)) {
-              // On fusionne les nouvelles données visuelles
               return {
                   ...item,
                   CouleurFondPlanningRessource: data.CouleurFondPlanningRessource,
                   CouleurBordurePlanningRessource: data.CouleurBordurePlanningRessource,
                   CouleurTextePlanningRessource: data.CouleurTextePlanningRessource,
                   Image: data.IdPlanningImage,
-                  // Gestion des champs spécifiques (Rubrique perso, etc.)
-                  ...(data.LibellePlanningRubriquePersonnalise && { LibellePlanningRessource: data.LibellePlanningRubriquePersonnalise }),
-                  ...(data.CodePlanningRubriquePersonalise && { CodePlanningRessource: data.CodePlanningRubriquePersonalise }),
+                      ...(typeof data.LibellePlanningRubriquePersonnalise === "string" ? { LibellePlanningRessource: data.LibellePlanningRubriquePersonnalise } : {}),
+                      ...(typeof data.CodePlanningRubriquePersonalise === "string" ? { CodePlanningRessource: data.CodePlanningRubriquePersonalise } : {}),
                   ...(data.ActivePlanningRubriquePersonalise !== undefined && { Actif: data.ActivePlanningRubriquePersonalise })
               };
             }
             return item;
           });
 
+        case 'EMPLOYEE_LOCKED': {
+          const targetEmployeeId = Number(data?.employeeId ?? data?.IdPersonnel ?? data?.id);
+
+          return prevItems.map(item => {
+            const itemId = Number(item.IdPersonnel ?? item.id);
+            if (itemId !== targetEmployeeId) return item;
+
+            return {
+              ...item,
+              isLocked: data.isLocked ?? {
+                status: action === 'EMPLOYEE_LOCKED',
+                timestamp: Date.now(),
+                updatedById: null,
+                updatedByNom: null,
+              },
+            };
+          });
+        }
+
+        case 'EMPLOYEE_UNLOCKED': {
+          const targetEmployeeId = Number(data?.employeeId ?? data?.IdPersonnel ?? data?.id);
+
+          return prevItems.map(item => {
+            const itemId = Number(item.IdPersonnel ?? item.id);
+            if (itemId !== targetEmployeeId) return item;
+
+            return {
+              ...item,
+              isLocked: data.isLocked ?? {
+                status: action === 'EMPLOYEE_UNLOCKED',
+                timestamp: Date.now(),
+                updatedById: null,
+                updatedByNom: null,
+              },
+            };
+          });
+        }
+
+        case 'EMPLOYEE_TEAM_UPDATED':
+          return prevItems.map(item => {
+            const itemId = item.IdPersonnel ?? item.id;
+            const updatedId = data.employeeId ?? data.IdPersonnel ?? data.id;
+            
+            return itemId === updatedId ? { ...item, Equipe: data.idEquipe } : item;
+          });
 
         default:
           return prevItems;
       }
     });
-  }, [realtimeUpdate]); // Se déclenche à chaque nouvel événement Mercure
+  }, [realtimeUpdate]);
 
-  // Configuration des groupes
+  // --- NOUVEAU : Gestion du scroll pour le mode non-paginé (via props `items` et `refreshKey`) ---
+  const prevItemsRef = useRef(items);
+  useEffect(() => {
+    if (!enablePagination && prevItemsRef.current !== items) {
+      prevItemsRef.current = items;
+      if (savedScrollTopRef.current > 0) {
+        shouldRestoreScrollRef.current = true;
+      }
+    }
+  }, [items, enablePagination]);
+
+  // --- NOUVEAU : Restauration effective du scroll dès que les lignes sont rendues ---
+  const showRowSkeletons = (isPaginationLoading && enablePagination) || isRowsLoading;
+
+  useEffect(() => {
+    if (!showRowSkeletons && shouldRestoreScrollRef.current) {
+      // On attend le prochain frame d'affichage pour que le DOM des nouvelles lignes soit peint
+      const rafId = requestAnimationFrame(() => {
+        const scrollEl = getScrollableElement();
+        if (scrollEl) {
+          scrollEl.scrollTop = savedScrollTopRef.current;
+        }
+        shouldRestoreScrollRef.current = false;
+      });
+
+      return () => cancelAnimationFrame(rafId);
+    }
+  }, [showRowSkeletons, remotePageItems, items, getScrollableElement]);
+
+  // ... (Le reste du composant est strictement identique)
   const groups = useMemo(() => 
     categoriesStructure.map(category => ({
       label: category.label,
@@ -608,47 +714,36 @@ const DataTableFrame = <T extends GenericDataItem = GenericDataItem>({
     }))
   , [categoriesStructure]);
 
-  // Labels des attributs
   const attributeLabels = useMemo(() => 
     categoriesStructure.flatMap(category => 
       category.attributes.map(attr => attr.label)
     )
   , [categoriesStructure]);
 
-  // Clés des attributs
   const attributeKeys = useMemo(() => 
     categoriesStructure.flatMap(category => 
       category.attributes.map(attr => attr.key)
     )
   , [categoriesStructure]);
 
-  // Fonction pour extraire la valeur d'un attribut (avec support des champs calculés et subKey)
-  const getAttributeValue = useCallback((item: T, attribute: AttributeConfig): any => {
+  const getAttributeValue = useCallback((item: T, attribute: AttributeConfig<T>): unknown => {
     const { key, subKey } = attribute;
-    
-    // Si subKey est défini, accéder à la propriété imbriquée
     if (subKey) {
-      // Accès à item[subKey][key]
-      const parentObject = item[subKey];
+      const parentObject = Reflect.get(item, subKey);
       if (parentObject && typeof parentObject === 'object') {
-        return parentObject[key];
+        return Reflect.get(parentObject, key);
       }
       return undefined;
     }
-
-    // Sinon, accès direct à la propriété
-    return item[key];
+    return Reflect.get(item, key);
   }, []);
 
-  // Fonction de tri générique
   const sourceItems = useMemo(() => {
     if (enablePagination && paginatedSearchFunction) {
       return remotePageItems ?? [];
     }
-
     return items ?? [];
   }, [enablePagination, paginatedSearchFunction, remotePageItems, items]);
-    
 
   const sortedItems = useMemo(() => {
     if (!sortConfig.key) return sourceItems;
@@ -656,7 +751,6 @@ const DataTableFrame = <T extends GenericDataItem = GenericDataItem>({
     const sorted = [...sourceItems].sort((a, b) => {
       if (!a || !b) return 0;
       
-      // Trouver la configuration de l'attribut pour obtenir son subKey
       const attributeConfig = categoriesStructure
         .flatMap(cat => cat.attributes)
         .find(attr => attr.key === sortConfig.key);
@@ -666,16 +760,13 @@ const DataTableFrame = <T extends GenericDataItem = GenericDataItem>({
       const aValue = getAttributeValue(a, attributeConfig);
       const bValue = getAttributeValue(b, attributeConfig);
       
-      // Gestion des valeurs nulles/undefined
       if (aValue == null && bValue == null) return 0;
       if (aValue == null) return 1;
       if (bValue == null) return -1;
       
-      // Conversion en string pour comparaison
       const aStr = String(aValue).toLowerCase();
       const bStr = String(bValue).toLowerCase();
       
-      // Tentative de comparaison numérique
       const aNum = parseFloat(aStr);
       const bNum = parseFloat(bStr);
       
@@ -683,7 +774,6 @@ const DataTableFrame = <T extends GenericDataItem = GenericDataItem>({
         return sortConfig.direction === 'asc' ? aNum - bNum : bNum - aNum;
       }
       
-      // Comparaison alphabétique
       if (aStr < bStr) return sortConfig.direction === 'asc' ? -1 : 1;
       if (aStr > bStr) return sortConfig.direction === 'asc' ? 1 : -1;
       return 0;
@@ -696,19 +786,16 @@ const DataTableFrame = <T extends GenericDataItem = GenericDataItem>({
     if (!enablePagination || paginatedSearchFunction) {
       return 1;
     }
-
     return Math.max(1, Math.ceil(sortedItems.length / pageSize));
-  }, [enablePagination, paginatedSearchFunction, sortedItems]);
+  }, [enablePagination, paginatedSearchFunction, sortedItems, pageSize]);
 
   const displayedItems = useMemo(() => {
     if (!enablePagination) {
       return sortedItems;
     }
-
     if (paginatedSearchFunction) {
       return sortedItems;
     }
-
     const safePage = Math.min(currentPage, localTotalPages);
     const start = (safePage - 1) * pageSize;
     return sortedItems.slice(start, start + pageSize);
@@ -718,25 +805,20 @@ const DataTableFrame = <T extends GenericDataItem = GenericDataItem>({
     if (!enablePagination || paginatedSearchFunction) {
       return;
     }
-
     if (currentPage > localTotalPages) {
       setCurrentPage(localTotalPages);
     }
   }, [enablePagination, paginatedSearchFunction, currentPage, localTotalPages]);
 
-  // Fonctions utilitaires pour le surlignage
   const getItemIndex = useCallback((itemId: string | number): number => {
     return displayedItems.findIndex(item => item && item.id === itemId);
   }, [displayedItems]);
 
   const isItemBeforeHovered = useCallback((currentItemId: string | number, hoveredItemId: string | number | null): boolean => {
     if (!hoveredItemId || currentItemId === hoveredItemId) return false;
-    
     const currentIndex = getItemIndex(currentItemId);
     const hoveredIndex = getItemIndex(hoveredItemId);
-    
     if (currentIndex === -1 || hoveredIndex === -1) return false;
-    
     return currentIndex < hoveredIndex;
   }, [getItemIndex]);
 
@@ -744,7 +826,6 @@ const DataTableFrame = <T extends GenericDataItem = GenericDataItem>({
     if (!itemHoveredId || !columnHoveredKey) {
       return 'bg-transparent';
     }
-
     const hoveredColumnIndex = attributeKeys.findIndex(key => key === columnHoveredKey);
     if (hoveredColumnIndex === -1) return 'bg-transparent';
 
@@ -758,11 +839,9 @@ const DataTableFrame = <T extends GenericDataItem = GenericDataItem>({
     } else if (isSameColumn && isCurrentRowBeforeHovered) {
       return 'bg-cell-hover';
     }
-    
     return 'bg-transparent';
-  }, [enableHighlight, itemHoveredId, columnHoveredKey, isItemBeforeHovered, attributeKeys]);
+  }, [itemHoveredId, columnHoveredKey, isItemBeforeHovered, attributeKeys]);
 
-  // Gestion du tri
   const handleSort = (attributeKey: string) => {
     setSortConfig(prevConfig => {
       if (prevConfig.key === attributeKey) {
@@ -779,57 +858,33 @@ const DataTableFrame = <T extends GenericDataItem = GenericDataItem>({
     });
   };
 
-
-  // Fonction pour mesurer la largeur du texte
   const measureTextWidth = useCallback((text: string, fontSize: number = 14): number => {
     if (typeof window === 'undefined') return 100;
-    
-    // Créer un élément temporaire pour mesurer le texte
     const canvas = document.createElement('canvas');
     const context = canvas.getContext('2d');
     if (!context) return 100;
-    
     context.font = `${fontSize}px Poppins, sans-serif`;
     const metrics = context.measureText(text);
-    
-    
-    // Ajouter du padding (16px de chaque côté) et une marge
     return Math.ceil(metrics.width) + cellPadding;
   }, [cellPadding]);
 
-  /**
-   * Calcul des largeurs de colonnes basé sur le contenu réel
-   * 
-   * Algorithme :
-   * 1. Mesure la largeur du header de chaque colonne
-   * 2. Parcourt tous les items et mesure le contenu de chaque cellule
-   * 3. Détermine la largeur max nécessaire pour chaque colonne
-   * 4. Applique des contraintes (min: 80px, max: 300px, image: 60px fixe)
-   * 5. Compare la largeur totale avec la largeur de la fenêtre :
-   *    - Si trop large : réduit proportionnellement (sauf images)
-   *    - Si trop petit : distribue l'espace supplémentaire (sauf images)
-   * 6. S'adapte automatiquement aux changements de taille de fenêtre
-   */
   const calculateColumnWidths = useMemo(() => {
     const MIN_WIDTH = 50;
     const MAX_WIDTH = 450;
     const HIDDEN_COLUMN_WIDTH = 20;
     const PADDING = 10;
 
-    // 1. Détermination de la largeur cible brute pour chaque colonne
     const columnWidths = attributeKeys.map((key) => {
       const attributeConfig = categoriesStructure
         .flatMap((cat) => cat.attributes)
         .find((attr) => attr.key === key);
 
-      // Colonne cachée
       if (attributeConfig?.type === 'hidden-column') {
         return { width: HIDDEN_COLUMN_WIDTH, isFixed: true };
       }
 
       const customConfig = attributeConfig?.width;
 
-      // RÈGLE STRICTE : Largeur fixe imposée (number ou { fixed: number })
       if (typeof customConfig === 'number') {
         return { width: customConfig, isFixed: true };
       }
@@ -837,12 +892,10 @@ const DataTableFrame = <T extends GenericDataItem = GenericDataItem>({
         return { width: customConfig.fixed, isFixed: true };
       }
 
-      // Si pas de données : largeur par défaut pour les colonnes flexibles
       if (!displayedItems.length) {
         return { width: 150, isFixed: false };
       }
 
-      // Mesure du contenu réel pour les colonnes flexibles
       let maxContentWidth = MIN_WIDTH;
       displayedItems.forEach((item) => {
         if (!item) return;
@@ -868,77 +921,33 @@ const DataTableFrame = <T extends GenericDataItem = GenericDataItem>({
     const fixedColumns = columnWidths.filter(col => col.isFixed);
     const flexibleColumns = columnWidths.filter(col => !col.isFixed);
 
-    const totalFixedWidth = fixedColumns.reduce(
-      (sum, col) => sum + col.width,
-      0
-    );
-
-    const totalFlexibleWidth = flexibleColumns.reduce(
-      (sum, col) => sum + col.width,
-      0
-    );
-
-    // Espace réellement disponible pour les colonnes FLEXIBLES.
-    // Les colonnes fixes ne seront JAMAIS touchées.
-    const availableForFlexible = Math.max(
-      0,
-      containerWidth - totalFixedWidth
-    );
+    const totalFixedWidth = fixedColumns.reduce((sum, col) => sum + col.width, 0);
+    const totalFlexibleWidth = flexibleColumns.reduce((sum, col) => sum + col.width, 0);
+    const availableForFlexible = Math.max(0, containerWidth - totalFixedWidth);
 
     let adjustedWidths: number[];
 
     if (flexibleColumns.length === 0) {
-      // Toutes les colonnes sont fixes :
-      // on applique exactement les valeurs demandées.
       adjustedWidths = columnWidths.map(col => col.width);
-    }
-    else if (totalFlexibleWidth > availableForFlexible) {
-      // Pas assez de place : on réduit UNIQUEMENT les flexibles
-      const missingSpace =
-        totalFlexibleWidth - availableForFlexible;
-
-      const reductionPerColumn =
-        missingSpace / flexibleColumns.length;
-
+    } else if (totalFlexibleWidth > availableForFlexible) {
+      const missingSpace = totalFlexibleWidth - availableForFlexible;
+      const reductionPerColumn = missingSpace / flexibleColumns.length;
       adjustedWidths = columnWidths.map(col => {
-        if (col.isFixed) {
-          return col.width; // ← intouchable
-        }
-
-        return Math.max(
-          MIN_WIDTH,
-          Math.floor(col.width - reductionPerColumn)
-        );
+        if (col.isFixed) return col.width;
+        return Math.max(MIN_WIDTH, Math.floor(col.width - reductionPerColumn));
       });
-    }
-    else if (totalFlexibleWidth < availableForFlexible) {
-      // De la place restante : on agrandit UNIQUEMENT les flexibles
-      const extraSpace =
-        availableForFlexible - totalFlexibleWidth;
-
-      const extraPerColumn =
-        extraSpace / flexibleColumns.length;
-
+    } else if (totalFlexibleWidth < availableForFlexible) {
+      const extraSpace = availableForFlexible - totalFlexibleWidth;
+      const extraPerColumn = extraSpace / flexibleColumns.length;
       adjustedWidths = columnWidths.map(col => {
-        if (col.isFixed) {
-          return col.width; // ← intouchable
-        }
-
-        return Math.min(
-          MAX_WIDTH,
-          Math.floor(col.width + extraPerColumn)
-        );
+        if (col.isFixed) return col.width;
+        return Math.min(MAX_WIDTH, Math.floor(col.width + extraPerColumn));
       });
-    }
-    else {
+    } else {
       adjustedWidths = columnWidths.map(col => col.width);
     }
 
-    tableWidth.current = adjustedWidths.reduce(
-      (sum, width) => sum + width,
-      0
-    );
-
+    tableWidth.current = adjustedWidths.reduce((sum, width) => sum + width, 0);
     return adjustedWidths;
   }, [
     attributeKeys,
@@ -950,39 +959,26 @@ const DataTableFrame = <T extends GenericDataItem = GenericDataItem>({
     FontSize,
   ]);
 
-
-  
-  // Style CSS Grid
   const gridTemplateColumns = useMemo(() => {
     return calculateColumnWidths.map(width => `${width}px`).join(' ');
   }, [calculateColumnWidths]);
 
-  // Fonction de rendu des valeurs générique
-  const renderAttributeValue = (value: any, attributeKey: string, item: T) => {
-    // 1. Vérifier si un renderer personnalisé existe
+  const renderAttributeValue = (value: unknown, attributeKey: string, item: T) => {
     if (customRenderers[attributeKey]) {
       return customRenderers[attributeKey](value, item, attributeKey);
     }
-    
-    // 2. Trouver la configuration de l'attribut
     const attributeConfig = categoriesStructure
       .flatMap(cat => cat.attributes)
       .find(attr => attr.key === attributeKey);
 
-    
-    
-    // 3. Utiliser le renderer de la configuration si disponible
     if (attributeConfig?.renderer) {
       return attributeConfig.renderer(value, item, attributeKey);
     }
-    
-    // 4. Rendu par défaut selon le type et l'alignement
     if (!value && value !== 0) return <span className="text-gray-400">-</span>;
     
     const align = attributeConfig?.align || 'left';
     const alignClass = align === 'center' ? 'justify-center' : align === 'right' ? 'justify-end' : 'justify-start';
     
-    // 5. Rendu générique par défaut
     return (
       <div className={`flex items-center ${alignClass} w-full h-full`}>
         <span className="poppins">{String(value)}</span>
@@ -990,7 +986,6 @@ const DataTableFrame = <T extends GenericDataItem = GenericDataItem>({
     );
   };
 
-  // Fonction pour obtenir les valeurs organisées par catégorie
   const getValuesByCategory = useCallback((item: T) => {
     if (!item) {
       console.error('Élément invalide dans getValuesByCategory:', item);
@@ -1001,9 +996,7 @@ const DataTableFrame = <T extends GenericDataItem = GenericDataItem>({
       categoryKey: category.key,
       categoryLabel: category.label,
       values: category.attributes.map(attr => {
-        // Utiliser getAttributeValue qui gère les champs calculés, subKey et l'accès aux propriétés
         const value = getAttributeValue(item, attr);
-        
         return {
           attributeKey: attr.key,
           attributeLabel: attr.label,
@@ -1037,6 +1030,10 @@ const DataTableFrame = <T extends GenericDataItem = GenericDataItem>({
       return;
     }
 
+    // Lors d'un changement de page manuel, on remet le scroll en haut
+    savedScrollTopRef.current = 0;
+    shouldRestoreScrollRef.current = true;
+
     if (paginatedSearchFunction) {
       fetchPage(targetPage);
       return;
@@ -1051,6 +1048,8 @@ const DataTableFrame = <T extends GenericDataItem = GenericDataItem>({
       return;
     }
 
+    savedScrollTopRef.current = 0;
+    shouldRestoreScrollRef.current = true;
     setPageSize(nextPageSize);
     setCurrentPage(1);
 
@@ -1059,7 +1058,6 @@ const DataTableFrame = <T extends GenericDataItem = GenericDataItem>({
     }
   };
 
-  const showRowSkeletons = (isPaginationLoading && enablePagination) || isRowsLoading;
   const skeletonRowCount = Math.min(10, Math.max(4, displayedItems.length || 10));
 
   return (
@@ -1085,7 +1083,6 @@ const DataTableFrame = <T extends GenericDataItem = GenericDataItem>({
           boxSizing: 'border-box'
         }}
         headers={[
-          // Niveau 1: Groupes (si fournis)
           ...(groups && showGroupHeaders ? [{
             items: groups.map(g => ({
               span: g.span,
@@ -1101,22 +1098,17 @@ const DataTableFrame = <T extends GenericDataItem = GenericDataItem>({
             })),
             show: true,
             minHeight: '40px',
-            containerClassName: 'bg-secondary-bg border-ultra-light',
+            containerClassName: 'bg-secondary border-ultra-light',
           }] : []),
-          // Niveau 2: En-têtes de colonnes (si withHeader=true)
           ...(withHeader ? [{
             items: customHeader ? 
-              // Si customHeader fourni, l'utiliser
               attributeLabels.map((label, index) => ({
                 span: 1,
                 key: `header-${index}`,
                 render: () => customHeader,
               })) :
-              // Sinon, rendu par défaut avec tri
               attributeLabels.map((label, index) => {
                 const attributeKey = attributeKeys[index];
-                
-                // Trouver la configuration de l'attribut
                 const attributeConfig = categoriesStructure
                   .flatMap(cat => cat.attributes)
                   .find(attr => attr.key === attributeKey);
@@ -1125,15 +1117,12 @@ const DataTableFrame = <T extends GenericDataItem = GenericDataItem>({
                   span: 1,
                   key: `header-${index}`,
                   render: () => {
-                    // Si c'est une colonne cachée (type='hidden-column')
                     if (attributeConfig?.type === 'hidden-column' && attributeConfig.hiddenColumnKey) {
-                      // Vérifier si la colonne précédente est aussi cachée
                       const prevAttributeConfig = index > 0 
                         ? categoriesStructure.flatMap(cat => cat.attributes).find(attr => attr.key === attributeKeys[index - 1])
                         : null;
                       const isPrevHidden = prevAttributeConfig?.type === 'hidden-column';
                       
-                      // Vérifier si la colonne suivante est aussi cachée
                       const nextAttributeConfig = index < attributeKeys.length - 1
                         ? categoriesStructure.flatMap(cat => cat.attributes).find(attr => attr.key === attributeKeys[index + 1])
                         : null;
@@ -1165,7 +1154,6 @@ const DataTableFrame = <T extends GenericDataItem = GenericDataItem>({
                       );
                     }
 
-                    // Rendu normal pour les colonnes visibles
                     const isActive = sortConfig.key === attributeKey;
                     const direction = isActive ? sortConfig.direction : null;
                     
@@ -1179,7 +1167,6 @@ const DataTableFrame = <T extends GenericDataItem = GenericDataItem>({
                           maxWidth: `${calculateColumnWidths[index]}px`
                         }}
                       >
-                        {/* Bouton cacher/afficher colonne */}
                         {showColumnVisibilityToggle && (
                           <button
                             onClick={(e) => {
@@ -1195,13 +1182,11 @@ const DataTableFrame = <T extends GenericDataItem = GenericDataItem>({
                               stroke="currentColor" 
                               viewBox="0 0 24 24"
                             >
-                              {/* Icône œil barré */}
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
                             </svg>
                           </button>
                         )}
 
-                        {/* En-tête cliquable pour le tri */}
                         <div 
                           className={`flex flex-col justify-center items-center h-full px-2 ${attributeConfig?.sortable === false ? 'cursor-default' : 'cursor-pointer'}`}
                           onClick={() => attributeConfig?.sortable !== false && handleSort(attributeKey)}
@@ -1213,7 +1198,6 @@ const DataTableFrame = <T extends GenericDataItem = GenericDataItem>({
                             </span>
                             {attributeConfig?.sortable !== false && (
                               <div className="flex flex-col items-center ml-1">
-                                {/* Flèche vers le haut */}
                                 <svg 
                                   className={`w-2 h-2 transition-colors ${
                                     isActive && direction === 'asc' 
@@ -1225,7 +1209,6 @@ const DataTableFrame = <T extends GenericDataItem = GenericDataItem>({
                                 >
                                   <path d="M4 0L0 4h8z" />
                                 </svg>
-                                {/* Flèche vers le bas */}
                                 <svg 
                                   className={`w-2 h-2 -mt-0.5 transition-colors ${
                                     isActive && direction === 'desc' 
@@ -1248,7 +1231,7 @@ const DataTableFrame = <T extends GenericDataItem = GenericDataItem>({
               }),
             show: true,
             minHeight: '56px',
-            containerClassName: 'bg-secondary-bg border-ultra-light',
+            containerClassName: 'bg-secondary border-ultra-light',
           }] : [])
         ]}
       >
@@ -1268,30 +1251,12 @@ const DataTableFrame = <T extends GenericDataItem = GenericDataItem>({
                   width: `${containerWidth}px`,
                   minHeight: `${heightCell}px`,
                   height: '100%',
-                  //gridTemplateColumns: gridTemplateColumns.length > 0 ? gridTemplateColumns : 'repeat(auto-fit, minmax(100px, 1fr))'
                 }}
               >
                 <div
                   className="absolute inset-y-0 w-1/3 bg-gradient-to-r from-transparent via-white/85 to-transparent"
                   style={{ animation: 'dtfSkeletonSlide 1.05s linear infinite' }}
                 />
-                {/* {attributeKeys.map((attributeKey) => (
-                  <div
-                    key={`skeleton-cell-${rowIndex}-${attributeKey}`}
-                    className="border-r border-default flex items-center"
-                    style={{
-                      height: `${heightCell}px`,
-                      padding: `${cellPadding}px`,
-                    }}
-                  >
-                    <div className="relative w-full h-4 rounded-full bg-gray-200 overflow-hidden">
-                      <div
-                        className="absolute inset-y-0 w-1/3 rounded-full bg-white/80"
-                        style={{ animation: 'dtfSkeletonSlide 1.05s linear infinite' }}
-                      />
-                    </div>
-                  </div>
-                ))} */}
               </div>
             ))}
           </div>
@@ -1300,14 +1265,13 @@ const DataTableFrame = <T extends GenericDataItem = GenericDataItem>({
           <div className="flex flex-col w-full min-w-max"> 
             {displayedItems
               .filter(item => !!item)
-              .map((item, rowIndex) => {
+              .map((item) => {
                 const itemByCategories = getValuesByCategory(item);
                 const allValues = itemByCategories.flatMap(cat => cat.values);
                 
                 return (
                   <div 
                     key={`row-${item.id}`} 
-                    // Application de la grille sur la ligne
                     className={`grid transition-colors border-b border-default ${onRowClick ? 'cursor-pointer' : ''}`}
                     style={{
                       ...style,
@@ -1324,12 +1288,10 @@ const DataTableFrame = <T extends GenericDataItem = GenericDataItem>({
                       const columnIndex = attributeKeys.indexOf(attributeKey);
                       const isExactHoveredCell = itemHoveredId === item.id && columnHoveredKey === attributeKey;
                       
-                      // Configuration attribut...
                       const attributeConfig = categoriesStructure
                         .flatMap(cat => cat.attributes)
                         .find(attr => attr.key === attributeKey);
                       
-                      // Gestion colonne cachée
                       if (attributeConfig?.type === 'hidden-column') {
                         const nextAttributeConfig = valueIndex < attributeKeys.length - 1
                             ? categoriesStructure.flatMap(cat => cat.attributes).find(attr => attr.key === attributeKeys[valueIndex + 1])
@@ -1344,19 +1306,17 @@ const DataTableFrame = <T extends GenericDataItem = GenericDataItem>({
                               minHeight: `${heightCell}px`,
                               height: '100%',
                               borderRight: isNextHidden ? '1px dashed #e5e7eb' : '1px solid #e5e7eb',
-                              // ...
                             }}
                           />
                         );
                       }
 
-                      // Cellule standard
                       const cellClasses = isExactHoveredCell 
                         ? 'bg-cell-hover' 
                         : getCellPositionClasses(item.id, attributeKey, columnIndex);
                                               
                       return (
-                        <div // Remplacé <td> par <div>
+                        <div
                           key={`${item.id}-${attributeKey}`}
                           className={`border-r border-default text-sm transition-colors text-primary flex items-center ${cellClasses}`}
                           title={`${attributeLabel}: ${value || '-'}`}
@@ -1378,11 +1338,8 @@ const DataTableFrame = <T extends GenericDataItem = GenericDataItem>({
                           }}
                           onDoubleClick={() => onCellDoubleClick?.(item, attributeKey, value)}
                         >
-                          {/* Le contenu doit prendre toute la largeur pour l'alignement */}
                           <div className="w-full">
-                            {
-                            renderAttributeValue(value, attributeKey, item)
-                            }
+                            {renderAttributeValue(value, attributeKey, item)}
                           </div>
                         </div>
                       );
@@ -1416,72 +1373,72 @@ const DataTableFrame = <T extends GenericDataItem = GenericDataItem>({
 
           {effectiveTotalPages > 1 && (
             <div className="flex items-center justify-center gap-1">
-          <button
-            type="button"
-            className="rounded-sm border border-default bg-white px-2 py-1 text-xs text-primary hover:bg-primary-ultra-light disabled:cursor-not-allowed disabled:opacity-60"
-            disabled={isPaginationLoading || safeCurrentPage === 1}
-            onClick={() => handlePageSquareClick(safeCurrentPage - 1)}
-            aria-label="Page précédente"
-          >
-            &lt;
-          </button>
-          {visiblePageSquares[0] > 1 && (
-            <>
               <button
                 type="button"
-                className="rounded-sm border border-default bg-white px-2 py-1 text-xs text-primary hover:bg-primary-ultra-light disabled:opacity-60"
-                disabled={isPaginationLoading}
-                onClick={() => handlePageSquareClick(1)}
-                aria-label="Première page"
+                className="rounded-sm border border-default bg-white px-2 py-1 text-xs text-primary hover:bg-primary-500-ultra-light disabled:cursor-not-allowed disabled:opacity-60"
+                disabled={isPaginationLoading || safeCurrentPage === 1}
+                onClick={() => handlePageSquareClick(safeCurrentPage - 1)}
+                aria-label="Page précédente"
               >
-                1
+                &lt;
               </button>
-              <span className="px-1 text-sm text-primary" aria-hidden="true">…</span>
-            </>
-          )}
-          {visiblePageSquares.map((pageNum) => {
-            const isCurrent = pageNum === safeCurrentPage;
+              {visiblePageSquares[0] > 1 && (
+                <>
+                  <button
+                    type="button"
+                    className="rounded-sm border border-default bg-white px-2 py-1 text-xs text-primary hover:bg-primary-500-ultra-light disabled:opacity-60"
+                    disabled={isPaginationLoading}
+                    onClick={() => handlePageSquareClick(1)}
+                    aria-label="Première page"
+                  >
+                    1
+                  </button>
+                  <span className="px-1 text-sm text-primary" aria-hidden="true">…</span>
+                </>
+              )}
+              {visiblePageSquares.map((pageNum) => {
+                const isCurrent = pageNum === safeCurrentPage;
 
-            return (
+                return (
+                  <button
+                    key={`pagination-square-${pageNum}`}
+                    type="button"
+                    className={`h-7 min-w-7 rounded-sm border px-1 text-xs font-medium transition-colors ${
+                      isCurrent
+                        ? 'bg-primary-500 text-white border-primary'
+                        : 'bg-white text-primary border-default hover:bg-primary-500-ultra-light'
+                    } ${isPaginationLoading ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
+                    disabled={isPaginationLoading}
+                    onClick={() => handlePageSquareClick(pageNum)}
+                    title={`Aller a la page ${pageNum}`}
+                  >
+                    {pageNum}
+                  </button>
+                );
+              })}
+              {visiblePageSquares[visiblePageSquares.length - 1] < effectiveTotalPages && (
+                <>
+                  <span className="px-1 text-sm text-primary" aria-hidden="true">…</span>
+                  <button
+                    type="button"
+                    className="rounded-sm border border-default bg-white px-2 py-1 text-xs text-primary hover:bg-primary-500-ultra-light disabled:opacity-60"
+                    disabled={isPaginationLoading}
+                    onClick={() => handlePageSquareClick(effectiveTotalPages)}
+                    aria-label="Dernière page"
+                  >
+                    {effectiveTotalPages}
+                  </button>
+                </>
+              )}
               <button
-                key={`pagination-square-${pageNum}`}
                 type="button"
-                className={`h-7 min-w-7 rounded-sm border px-1 text-xs font-medium transition-colors ${
-                  isCurrent
-                    ? 'bg-primary text-white border-primary'
-                    : 'bg-white text-primary border-default hover:bg-primary-ultra-light'
-                } ${isPaginationLoading ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
-                disabled={isPaginationLoading}
-                onClick={() => handlePageSquareClick(pageNum)}
-                title={`Aller a la page ${pageNum}`}
+                className="rounded-sm border border-default bg-white px-2 py-1 text-xs text-primary hover:bg-primary-500-ultra-light disabled:cursor-not-allowed disabled:opacity-60"
+                disabled={isPaginationLoading || safeCurrentPage === effectiveTotalPages}
+                onClick={() => handlePageSquareClick(safeCurrentPage + 1)}
+                aria-label="Page suivante"
               >
-                {pageNum}
+                &gt;
               </button>
-            );
-          })}
-          {visiblePageSquares[visiblePageSquares.length - 1] < effectiveTotalPages && (
-            <>
-              <span className="px-1 text-sm text-primary" aria-hidden="true">…</span>
-              <button
-                type="button"
-                className="rounded-sm border border-default bg-white px-2 py-1 text-xs text-primary hover:bg-primary-ultra-light disabled:opacity-60"
-                disabled={isPaginationLoading}
-                onClick={() => handlePageSquareClick(effectiveTotalPages)}
-                aria-label="Dernière page"
-              >
-                {effectiveTotalPages}
-              </button>
-            </>
-          )}
-          <button
-            type="button"
-            className="rounded-sm border border-default bg-white px-2 py-1 text-xs text-primary hover:bg-primary-ultra-light disabled:cursor-not-allowed disabled:opacity-60"
-            disabled={isPaginationLoading || safeCurrentPage === effectiveTotalPages}
-            onClick={() => handlePageSquareClick(safeCurrentPage + 1)}
-            aria-label="Page suivante"
-          >
-            &gt;
-          </button>
             </div>
           )}
         </div>
@@ -1489,6 +1446,5 @@ const DataTableFrame = <T extends GenericDataItem = GenericDataItem>({
     </div>
   );
 };
-
 
 export default memo(DataTableFrame);

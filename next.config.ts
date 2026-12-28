@@ -6,10 +6,10 @@ const nextConfig: NextConfig = {
   // Optimisations de build
   compiler: {
     // Supprimer les //console.log en production
-    removeConsole: process.env.NODE_ENV === 'production' ? {
-      exclude: ['error', 'warn'],
-    } : false,
+    
   },
+
+  allowedDevOrigins: ['172.16.25.133', 'localhost', '*.palissot.fr'],
   
   // Optimisations d'images
   images: {
@@ -20,7 +20,7 @@ const nextConfig: NextConfig = {
       {
         protocol: 'https',
         hostname: 'ui-avatars.com',
-        pathname: '/api/**',
+        pathname: '/demo/**',
       },
       // Ajoutez ici vos autres domaines d'images
     ],

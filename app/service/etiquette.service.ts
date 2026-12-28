@@ -1,21 +1,27 @@
 import { getRequest, postRequest, deleteRequest } from "./axios.service";
 
 function getEtiquettes(idRessource: number) {
-    return getRequest(`/api/etiquettes/${idRessource}`)
+    return getRequest(`/demo/etiquettes/${idRessource}`)
 }
 
-function createEtiquette(data: any) {
+interface CreateEtiquettePayload {
+    IdPlanningRessource: number;
+    LibelleCourtPlanningEtiquette?: string | null;
+    LibelleLongPlanningEtiquette?: string | null;
+}
+
+function createEtiquette(data: CreateEtiquettePayload) {
     
     const payload = {
         IdPlanningRessource: data.IdPlanningRessource,
         LibelleCourtPlanningEtiquette: data.LibelleCourtPlanningEtiquette ?? null,
         LibelleLongPlanningEtiquette: data.LibelleLongPlanningEtiquette ?? "BPE"
     }    
-    return postRequest('/api/etiquettes', payload);
+    return postRequest('/demo/etiquettes', payload);
 }
 
 function deleteEtiquette(idEtiquette: number) {
-    return deleteRequest(`/api/etiquettes/${idEtiquette}`, {});
+    return deleteRequest(`/demo/etiquettes/${idEtiquette}`, {});
 }
 
 export default {
