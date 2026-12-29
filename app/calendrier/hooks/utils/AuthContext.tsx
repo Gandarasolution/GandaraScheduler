@@ -37,7 +37,6 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 const AUTH_STATE_KEY = 'isAuthenticated';
 const SESSION_EXPIRED_KEY = 'session_expired';
 const PAGE_CLOSED_KEY = 'page_closed';
-const LOGIN_COOKIE_NAME = 'is_logged_in';
 
 const SESSION_EXPIRED_MESSAGE = 'Vous avez été déconnecté à cause de votre inactivité.';
 const SESSION_EXPIRED_AUTH_MESSAGE = 'Votre session a expiré, veuillez vous reconnecter.';
@@ -141,10 +140,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         reason === 'expired' ? SESSION_EXPIRED_AUTH_MESSAGE : SESSION_EXPIRED_MESSAGE,
       );
     }
-
-    Cookies.remove(LOGIN_COOKIE_NAME, {
-      path: '/',
-    });
 
     setIsIdle(false);
     setUser(undefined);
@@ -251,14 +246,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           setUser(undefined);
           setIsLoading(false);
         }
-        return;
-      }
-
-      if (Cookies.get(LOGIN_COOKIE_NAME) !== 'true') {
-        const pageWasClosed = localStorage.getItem(PAGE_CLOSED_KEY) === 'true';
-        localStorage.removeItem(PAGE_CLOSED_KEY);
-        await logout(pageWasClosed ? undefined : 'inactive');
-        if (isMounted) setIsLoading(false);
         return;
       }
 

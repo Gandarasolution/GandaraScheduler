@@ -42,22 +42,8 @@ axiosAgent.interceptors.request.use((config) => {
 });
 
 axiosAgent.interceptors.response.use(
-  (response) => {
-    const expiresAt =
-      response.data?.token_expires_at ??
-      response.data?.data?.token_expires_at;
-
-    if (expiresAt) {
-      Cookies.set('is_logged_in', 'true', {
-        expires: 7,
-        path: '/',
-        sameSite: 'lax',
-        secure: typeof window !== 'undefined' && window.location.protocol === 'https:',
-      });
-    }
-
-    return response;
-  },
+  (response) => response,
+  
 
   async (error) => {
     const originalRequest = error.config;
