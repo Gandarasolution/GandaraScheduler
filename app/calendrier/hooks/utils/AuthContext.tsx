@@ -191,9 +191,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   const resolveCompanyCode = async (codeEntreprise: string): Promise<{ error?: string; success: boolean }> => {
     try {
-      const response = await authService.SchedulerGetAPI(
-        process.env.NODE_ENV === 'development' ? 'gandara-scheduler.vercel.app' : codeEntreprise
-      );
+      const response = process.env.NODE_ENV === 'development' ? {urlAPI: 'http://localhost:8000', urlMercure: 'http://localhost:8000'} : await authService.SchedulerGetAPI(codeEntreprise);
 
       if (!response) {
         return { error: "Impossible de récupérer les informations de l'entreprise. Veuillez vérifier l'adresse ou contacter le support.", success: false };

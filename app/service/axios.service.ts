@@ -1,5 +1,4 @@
 import axios, { type AxiosRequestConfig } from 'axios';
-import Cookies from 'js-cookie';
 
 let isRefreshing = false;
 let failedQueue: Array<{
