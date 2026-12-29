@@ -101,4 +101,19 @@ export const FAVORITE_ITEMS_LIMIT = 10;
 
 
 
-export const MERCURE_TOPIC = encodeURIComponent(`https://gandara.com/planning/update`);
+const CLIENT_BY_HOST: Record<string, string> = {
+  'palissot.planning.gandarasolution.fr': 'palissot',
+  'gandara-scheduler.vercel.app': 'gandara_scheduler',
+  'localhost': 'gandara_scheduler',
+  '127.0.0.1': 'gandara_scheduler',
+};
+
+const getClientTopic = (): string => {
+  if (typeof window === 'undefined') {
+    return 'palissot';
+  }
+
+  return CLIENT_BY_HOST[window.location.hostname] ?? 'gandara_scheduler';
+};
+
+export const MERCURE_TOPIC = encodeURIComponent(getClientTopic());
