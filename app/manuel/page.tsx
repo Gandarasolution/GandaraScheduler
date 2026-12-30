@@ -171,7 +171,7 @@ function WarningBanner({ children }: { children: ReactNode }) {
   return (
     <div className="mb-6 flex items-center gap-3 rounded-xl bg-[#fff4d9] px-4 py-3.5 text-[#805c16]">
       <Settings size={22} className="shrink-0" />
-      <p className="m-0 text-[13px]">{children}</p>
+      <p className="!m-0 flex items-center sm-0 text-[13px]">{children}</p>
     </div>
   );
 }
@@ -219,9 +219,9 @@ function GuideBlock({ guide }: { guide: Guide }): ReactNode {
           {guide.tip}
         </p>
       )}
-      <a href={`/manual-assets/video-${guide.img}.png`} target="_blank" rel="noreferrer">
+      <a href={`/manual-assets/${guide.img}.png`} target="_blank" rel="noreferrer">
         <img
-          src={`/manual-assets/video-${guide.img}.png`}
+          src={`/manual-assets/${guide.img}.png`}
           alt={guide.title}
           className="w-full rounded-2xl border border-[#dfe7e7]"
         />
@@ -264,91 +264,128 @@ function ManualSectionCard({
 /*                                  DONNÉES                                   */
 /* -------------------------------------------------------------------------- */
 
+const EVENT_GUIDES: Guide[] = [
+  {
+    id: "v-menu",
+    title: "Ouvrir le menu d’un événement",
+    img: "menu-evenement",
+    steps: [
+      "Faites un clic droit sur le bloc de l’événement dans le planning.",
+      "Choisissez l’action souhaitée. Les actions grisées ne sont pas disponibles à cet instant.",
+    ],
+  },
+  {
+    id: "v-fiche",
+    title: "Modifier un événement",
+    img: "modifier-evenement",
+    steps: [
+      "Faites un clic droit sur l’événement et choisissez « Modifier ».",
+      "Ajustez la date de début et de fin, avec « Matin » ou « Après-midi ».",
+      "Dans « Affecté », sélectionnez la personne et ajoutez si besoin des « Annotations ».",
+      "Cliquez sur « Enregistrer ».",
+    ],
+  },
+  {
+    id: "v-etiquette",
+    title: "Créer et associer une étiquette",
+    img: "etiquette",
+    steps: [
+      "Dans la fiche de l’événement, à côté d’« Étiquette associée », cliquez sur « + ».",
+      "Saisissez la version longue et la version courte.",
+      "Cliquez sur « Ajouter » puis enregistrez l’événement.",
+    ],
+  },
+  {
+    id: "v-etat",
+    title: "Définir l’état d’un événement",
+    img: "etats",
+    steps: [
+      "Ouvrez la liste « État de l’événement ».",
+      "Choisissez par exemple « Provisoire », « Confirmer » ou « Imperatif ».",
+      "Enregistrez : l’aspect du bloc change selon les réglages de l’état.",
+    ],
+  },
+  {
+    id: "v-image",
+    title: "Choisir ou ajouter une icône",
+    img: "selecteur-images",
+    steps: [
+      "Dans la fiche, cliquez sur « Icône ».",
+      "Sélectionnez une image existante, ou glissez-en une nouvelle dans la zone prévue.",
+    ],
+    tip: "Formats JPG, PNG ou WebP, 480 × 480 px et 200 Ko au maximum.",
+  },
+  {
+    id: "v-deplacer",
+    title: "Déplacer un événement",
+    img: "deplacer", // Pensez à vérifier le nom du fichier dans /manual-assets/
+    steps: [
+      "Maintenez le clic gauche sur le bloc de l’événement.",
+      "Faites-le glisser vers la ligne d’un autre employé ou vers un autre jour.",
+      "Relâchez le clic pour enregistrer le nouvel emplacement.",
+    ],
+  },
+  {
+    id: "v-coller",
+    title: "Copier et coller un événement",
+    img: "coller",
+    steps: [
+      "Faites un clic droit sur un événement et choisissez « Copier » (ou Ctrl + C).",
+      "Faites un clic droit sur la case de destination, puis choisissez « Coller » (ou Ctrl + V).",
+    ],
+  },
+  {
+    id: "v-repeter",
+    title: "Répéter un événement",
+    img: "repeter",
+    steps: [
+      "Faites un clic droit sur l’événement, puis choisissez « Répéter ».",
+      "Indiquez le rythme : tous les X jours, semaines ou mois.",
+      "Choisissez un nombre de répétitions ou une date de fin.",
+      "Cliquez sur « Enregistrer ».",
+    ],
+  },
+  {
+    id: "v-prolonger",
+    title: "Prolonger un événement",
+    img: "prolonger", // Pensez à vérifier le nom du fichier dans /manual-assets/
+    steps: [
+      "Faites un clic droit sur l’événement, puis choisissez « Prolonger ».",
+      "Ajoutez la durée ou les demi-journées supplémentaires souhaitées.",
+      "Validez pour étendre directement le bloc dans le planning.",
+    ],
+  },
+  {
+    id: "v-diviser",
+    title: "Diviser un événement",
+    img: "diviser", // Pensez à vérifier le nom du fichier dans /manual-assets/
+    steps: [
+      "Faites un clic droit sur un événement qui s’étale sur plusieurs demi-journées ou jours.",
+      "Choisissez « Diviser » pour le couper en deux blocs distincts.",
+      "Déplacez ou modifiez ensuite chaque partie séparément.",
+    ],
+  },
+  {
+    id: "v-annuler",
+    title: "Annuler la dernière action",
+    img: "annuler", // Pensez à vérifier le nom du fichier dans /manual-assets/
+    steps: [
+      "Faites un clic droit et choisissez « Annuler », ou appuyez sur Ctrl + Z.",
+      "L’application revient à l’état précédent si l’action est compatible avec l’historique.",
+    ],
+  },
+  {
+    id: "v-supprimer",
+    title: "Supprimer un événement",
+    img: "supprimer", // Pensez à vérifier le nom du fichier dans /manual-assets/
+    steps: [
+      "Faites un clic droit sur l’événement et choisissez « Supprimer » (ou appuyez sur Suppr).",
+      "Confirmez la suppression dans la fenêtre qui s’affiche.",
+    ],
+  },
+];
+
 const CHAPTERS: Chapter[] = [
-  {
-    id: "video-modifier",
-    label: "Modifier un événement",
-    kicker: "Pas à pas",
-    guides: [
-      {
-        id: "v-menu",
-        title: "Ouvrir un événement",
-        img: "menu-evenement",
-        steps: [
-          "Faites un clic droit sur le bloc de l’événement.",
-          "Choisissez « Modifier ». Les actions grisées ne sont pas disponibles à cet instant.",
-        ],
-      },
-      {
-        id: "v-fiche",
-        title: "Changer les dates et la personne",
-        img: "modifier-evenement",
-        steps: [
-          "Choisissez la date de début et la date de fin, avec « Matin » ou « Après-midi ».",
-          "Dans « Affecté », sélectionnez la personne.",
-          "Ajoutez si besoin un texte dans « Annotations ».",
-          "Cliquez sur « Enregistrer ». « Fermer » quitte la fiche.",
-        ],
-      },
-      {
-        id: "v-etiquette",
-        title: "Créer une étiquette",
-        img: "etiquette",
-        steps: [
-          "À côté d’« Étiquette associée », cliquez sur « + ».",
-          "Saisissez la version longue et la version courte.",
-          "Cliquez sur « Ajouter ».",
-        ],
-      },
-      {
-        id: "v-etat",
-        title: "Définir l’état",
-        img: "etats",
-        steps: [
-          "Ouvrez la liste « État de l’événement ».",
-          "Choisissez par exemple « Provisoire », « Confirmer » ou « Imperatif ».",
-          "Enregistrez : l’aspect du bloc change selon les réglages de l’état.",
-        ],
-      },
-      {
-        id: "v-image",
-        title: "Choisir une icône",
-        img: "selecteur-images",
-        steps: [
-          "Dans la fiche, cliquez sur « Icône ».",
-          "Sélectionnez une image, ou glissez-en une dans la zone prévue.",
-        ],
-        tip: "Formats JPG, PNG ou WebP, 480 × 480 px et 200 Ko au maximum.",
-      },
-    ],
-  },
-  {
-    id: "video-copier",
-    label: "Coller et répéter",
-    kicker: "Gagner du temps",
-    guides: [
-      {
-        id: "v-coller",
-        title: "Coller un événement",
-        img: "coller",
-        steps: [
-          "Faites un clic droit sur un événement et choisissez « Copier ».",
-          "Faites un clic droit sur la case de destination, puis « Coller ».",
-        ],
-      },
-      {
-        id: "v-repeter",
-        title: "Répéter un événement",
-        img: "repeter",
-        steps: [
-          "Clic droit sur l’événement, puis « Répéter ».",
-          "Indiquez le rythme : tous les X jours, semaines ou mois.",
-          "Choisissez un nombre de répétitions ou une date de fin.",
-          "Cliquez sur « Enregistrer ».",
-        ],
-      },
-    ],
-  },
   {
     id: "video-listes",
     label: "Chantiers et rubriques",
@@ -364,25 +401,14 @@ const CHAPTERS: Chapter[] = [
         ],
       },
       {
-        id: "v-etats-chantier",
-        title: "Personnaliser les états d’un chantier",
+        id: "v-etats-ressource",
+        title: "Personnaliser les états",
         img: "etats-chantier",
         steps: [
-          "Dans la liste des chantiers, ouvrez la fiche d’un chantier.",
-          "Dans « Gestion des états », choisissez un état ou cliquez sur « + ».",
+          "Ouvrez la fiche d’un chantier, d’une rubrique sociale ou d’une rubrique personnalisée.",
+          "Dans « Gestion des états », choisissez un état existant ou cliquez sur « + ».",
           "Réglez le libellé, les couleurs, l’icône et l’option « Hachurer l’événement ».",
           "Cliquez sur « Enregistrer ».",
-        ],
-      },
-      {
-        id: "v-vue",
-        title: "Régler une vue de tableau",
-        img: "vue-colonnes",
-        steps: [
-          "Ouvrez la liste des vues en haut à droite, puis le crayon d’une vue.",
-          "Choisissez les colonnes et leur ordre.",
-          "Ajoutez vos filtres (état, chargé d’affaires, chef de chantier).",
-          "Cliquez sur « Enregistrer la vue ».",
         ],
       },
       {
@@ -390,7 +416,7 @@ const CHAPTERS: Chapter[] = [
         title: "Donner des permissions sur une rubrique",
         img: "permissions",
         steps: [
-          "Dans Rubrique Paie, ouvrez la rubrique.",
+          "Dans Rubrique Paie ou Rubrique personnalisée, ouvrez la rubrique concernée.",
           "Cochez « Ressource ajoutable au planning » si nécessaire.",
           "Recherchez un employé, puis cliquez sur « Ajouter ».",
           "Cochez Consulter, Ajouter, Modifier ou Supprimer.",
@@ -415,16 +441,51 @@ const CHAPTERS: Chapter[] = [
     kicker: "Administration",
     guides: [
       {
-        id: "v-equipes",
-        title: "Composer une équipe",
-        img: "equipes",
+        id: "v-equipes-ajouter",
+        title: "Ajouter une équipe",
+        img: "equipes-ajouter", // Pensez à vérifier le nom du fichier dans /manual-assets/
         steps: [
-          "Dans le menu à neuf cases, ouvrez « Gestion des équipes ».",
-          "Cliquez sur « Ajouter une équipe » ou sur « Voir le personnel » d’une équipe existante.",
-          "Cliquez sur « Ajouter un personnel » et recherchez la personne.",
-          "Utilisez « Donner un accès » pour désigner qui a accès à l’équipe.",
-          "L’icône corbeille retire une personne ou un accès.",
+          "Ouvrez « Gestion des équipes » depuis le menu à neuf cases en haut à droite.",
+          "Dans la colonne de gauche « Équipes », cliquez sur « + Ajouter une équipe ».",
+          "Saisissez le nom dans le champ « Nom de l’équipe » (par exemple : Équipe Technique, Commercial…).",
+          "Cliquez sur le bouton vert avec la coche (✓) à droite du champ pour créer l’équipe.",
         ],
+      },
+      {
+        id: "v-equipes-supprimer",
+        title: "Supprimer une équipe",
+        img: "equipes-supprimer", // Pensez à vérifier le nom du fichier dans /manual-assets/
+        steps: [
+          "Dans la colonne de gauche « Équipes », repérez l’équipe à supprimer.",
+          "Cliquez sur le bouton corbeille rouge situé à côté de son nom.",
+          "Si l’équipe ne contient aucun salarié, un simple message de confirmation s’affiche : validez la suppression.",
+          "Si l’équipe contient encore des salariés, une fenêtre de sécurité « Supprimer l’équipe ? » s’ouvre : saisissez le nombre exact de salariés indiqué dans le champ prévu, puis cliquez sur « Confirmer la suppression ».",
+        ],
+        tip: "Attention : la suppression d’une équipe ne supprime pas les employés de l’entreprise, mais uniquement le regroupement. Pour abandonner, cliquez sur « Annuler ».",
+      },
+      {
+        id: "v-equipes-membre",
+        title: "Ajouter un membre à une équipe",
+        img: "equipes-membre", // Pensez à vérifier le nom du fichier dans /manual-assets/
+        steps: [
+          "Dans la colonne « Équipes », cliquez sur « Voir le personnel > » de l’équipe souhaitée (elle s’encadre en vert).",
+          "Dans la colonne du milieu « Personnel dans l’équipe », cliquez sur « + Ajouter un personnel ».",
+          "Dans le champ « Rechercher du personnel… », tapez le nom d’un employé et sélectionnez-le. Vous pouvez sélectionner plusieurs personnes avant de valider.",
+          "Cliquez sur « Valider ». Les employés sélectionnés apparaissent dans la liste et le compteur en haut de la colonne se met à jour.",
+        ],
+        tip: "Pour retirer un membre, cliquez sur l’icône corbeille à droite de son nom.",
+      },
+      {
+        id: "v-equipes-responsable",
+        title: "Nommer un ou plusieurs responsables d’équipe",
+        img: "equipes-responsable", // Pensez à vérifier le nom du fichier dans /manual-assets/
+        steps: [
+          "Sélectionnez d’abord l’équipe en cliquant sur « Voir le personnel > ».",
+          "Dans la colonne de droite « Droit d’accès à l’équipe », cliquez sur « + Donner un accès ».",
+          "Dans le champ « Rechercher du personnel… », sélectionnez la ou les personnes à nommer responsables (plusieurs sélections sont possibles en une seule fois).",
+          "Cliquez sur « Valider ». Les responsables choisis s’ajoutent immédiatement à la liste.",
+        ],
+        tip: "Pour retirer un droit d’accès, cliquez sur l’icône corbeille à droite du nom du responsable. Une fois vos modifications terminées, cliquez sur « Fermer » en bas à droite.",
       },
     ],
   },
@@ -439,7 +500,36 @@ const VIDEO_SECTIONS: ManualSectionConfig[] = CHAPTERS.map((chapter) => ({
   render: () => (
     <>
       {chapter.guides.map((g) => (
-        <GuideBlock key={g.id} guide={g} />
+        <div key={g.id}>
+          <GuideBlock guide={g} />
+          {g.id === "v-espaces" && (
+            <div className="mb-10 grid gap-3.5 md:grid-cols-2">
+              <IconCard
+                icon={<LayoutGrid />}
+                title="Liste des chantiers"
+                text="Consultez les chantiers dans un tableau, appliquez des vues personnalisées et ouvrez leur fiche."
+              />
+              <IconCard
+                icon={<Users />}
+                title="Liste du personnel"
+                text="Consultez les employés et les informations disponibles selon vos droits."
+                tone="purple"
+              />
+              <IconCard
+                icon={<Clock3 />}
+                title="Rubrique Sociale"
+                text="Accédez aux rubriques de paie autorisées pour votre profil."
+                tone="orange"
+              />
+              <IconCard
+                icon={<CalendarDays />}
+                title="Événements manuels"
+                text="Ajoutez ou modifiez les ressources personnalisées créées pour votre entreprise."
+                tone="blue"
+              />
+            </div>
+          )}
+        </div>
       ))}
     </>
   ),
@@ -465,6 +555,7 @@ const RIGHTS_ROWS = [
 ] as const;
 
 const SHORTCUTS = [
+  ["+", "Ajouter un événement"],
   ["Ctrl + C", "Copier"],
   ["Ctrl + V", "Coller"],
   ["Ctrl + Z", "Annuler"],
@@ -622,216 +713,91 @@ const SECTIONS: ManualSectionConfig[] = [
   },
   {
     id: "evenement",
-    label: "Ajouter un événement",
+    label: "Événements",
     kicker: "Action principale",
-    title: "Ajouter un événement",
+    title: "Événements",
     children: [
-      { id: "selection-cellule", label: "Sélectionner une cellule" },
-      { id: "recherche-ressource", label: "Rechercher une ressource" },
-      { id: "formulaire-evenement", label: "Renseigner le formulaire" },
-      { id: "actions-evenement", label: "Toutes les actions" },
+      { id: "ajouter-evenement", label: "Ajouter un événement" },
+      { id: "actions-evenement", label: "Toutes les actions possibles" },
+      ...EVENT_GUIDES.map((g) => ({ id: g.id, label: g.title })),
     ],
     render: () => (
       <>
-        <div className="grid items-center gap-9 md:grid-cols-2">
-          <Screenshot
-            src="/manual-assets/planning-desktop.png"
-            alt="Planning réel utilisé pour ajouter ou gérer un événement"
-            caption="Planning réel : cellule, employé et événement"
-            wide
-          />
-          <div>
-            <Step id="selection-cellule" number={1} title="Sélectionnez une cellule">
-              <p>
-                Cliquez sur la ligne d’un employé et sur la colonne du jour souhaité. La cellule
-                devient sélectionnée.
-              </p>
-            </Step>
-            <div id="recherche-ressource" className="scroll-mt-24">
-              <Step number={2} title="Ouvrez la recherche">
+        {/* Sous-section 1 : Ajouter un événement */}
+        <Subsection id="ajouter-evenement" title="Ajouter un événement au planning">
+          <div className="mt-4 grid items-start  gap-9 md:grid-cols-2">
+            <Screenshot
+              src="/manual-assets/planning-add-evenement.png"
+              alt="Planning réel utilisé pour ajouter ou gérer un événement"
+              caption="Planning réel : cellule, employé et événement"
+              wide
+            />
+            <div>
+              <Step id="selection-cellule" number={1} title="Sélectionnez une cellule (facultatif)">
                 <p>
-                  Double-cliquez la cellule ou choisissez <strong>Ajouter un événement</strong>. La
-                  fenêtre de recherche s’affiche.
+                  Cliquez à l’intersection de la ligne de l’employé et de la colonne du jour souhaité.
+                  La cellule est alors sélectionnée.
                 </p>
               </Step>
-              <Step number={3} title="Choisissez une ressource">
-                <p>Tapez le nom ou le code recherché, puis sélectionnez le résultat autorisé.</p>
+              <Step id="recherche-ressource" number={2} title="Ouvrez la recherche">
+                <p>
+                  Cliquez sur le bouton <strong>+ Ajouter un événement</strong> en haut à droite du planning, ou appuyez simplement sur la touche <strong>+</strong> de votre clavier.
+                  La barre de recherche s’affiche.
+                </p>
+              </Step>
+              <Step number={3} title="Placez l’événement dans le planning">
+                <p>
+                  Tapez le nom ou le code du chantier ou de la rubrique recherchée.
+                  Ensuite, selon votre choix :
+                </p>
+                <ul className="list-disc space-y-1 pl-5">
+                  <li>
+                    <strong>Si vous avez sélectionné une case :</strong> cliquez sur le <strong>+</strong> à droite du résultat pour l’ajouter directement à cet emplacement.
+                  </li>
+                  <li>
+                    <strong>Sans case sélectionnée :</strong> maintenez le clic sur le résultat, faites-le glisser jusqu’à la ligne de l’employé et au jour souhaité, puis relâchez.
+                  </li>
+                </ul>
+              </Step>
+              <Step id="formulaire-evenement" number={4} title="Vérifiez et enregistrez">
+                <p>
+                  Contrôlez les informations affichées (employé, dates, horaires, image éventuelle et détails propres à l’événement), puis validez l’enregistrement.
+                </p>
               </Step>
             </div>
-            <Step id="formulaire-evenement" number={4} title="Complétez puis enregistrez">
-              <p>
-                Vérifiez l’employé, les dates, les horaires, l’image éventuelle et les informations
-                propres au type d’événement.
-              </p>
-            </Step>
-          </div>
-        </div>
-        <Subsection id="actions-evenement" title="Toutes les actions disponibles sur un événement">
-          <p>
-            Un clic droit sur un événement ouvre les actions autorisées par vos droits sur la
-            ressource.
-          </p>
-          <div className="grid gap-3.5 md:grid-cols-2">
-            <IconCard icon={<Undo2 />} title="Annuler" text="Annule la dernière action compatible avec l’historique." />
-            <IconCard icon={<MousePointer2 />} title="Modifier" text="Ouvre la fiche complète pour changer les dates, horaires ou informations." tone="blue" />
-            <IconCard icon={<Trash2 />} title="Supprimer" text="Supprime l’événement après confirmation selon les droits." tone="orange" />
-            <IconCard icon={<Copy />} title="Copier" text="Place l’événement dans le presse-papier interne de l’application." tone="purple" />
-            <IconCard icon={<CalendarDays />} title="Répéter" text="Crée une autre occurrence à partir de l’événement sélectionné." tone="green" />
-            <IconCard icon={<Clock3 />} title="Prolonger" text="Ajoute une durée ou une plage supplémentaire à l’événement." tone="blue" />
-            <IconCard icon={<LayoutGrid />} title="Diviser" text="Sépare un événement lorsqu’il tient dans une demi-journée ou une journée." tone="orange" />
-            <IconCard icon={<Copy />} title="Coller" text="Dépose un événement copié dans une cellule ou sur un autre employé." tone="purple" />
-            <IconCard icon={<Check />} title="Ajouter" text="Ouvre directement la recherche pour créer un nouvel événement." tone="green" />
-            <IconCard icon={<Clock3 />} title="Déplacer par glisser-déposer" text="Déplace un événement vers une autre ligne ou cellule si l’utilisateur possède le droit de modification." />
           </div>
         </Subsection>
+
+        {/* Sous-section 2 : Toutes les actions détaillées */}
+        <Subsection id="actions-evenement" title="Toutes les actions possibles sur un événement">
+          <WarningBanner>
+            <strong>Selon vos droits</strong>, certaines actions peuvent être grisées, masquées ou
+            désactivées sur la ressource concernée.
+          </WarningBanner>
+          <div className="grid gap-3.5 md:grid-cols-2">
+            <IconCard icon={<Check />} title="Ajouter" text="Ouvre la recherche pour créer un nouvel événement." tone="green" />
+            <IconCard icon={<MousePointer2 />} title="Modifier" text="Change les dates, horaires, la personne ou les informations." tone="blue" />
+            <IconCard icon={<Clock3 />} title="Déplacer" text="Fait glisser le bloc vers un autre jour ou un autre employé." tone="green" />
+            <IconCard icon={<Copy />} title="Copier" text="Mémorise l’événement dans le presse-papier interne." tone="purple" />
+            <IconCard icon={<Copy />} title="Coller" text="Dépose l’événement copié dans la case choisie." tone="purple" />
+            <IconCard icon={<CalendarDays />} title="Répéter" text="Crée plusieurs occurrences selon un rythme défini." tone="green" />
+            <IconCard icon={<Clock3 />} title="Prolonger" text="Ajoute une durée supplémentaire à l’événement." tone="blue" />
+            <IconCard icon={<LayoutGrid />} title="Diviser" text="Coupe un événement en deux blocs distincts." tone="orange" />
+            <IconCard icon={<Undo2 />} title="Annuler" text="Revient en arrière sur la dernière action effectuée." tone="green" />
+            <IconCard icon={<Trash2 />} title="Supprimer" text="Retire l’événement du planning après confirmation." tone="orange" />
+          </div>
+        </Subsection>
+
+        {/* Sous-section 3 : Guides visuels pas à pas */}
+        <div className="mt-10">
+          {EVENT_GUIDES.map((g) => (
+            <GuideBlock key={g.id} guide={g} />
+          ))}
+        </div>
       </>
     ),
   },
   ...VIDEO_SECTIONS,
-  {
-    id: "recherche",
-    label: "Rechercher et filtrer",
-    kicker: "Retrouver une donnée",
-    title: "Rechercher et filtrer",
-    children: [
-      { id: "barre-recherche", label: "Utiliser la recherche" },
-      { id: "filtres-tableaux", label: "Appliquer les filtres" },
-      { id: "vues-chantiers", label: "Créer une vue de chantier" },
-    ],
-    render: () => (
-      <>
-        <Subsection id="barre-recherche" title="Utiliser la barre de recherche">
-          <p>
-            Dans une liste, tapez un mot entier ou partiel. La recherche porte généralement sur le
-            nom, le code ou la description selon la vue.
-          </p>
-        </Subsection>
-        <Subsection id="filtres-tableaux" title="Appliquer les filtres">
-          <p>
-            Les filtres permettent de réduire les lignes affichées. Ils restent visibles sous forme
-            de valeurs actives et peuvent être retirés individuellement.
-          </p>
-        </Subsection>
-        <Subsection id="vues-chantiers" title="Ouvrir les vues depuis les paramètres">
-          <p>
-            Dans la liste des chantiers, ouvrez le contrôle des vues près du bandeau supérieur. Une
-            vue mémorise la sélection des colonnes, les filtres actifs et peut être privée ou
-            partagée.
-          </p>
-          <div className="mb-5 grid gap-3.5 md:grid-cols-2">
-            <IconCard icon={<LayoutGrid />} title="Sélectionner une vue" text="Choisissez une vue dans la liste déroulante. Les colonnes et filtres associés sont appliqués immédiatement." />
-            <IconCard icon={<Plus />} title="Créer une vue" text="Sélectionnez « Créer une vue », donnez-lui un nom, choisissez les colonnes et les filtres, puis enregistrez." tone="blue" />
-            <IconCard icon={<Copy />} title="Modifier ou dupliquer" text="À côté d’une vue autorisée, utilisez Modifier ou Copier selon vos droits." tone="purple" />
-            <IconCard icon={<Trash2 />} title="Supprimer une vue" text="Une vue verrouillée ou non autorisée ne peut pas être supprimée. Les vues privées restent limitées aux utilisateurs autorisés." tone="orange" />
-          </div>
-          <Screenshot
-            src="/manual-assets/view-editor.png"
-            alt="Éditeur réel d’une vue de chantier"
-            caption="Éditeur réel : visibilité, arborescence, filtres et types de ressources"
-            wide
-          />
-        </Subsection>
-        <div className="grid gap-9 md:grid-cols-2">
-          <div>
-            <Step number={1} title="Utilisez le champ Rechercher">
-              <p>Dans les vues sous forme de liste, saisissez un nom, un code ou une référence.</p>
-            </Step>
-            <Step number={2} title="Ouvrez les filtres">
-              <p>Utilisez le bouton filtre pour restreindre les résultats selon les colonnes proposées.</p>
-            </Step>
-            <Step number={3} title="Effacez les filtres">
-              <p>Retrouvez tous les résultats en supprimant les valeurs sélectionnées.</p>
-            </Step>
-          </div>
-          <div className="rounded-2xl border border-[#e2e6e7] bg-[#fafbfb] p-4">
-            <div className="flex h-11 items-center gap-2 rounded-[10px] border border-[#dde3e4] bg-white px-3 text-xs text-[#8e999f]">
-              <Search size={16} /> Rechercher un chantier…
-            </div>
-            <div className="my-3 flex h-11 items-center gap-2 text-[11px]">
-              <Filter size={16} /> Filtres
-              <span className="rounded-full bg-[#e7f4f2] px-2.5 py-1.5 text-[#007a6b]">Équipe : Toutes</span>
-              <span className="rounded-full bg-[#e7f4f2] px-2.5 py-1.5 text-[#007a6b]">Statut : Actif</span>
-            </div>
-            {[
-              ["CHA-2026-014", "Chantier Besançon"],
-              ["CHA-2026-021", "Chantier Dole"],
-            ].map(([code, name]) => (
-              <div
-                key={code}
-                className="grid min-h-[48px] grid-cols-[120px_1fr_55px] items-center border-b border-[#e9eded] p-2 text-xs last:border-b-0"
-              >
-                <b>{code}</b>
-                <span>{name}</span>
-                <em className="rounded-full bg-[#dff1ed] py-1 text-center text-[10px] not-italic text-[#007a6b]">
-                  Actif
-                </em>
-              </div>
-            ))}
-          </div>
-        </div>
-      </>
-    ),
-  },
-  {
-    id: "ressources",
-    label: "Gérer les ressources",
-    kicker: "Listes disponibles",
-    title: "Gérer les ressources",
-    children: [
-      { id: "liste-chantiers", label: "Liste des chantiers" },
-      { id: "liste-personnel", label: "Liste du personnel" },
-      { id: "rubriques-paie", label: "Rubriques de paie" },
-      { id: "evenements-manuels", label: "Événements manuels" },
-    ],
-    render: () => (
-      <>
-        <Subsection id="liste-chantiers" title="Liste des chantiers">
-          <p>
-            Cette vue affiche les chantiers dans un tableau paginé. Les entêtes peuvent afficher
-            les temps planifiés, réalisés, soldes et affectations.
-          </p>
-          <Screenshot
-            src="/manual-assets/frame-128.png"
-            alt="Liste réelle des chantiers"
-            caption="Liste réelle des chantiers"
-            wide
-            framed={false}
-          />
-        </Subsection>
-        <Subsection id="liste-personnel" title="Liste du personnel">
-          <p>
-            Consultez les employés et les informations disponibles selon vos droits. Le menu
-            contextuel permet parfois de modifier ou transférer une personne.
-          </p>
-        </Subsection>
-        <Subsection id="rubriques-paie" title="Rubriques de paie">
-          <p>
-            Accédez aux rubriques sociales visibles pour votre profil. Cette vue varie selon les
-            droits de consultation ou de modification.
-          </p>
-        </Subsection>
-        <Subsection id="evenements-manuels" title="Événements manuels">
-          <p>
-            Cette liste contient les ressources personnalisées créées pour votre entreprise.
-            Utilisez les boutons disponibles pour créer ou modifier une rubrique.
-          </p>
-          <Screenshot
-            src="/manual-assets/frame-188.png"
-            alt="Vue réelle des événements manuels"
-            caption="Menu réel avec accès aux événements manuels"
-            wide
-            framed={false}
-          />
-        </Subsection>
-        <div className="grid gap-3.5 md:grid-cols-2">
-          <IconCard icon={<LayoutGrid />} title="Liste des chantiers" text="Consultez les chantiers, appliquez les vues enregistrées et ouvrez leur fiche." />
-          <IconCard icon={<Users />} title="Liste du personnel" text="Consultez les employés et les informations disponibles selon vos droits." tone="purple" />
-          <IconCard icon={<Clock3 />} title="Rubrique Sociale" text="Accédez aux rubriques de paie autorisées pour votre profil." tone="orange" />
-          <IconCard icon={<CalendarDays />} title="Événements manuels" text="Ajoutez une ressource personnalisée depuis sa liste dédiée." tone="blue" />
-        </div>
-      </>
-    ),
-  },
   {
     id: "parametres",
     label: "Paramètres et équipes",
@@ -852,85 +818,334 @@ const SECTIONS: ManualSectionConfig[] = [
     ),
   },
   {
-    id: "droits",
-    label: "Droits et niveaux",
-    kicker: "Administration",
-    title: "Droits et niveaux d’accès",
+    id: "affichage",
+    label: "Gestion d'affichage",
+    kicker: "Personnalisation",
+    title: "Gestion d’affichage",
     children: [
-      { id: "niveaux-droits", label: "Comprendre les niveaux" },
-      { id: "droits-modules", label: "Droits par module" },
+      { id: "affichage-mobile", label: "Affichage mobile des événements" },
+      { id: "affichage-pc", label: "Affichage des événements sur PC" },
+      { id: "options-affichage", label: "Options d'affichage" },
     ],
     render: () => (
       <>
-        <Subsection id="niveaux-droits" title="Comprendre les niveaux">
+        <WarningBanner>
+          Le principe est identique sur mobile et sur PC : vous disposez des{" "}
+          <strong>champs disponibles</strong>, d’un <strong>concepteur d’affichage</strong> et d’un{" "}
+          <strong>aperçu du rendu</strong>. Faites glisser un champ puis déposez-le dans le
+          concepteur, puis enregistrez vos modifications.
+        </WarningBanner>
+
+        {/* 1. Affichage mobile */}
+        <Subsection id="affichage-mobile" title="Affichage mobile des événements">
           <p>
-            Chaque droit possède un niveau minimum. L’application affiche ou autorise une action
-            lorsqu’un utilisateur possède au moins le niveau demandé. Le niveau fonctionne comme une
-            échelle croissante : un niveau supérieur inclut les capacités des niveaux inférieurs.
+            Configurez la façon dont les informations apparaissent sur smartphone. Sur mobile, vous
+            disposez d’un <strong>affichage principal</strong> (la carte du rendez-vous) et d’un{" "}
+            <strong>affichage secondaire</strong> (la fiche « Détails du rendez-vous »).
           </p>
-        </Subsection>
-        <div className="grid gap-3 md:grid-cols-2">
-          <RightsLevelCard badge="1" badgeClass="bg-[#6b7280]" title="Sans niveau / limité" text="Le droit n’est pas disponible ou l’utilisateur ne peut effectuer aucune action sur cette fonctionnalité." />
-          <RightsLevelCard badge="2" badgeClass="bg-[#2968aa]" title="Accès / consultation" text="Permet d’accéder à une vue ou de consulter les données autorisées. Pour les ressources, il correspond aux droits canView et canAdd associés à l’utilisateur." />
-          <RightsLevelCard badge="3" badgeClass="bg-[#009580]" title="Modification / administration" text="Permet de créer, modifier, supprimer ou administrer selon la fonction concernée. Ce niveau est celui utilisé pour les boutons d’ajout et de gestion." />
-          <RightsLevelCard badge="SA" badgeClass="bg-[#422a66]" title="Super administrateur" text="L’identifiant interne -1 obtient automatiquement tous les droits, sans vérification de niveau." />
-        </div>
-
-        <Subsection id="planning-mobile" title="Périmètre du droit 214">
-          <div className="grid gap-3 md:grid-cols-3">
-            <RightsLevelCard badge="21" badgeClass="bg-[#2968aa]" title="Son planning uniquement" text="L’utilisateur consulte uniquement les informations de son propre planning." />
-            <RightsLevelCard badge="22" badgeClass="bg-[#2968aa]" title="Son planning et ses équipes" text="L’utilisateur consulte son planning ainsi que ceux des employés appartenant aux équipes qu’il gère." />
-            <RightsLevelCard badge="23" badgeClass="bg-[#009580]" title="Tous les plannings" text="L’utilisateur consulte les plannings de toutes les personnes disponibles dans l’application." />
-          </div>
-        </Subsection>
-
-        <Subsection id="droits-modules" title="Droits par module">
-          <div className="mb-5 overflow-x-auto rounded-2xl border border-[#e1e7e7]">
-            <div role="table" aria-label="Liste des droits principaux" className="min-w-[680px]">
-              <div
-                role="row"
-                className="grid min-h-[48px] grid-cols-[70px_190px_1fr_220px] items-center border-b border-[#edf1f1] bg-[#edf7f5] text-[11px] uppercase tracking-wide text-[#36554f]"
-              >
-                <b className="px-3 py-2.5">Identifiant</b>
-                <b className="px-3 py-2.5">Module</b>
-                <b className="px-3 py-2.5">Accès</b>
-                <b className="px-3 py-2.5">Niveau typique</b>
-              </div>
-              {RIGHTS_ROWS.map(([id, module, access, level]) => (
-                <div
-                  key={id}
-                  role="row"
-                  className="grid min-h-[48px] grid-cols-[70px_190px_1fr_220px] items-center border-b border-[#edf1f1] text-xs last:border-b-0"
-                >
-                  <span className="px-3 py-2.5 font-extrabold text-[#009580]">{id}</span>
-                  <b className="px-3 py-2.5 text-[#364153]">{module}</b>
-                  <span className="px-3 py-2.5 text-[#6c7983]">{access}</span>
-                  <span className="px-3 py-2.5 text-[#6c7983]">{level}</span>
-                </div>
-              ))}
+          <div className="mt-4 grid items-start gap-9 md:grid-cols-2">
+            <Screenshot
+              src="/manual-assets/affichage-mobile.png" // Vérifiez le nom du fichier dans /manual-assets/
+              alt="Écran de configuration de l'affichage mobile des événements"
+              caption="Affichage mobile : champs, concepteur et aperçu secondaire"
+              wide
+            />
+            <div>
+              <Step number={1} title="Choisissez le type d’affichage">
+                <p>Sélectionnez le type concerné (par exemple <strong>Chantier</strong>) dans la liste déroulante.</p>
+              </Step>
+              <Step number={2} title="Glissez-déposez les champs">
+                <p>
+                  Dans <strong>Champs disponibles</strong> (champs standards et caractères /
+                  séparateurs comme <em>:</em>, <em>/</em> ou <em>-</em>), glissez un élément et
+                  déposez-le dans le <strong>Concepteur d’affichage</strong> à l’endroit indiqué par
+                  la barre verticale.
+                </p>
+              </Step>
+              <Step number={3} title="Ajustez les lignes et vérifiez l’aperçu">
+                <p>
+                  Utilisez le bouton <strong>+ Ligne</strong> pour ajouter une ligne, ou la croix{" "}
+                  <strong>×</strong> pour en retirer une. Contrôlez le résultat en direct dans{" "}
+                  <strong>Aperçu (secondaire)</strong>.
+                </p>
+              </Step>
+              <Step number={4} title="Enregistrez">
+                <p>Une fois la mise en page terminée, enregistrez vos modifications puis fermez la fenêtre.</p>
+              </Step>
             </div>
           </div>
-          <WarningBanner>
-            <strong>Droits propres aux ressources :</strong> chaque chantier, rubrique de paie ou
-            rubrique personnalisée peut également limiter <strong>la consultation</strong>,{" "}
-            <strong>l’ajout</strong>, <strong>la modification</strong> et{" "}
-            <strong>la suppression</strong> utilisateur par utilisateur.
-          </WarningBanner>
+        </Subsection>
+
+        {/* 2. Affichage PC */}
+        <Subsection id="affichage-pc" title="Affichage des événements sur PC">
+          <p>
+            Personnalisez le contenu affiché sur chaque bloc du planning PC,{" "}
+            <strong>par type d’événement</strong> : <strong>chantier</strong>,{" "}
+            <strong>rubrique sociale</strong> et <strong>rubrique personnalisée</strong>.
+          </p>
+          <div className="mt-4 grid items-start gap-9 md:grid-cols-2">
+            <Screenshot
+              src="/manual-assets/affichage-pc.png" // Vérifiez le nom du fichier dans /manual-assets/
+              alt="Écran de configuration de l'affichage des événements sur PC"
+              caption="Affichage PC : concepteur et aperçu du rendu calendrier"
+              wide
+            />
+            <div>
+              <Step number={1} title="Sélectionnez le type d’événement">
+                <p>
+                  Dans <strong>Type d’affichage</strong>, choisissez <em>Chantier</em>,{" "}
+                  <em>Rubrique sociale</em> ou <em>Rubrique personnalisée</em>.
+                </p>
+              </Step>
+              <Step number={2} title="Composez les lignes par glisser-déposer">
+                <p>
+                  Faites glisser les champs standards et séparateurs depuis{" "}
+                  <strong>Champs disponibles</strong> vers le <strong>Concepteur d’affichage</strong>
+                  . (Maximum 2 champs + 1 caractère spécial par ligne, image exclue.)
+                </p>
+              </Step>
+              <Step number={3} title="Vérifiez le rendu et enregistrez">
+                <p>
+                  Consultez l’<strong>Aperçu du rendu</strong> (Calendrier PC) à droite pour valider
+                  la lisibilité, puis enregistrez vos modifications.
+                </p>
+              </Step>
+            </div>
+          </div>
+        </Subsection>
+
+        {/* 3. Options d'affichage */}
+        <Subsection id="options-affichage" title="Options d’affichage">
+          <p>
+            Cette fenêtre regroupe les réglages visuels généraux du planning :
+          </p>
+          <div className="mb-5 grid gap-3.5 md:grid-cols-2">
+            <IconCard
+              icon={<LayoutGrid />}
+              title="Apparence par défaut des chantiers"
+              text="Définissez les couleurs de fond, de bordure et de texte, puis utilisez « Appliquer à tous les chantiers » si besoin."
+            />
+            <IconCard
+              icon={<Settings />}
+              title="Gestion des états"
+              text="Créez ou modifiez un état (libellé, couleurs, icône, option « Hachurer l’événement ») puis cliquez sur Enregistrer."
+              tone="blue"
+            />
+            <IconCard
+              icon={<CalendarDays />}
+              title="Placement de l’étiquette"
+              text="Choisissez comment l’étiquette est affichée sur les blocs (ex. : toujours visible sur le bord intérieur)."
+              tone="orange"
+            />
+            <IconCard
+              icon={<Users />}
+              title="Multi-événements sur la barre personnel"
+              text="Réglez l’affichage lorsqu’un employé a plusieurs événements simultanés (ex. : nombre d’événements masqués)."
+              tone="purple"
+            />
+          </div>
+          <Screenshot
+            src="/manual-assets/options-affichage.png" // Vérifiez le nom du fichier dans /manual-assets/
+            alt="Fenêtre Options d'affichage dans Gandara Planning"
+            caption="Options d’affichage : apparence par défaut, états et étiquettes"
+            wide
+          />
         </Subsection>
       </>
     ),
   },
+  {
+    id: "recherche",
+    label: "Rechercher et filtrer",
+    kicker: "Retrouver une donnée",
+    title: "Rechercher et filtrer",
+    children: [
+      { id: "barre-recherche", label: "Utiliser la recherche" },
+      { id: "vues-tableau", label: "Vues chantiers" },
+      { id: "vues-planning", label: "Vues planning" },
+    ],
+    render: () => (
+      <>
+        <Subsection id="barre-recherche" title="Utiliser la barre de recherche">
+          <p>
+            Dans les listes, saisissez un mot entier ou partiel pour retrouver rapidement une
+            donnée. La recherche fonctionne sur :
+          </p>
+          <ul className="mb-4 list-disc space-y-1 pl-5 text-sm leading-relaxed text-[#6c7983]">
+            <li>le <strong>code</strong> du chantier ou de la rubrique ;</li>
+            <li>l’<strong>identifiant</strong> du chantier ;</li>
+            <li>le <strong>nom</strong> du chantier, de la rubrique ou de l’employé.</li>
+          </ul>
+          <div className="max-w-[520px] rounded-2xl border border-[#e2e6e7] bg-[#fafbfb] p-4">
+            <div className="flex h-11 items-center gap-2 rounded-[10px] border border-[#dde3e4] bg-white px-3 text-xs text-[#8e999f]">
+              <Search size={16} /> Rechercher un chantier, une rubrique ou un employé…
+            </div>
+            {[
+              ["CHA-2026-014", "Chantier Besançon"],
+              ["CHA-2026-021", "Chantier Dole"],
+            ].map(([code, name]) => (
+              <div
+                key={code}
+                className="grid min-h-[48px] grid-cols-[120px_1fr_55px] items-center border-b border-[#e9eded] p-2 text-xs last:border-b-0"
+              >
+                <b>{code}</b>
+                <span>{name}</span>
+                <em className="rounded-full bg-[#dff1ed] py-1 text-center text-[10px] not-italic text-[#007a6b]">
+                  Actif
+                </em>
+              </div>
+            ))}
+          </div>
+        </Subsection>
+
+        <Subsection id="vues-tableau" title="Vues tableau (chantiers)">
+          <p>
+            Les filtres sont directement intégrés aux vues. Une vue de tableau vous permet
+            d’enregistrer la configuration de votre liste des chantiers :
+          </p>
+          <div className="mb-5 grid gap-3.5 md:grid-cols-3">
+            <IconCard
+              icon={<LayoutGrid />}
+              title="Colonnes et ordre"
+              text="Choisissez les colonnes à afficher dans le tableau et organisez leur ordre selon vos besoins."
+            />
+            <IconCard
+              icon={<Users />}
+              title="Publique ou privée"
+              text="Définissez si la vue est personnelle (privée) ou partagée avec les autres utilisateurs (publique)."
+              tone="blue"
+            />
+            <IconCard
+              icon={<Filter />}
+              title="Filtres appliqués"
+              text="Filtrez les chantiers affichés selon leur état, le chargé d’affaires et le chef de chantier."
+              tone="orange"
+            />
+          </div>
+        </Subsection>
+
+        <Subsection id="vues-planning" title="Vues planning">
+          <p>
+            Les vues du planning permettent de personnaliser le calendrier pour n’afficher que les
+            équipes, les employés et les types d’événements utiles à votre suivi :
+          </p>
+          <div className="mb-5 grid gap-3.5 md:grid-cols-2">
+            <IconCard
+              icon={<Users />}
+              title="Visibilité et image"
+              text="Choisissez si la vue est publique ou privée, et associez-lui une image pour la reconnaître facilement."
+              tone="blue"
+            />
+            <IconCard
+              icon={<LayoutGrid />}
+              title="Arborescence (1 ou 2 niveaux)"
+              text="Organisez l’affichage des lignes par équipe et par pôle, sur un ou deux niveaux."
+              tone="purple"
+            />
+            <IconCard
+              icon={<Filter />}
+              title="Critères et cibles"
+              text="Ciblez les ressources, le service, le pôle, les employés actifs ou inactifs, etc."
+              tone="orange"
+            />
+            <IconCard
+              icon={<CalendarDays />}
+              title="Types d’événements affichés"
+              text="Sélectionnez les événements visibles : chantiers, rubriques sociales et rubriques personnalisées."
+              tone="green"
+            />
+          </div>
+          <Screenshot
+            src="/manual-assets/view-editor.png"
+            alt="Éditeur réel d’une vue de planning"
+            caption="Éditeur réel : visibilité, image, arborescence, filtres et types d’événements"
+            wide
+          />
+        </Subsection>
+      </>
+    ),
+  },
+  // {
+  //   id: "droits",
+  //   label: "Droits et niveaux",
+  //   kicker: "Administration",
+  //   title: "Droits et niveaux d’accès",
+  //   children: [
+  //     { id: "niveaux-droits", label: "Comprendre les niveaux" },
+  //     { id: "droits-modules", label: "Droits par module" },
+  //   ],
+  //   render: () => (
+  //     <>
+  //       <Subsection id="niveaux-droits" title="Comprendre les niveaux">
+  //         <p>
+  //           Chaque droit possède un niveau minimum. L’application affiche ou autorise une action
+  //           lorsqu’un utilisateur possède au moins le niveau demandé. Le niveau fonctionne comme une
+  //           échelle croissante : un niveau supérieur inclut les capacités des niveaux inférieurs.
+  //         </p>
+  //       </Subsection>
+  //       <div className="grid gap-3 md:grid-cols-2">
+  //         <RightsLevelCard badge="1" badgeClass="bg-[#6b7280]" title="Sans niveau / limité" text="Le droit n’est pas disponible ou l’utilisateur ne peut effectuer aucune action sur cette fonctionnalité." />
+  //         <RightsLevelCard badge="2" badgeClass="bg-[#2968aa]" title="Accès / consultation" text="Permet d’accéder à une vue ou de consulter les données autorisées. Pour les ressources, il correspond aux droits canView et canAdd associés à l’utilisateur." />
+  //         <RightsLevelCard badge="3" badgeClass="bg-[#009580]" title="Modification / administration" text="Permet de créer, modifier, supprimer ou administrer selon la fonction concernée. Ce niveau est celui utilisé pour les boutons d’ajout et de gestion." />
+  //         <RightsLevelCard badge="SA" badgeClass="bg-[#422a66]" title="Super administrateur" text="L’identifiant interne -1 obtient automatiquement tous les droits, sans vérification de niveau." />
+  //       </div>
+
+  //       <Subsection id="planning-mobile" title="Périmètre du droit 214">
+  //         <div className="grid gap-3 md:grid-cols-3">
+  //           <RightsLevelCard badge="21" badgeClass="bg-[#2968aa]" title="Son planning uniquement" text="L’utilisateur consulte uniquement les informations de son propre planning." />
+  //           <RightsLevelCard badge="22" badgeClass="bg-[#2968aa]" title="Son planning et ses équipes" text="L’utilisateur consulte son planning ainsi que ceux des employés appartenant aux équipes qu’il gère." />
+  //           <RightsLevelCard badge="23" badgeClass="bg-[#009580]" title="Tous les plannings" text="L’utilisateur consulte les plannings de toutes les personnes disponibles dans l’application." />
+  //         </div>
+  //       </Subsection>
+
+  //       <Subsection id="droits-modules" title="Droits par module">
+  //         <div className="mb-5 overflow-x-auto rounded-2xl border border-[#e1e7e7]">
+  //           <div role="table" aria-label="Liste des droits principaux" className="min-w-[680px]">
+  //             <div
+  //               role="row"
+  //               className="grid min-h-[48px] grid-cols-[70px_190px_1fr_220px] items-center border-b border-[#edf1f1] bg-[#edf7f5] text-[11px] uppercase tracking-wide text-[#36554f]"
+  //             >
+  //               <b className="px-3 py-2.5">Identifiant</b>
+  //               <b className="px-3 py-2.5">Module</b>
+  //               <b className="px-3 py-2.5">Accès</b>
+  //               <b className="px-3 py-2.5">Niveau typique</b>
+  //             </div>
+  //             {RIGHTS_ROWS.map(([id, module, access, level]) => (
+  //               <div
+  //                 key={id}
+  //                 role="row"
+  //                 className="grid min-h-[48px] grid-cols-[70px_190px_1fr_220px] items-center border-b border-[#edf1f1] text-xs last:border-b-0"
+  //               >
+  //                 <span className="px-3 py-2.5 font-extrabold text-[#009580]">{id}</span>
+  //                 <b className="px-3 py-2.5 text-[#364153]">{module}</b>
+  //                 <span className="px-3 py-2.5 text-[#6c7983]">{access}</span>
+  //                 <span className="px-3 py-2.5 text-[#6c7983]">{level}</span>
+  //               </div>
+  //             ))}
+  //           </div>
+  //         </div>
+  //         <WarningBanner>
+  //           <strong>Droits propres aux ressources :</strong> chaque chantier, rubrique de paie ou
+  //           rubrique personnalisée peut également limiter <strong>la consultation</strong>,{" "}
+  //           <strong>l’ajout</strong>, <strong>la modification</strong> et{" "}
+  //           <strong>la suppression</strong> utilisateur par utilisateur.
+  //         </WarningBanner>
+  //       </Subsection>
+  //     </>
+  //   ),
+  // },
   {
     id: "mobile",
     label: "Utiliser sur mobile",
     kicker: "Sur smartphone",
     title: "Utiliser l’application mobile",
     children: [
-      { id: "mobile-navigation", label: "Navigation mobile" },
-      { id: "mobile-evenements", label: "Ajouter sur mobile" },
+      { id: "mobile-employe", label: "Choisir un employé" },
+      { id: "mobile-calendrier", label: "Naviguer dans le calendrier" },
+      { id: "mobile-evenements", label: "Consulter un rendez-vous" },
     ],
     render: () => (
-      <div className="grid items-center gap-9 md:grid-cols-2">
+      <div className="grid items-start gap-9 md:grid-cols-2">
         <Screenshot
           src="/manual-assets/planning-mobile.png"
           alt="Planning réel affiché en mode mobile"
@@ -938,32 +1153,50 @@ const SECTIONS: ManualSectionConfig[] = [
           framed
         />
         <div>
-          <div id="mobile-navigation" className="scroll-mt-24">
-            <Step number={1} title="Utilisez le mode portrait">
+          <div id="mobile-employe" className="scroll-mt-24">
+            <Step number={1} title="Sélectionnez un employé">
               <p>
-                Gardez le téléphone vertical. La vue mobile affiche un calendrier adapté et invite
-                à revenir au portrait en mode paysage.
-              </p>
-            </Step>
-            <Step number={2} title="Sélectionnez l’employé">
-              <p>
-                Si vous y êtes autorisé, l’en-tête mobile permet de choisir un employé ou une équipe
-                dans la liste disponible.
-              </p>
-            </Step>
-            <Step number={3} title="Naviguez dans les dates">
-              <p>
-                Les jours sont affichés sous forme de calendrier compact. Sélectionnez une date pour
-                voir les événements du jour dans la liste située en dessous.
+                Si vous êtes <strong>responsable d’équipe</strong> (ou disposez de droits
+                supérieurs), la barre <strong>Employé</strong> apparaît en haut de l’écran. Vous
+                pouvez taper un nom dans <strong>Rechercher un employé…</strong> ou dérouler une
+                équipe pour afficher le planning de la personne souhaitée.
               </p>
             </Step>
           </div>
-          <Step id="mobile-evenements" number={4} title="Ajoutez ou consultez">
-            <p>
-              Les informations d’un événement sont simplifiées pour rester lisibles. Les actions
-              disponibles dépendent des droits canView, canEdit, canAdd et canDelete.
-            </p>
-          </Step>
+          <div id="mobile-calendrier" className="scroll-mt-24">
+            <Step number={2} title="Changez de date ou de mois">
+              <p>
+                Touchez un jour dans le calendrier pour afficher ses événements. Les{" "}
+                <strong>points de couleur</strong> sous les dates indiquent la présence de
+                rendez-vous.
+              </p>
+              <p className="mt-2">
+                Pour aller plus vite vers un autre mois, touchez l’<strong>icône calendrier</strong>{" "}
+                en haut à droite de la carte, utilisez les flèches ou le bouton{" "}
+                <strong>Aujourd’hui</strong>. La petite flèche verte en bas du calendrier permet de
+                le replier.
+              </p>
+            </Step>
+          </div>
+          <div id="mobile-evenements" className="scroll-mt-24">
+            <Step number={3} title="Consultez les rendez-vous du jour">
+              <p>
+                Sous le calendrier, la liste affiche les événements prévus (par exemple en{" "}
+                <strong>Journée complète</strong>) ou le message{" "}
+                <em>« Aucun rendez-vous ce jour. »</em> si la journée est libre.
+              </p>
+            </Step>
+            <Step number={4} title="Ouvrez les détails d’un chantier">
+              <p>
+                Pour les <strong>chantiers uniquement</strong>, touchez la carte du rendez-vous
+                pour ouvrir la fenêtre <strong>Détails du rendez-vous</strong> en bas de l’écran et
+                consulter les informations utiles (comme l’<strong>adresse du chantier</strong> ou
+                le <strong>chargé d’affaire</strong>). Les autres types d’événements ne disposent
+                pas de fiche détaillée. Touchez la croix <strong>×</strong> pour refermer la
+                fenêtre.
+              </p>
+            </Step>
+          </div>
         </div>
       </div>
     ),
@@ -974,16 +1207,16 @@ const SECTIONS: ManualSectionConfig[] = [
     kicker: "Gain de temps",
     title: "Raccourcis utiles",
     render: () => (
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-6">
         {SHORTCUTS.map(([keys, label]) => (
           <div
             key={keys}
-            className="flex min-h-[104px] flex-col items-center justify-center gap-3 rounded-[14px] border border-[#edf0f0] bg-[#f7f9f9] last:col-span-2 md:last:col-span-1"
+            className="flex min-h-[104px] flex-col items-center justify-center gap-3 rounded-[14px] border border-[#edf0f0] bg-[#f7f9f9]"
           >
-            <kbd className="min-w-[92px] rounded-lg border border-b-[3px] border-[#dce2e3] bg-white px-2.5 py-2 text-center font-bold text-[#43515a]">
+            <kbd className="min-w-[82px] rounded-lg border border-b-[3px] border-[#dce2e3] bg-white px-2.5 py-2 text-center font-bold text-[#43515a]">
               {keys}
             </kbd>
-            <span className="text-xs text-[#78848b]">{label}</span>
+            <span className="text-center text-xs text-[#78848b]">{label}</span>
           </div>
         ))}
       </div>
