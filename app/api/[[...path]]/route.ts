@@ -5,9 +5,9 @@ export const preferredRegion = 'cdg1';
 
 async function handler(
   req: NextRequest,
-  context: { params: Promise<{ path: string[] }> }
+  context: { params: Promise<{ path?: string[] }> }
 ): Promise<Response> {
-  const { path } = await context.params;
+  const { path = [] } = await context.params;
   const cookieHeader = req.headers.get('cookie') || '';
 
   const testUrlHeader = req.headers.get('x-target-url');
