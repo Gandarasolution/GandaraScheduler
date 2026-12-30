@@ -25,25 +25,41 @@ async function handler(
 
   // 3. Relayer la requête (avec le body uniquement pour les méthodes qui en ont)
   const hasBody = !['GET', 'HEAD'].includes(req.method);
-  const upstreamResponse = await fetch(targetUrl, {
-    method: req.method,
-    headers,
-    body: hasBody ? req.body : undefined,
-    // Nécessaire en Node.js quand on forward un ReadableStream en body
-    ...(hasBody ? { duplex: 'half' } : {}),
-    redirect: 'manual',
-  } as RequestInit);
+  try {
+    console.log('[API PROXY] ->', req.method, targetUrl);
 
-  // 4. Renvoyer la réponse telle quelle (status, headers, Set-Cookie, body)
-  const responseHeaders = new Headers(upstreamResponse.headers);
-  responseHeaders.delete('content-encoding');
-  responseHeaders.delete('content-length');
+    const upstreamResponse = await fetch(targetUrl, {
+      method: req.method,
+      headers,
+      body: hasBody ? req.body : undefined,
+      ...(hasBody ? { duplex: 'half' } : {}),
+      redirect: 'manual',
+    } as RequestInit);
 
-  return new Response(upstreamResponse.body, {
-    status: upstreamResponse.status,
-    statusText: upstreamResponse.statusText,
-    headers: responseHeaders,
-  });
+    const responseHeaders = new Headers(upstreamResponse.headers);
+    responseHeaders.delete('content-encoding');
+    responseHeaders.delete('content-length');
+
+    return new Response(upstreamResponse.body, {
+      status: upstreamResponse.status,
+      statusText: upstreamResponse.statusText,
+      headers: responseHeaders,
+    });
+  } catch (err) {
+    console.error('[API PROXY ERROR]', targetUrl, err);
+    return new Response(
+      JSON.stringify({
+        error: 'Proxy fetch failed',
+        targetUrl,
+        message: err instanceof Error ? err.message : String(err),
+        cause: err instanceof Error ? String(err.cause) : undefined,
+      }),
+      {
+        status: 502,
+        headers: { 'Content-Type': 'application/json' },
+      }
+    );
+  }
 }
 
 export const GET = handler;
