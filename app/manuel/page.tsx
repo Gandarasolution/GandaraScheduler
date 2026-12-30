@@ -41,6 +41,21 @@ type ManualSectionConfig = {
   render: () => ReactNode;
 };
 
+type Guide = {
+  id: string;
+  title: string;
+  img: string;
+  steps: string[];
+  tip?: string;
+};
+
+type Chapter = {
+  id: string;
+  label: string;
+  kicker: string;
+  guides: Guide[];
+};
+
 type Tone = "green" | "blue" | "orange" | "purple";
 
 /* -------------------------------------------------------------------------- */
@@ -185,6 +200,36 @@ function RightsLevelCard({
   );
 }
 
+function GuideBlock({ guide }: { guide: Guide }): ReactNode {
+  return (
+    <div id={guide.id} className="mb-10 scroll-mt-24 border-t border-[#edf1f1] pt-6">
+      <h3 className="mb-4 text-xl font-semibold text-[#34434d]">{guide.title}</h3>
+      <ol className="mb-4 space-y-2">
+        {guide.steps.map((step, i) => (
+          <li key={step} className="flex gap-3 text-sm leading-relaxed text-[#6c7983]">
+            <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-[#009580] text-[11px] font-bold text-white">
+              {i + 1}
+            </span>
+            {step}
+          </li>
+        ))}
+      </ol>
+      {guide.tip && (
+        <p className="mb-4 rounded-xl bg-[#fff4d9] px-4 py-3 text-[13px] text-[#805c16]">
+          {guide.tip}
+        </p>
+      )}
+      <a href={`/manual-assets/video-${guide.img}.png`} target="_blank" rel="noreferrer">
+        <img
+          src={`/manual-assets/video-${guide.img}.png`}
+          alt={guide.title}
+          className="w-full rounded-2xl border border-[#dfe7e7]"
+        />
+      </a>
+    </div>
+  );
+}
+
 function ManualSectionCard({
   index,
   section,
@@ -218,6 +263,187 @@ function ManualSectionCard({
 /* -------------------------------------------------------------------------- */
 /*                                  DONNÉES                                   */
 /* -------------------------------------------------------------------------- */
+
+const CHAPTERS: Chapter[] = [
+  {
+    id: "video-modifier",
+    label: "Modifier un événement",
+    kicker: "Pas à pas",
+    guides: [
+      {
+        id: "v-menu",
+        title: "Ouvrir un événement",
+        img: "menu-evenement",
+        steps: [
+          "Faites un clic droit sur le bloc de l’événement.",
+          "Choisissez « Modifier ». Les actions grisées ne sont pas disponibles à cet instant.",
+        ],
+      },
+      {
+        id: "v-fiche",
+        title: "Changer les dates et la personne",
+        img: "modifier-evenement",
+        steps: [
+          "Choisissez la date de début et la date de fin, avec « Matin » ou « Après-midi ».",
+          "Dans « Affecté », sélectionnez la personne.",
+          "Ajoutez si besoin un texte dans « Annotations ».",
+          "Cliquez sur « Enregistrer ». « Fermer » quitte la fiche.",
+        ],
+      },
+      {
+        id: "v-etiquette",
+        title: "Créer une étiquette",
+        img: "etiquette",
+        steps: [
+          "À côté d’« Étiquette associée », cliquez sur « + ».",
+          "Saisissez la version longue et la version courte.",
+          "Cliquez sur « Ajouter ».",
+        ],
+      },
+      {
+        id: "v-etat",
+        title: "Définir l’état",
+        img: "etats",
+        steps: [
+          "Ouvrez la liste « État de l’événement ».",
+          "Choisissez par exemple « Provisoire », « Confirmer » ou « Imperatif ».",
+          "Enregistrez : l’aspect du bloc change selon les réglages de l’état.",
+        ],
+      },
+      {
+        id: "v-image",
+        title: "Choisir une icône",
+        img: "selecteur-images",
+        steps: [
+          "Dans la fiche, cliquez sur « Icône ».",
+          "Sélectionnez une image, ou glissez-en une dans la zone prévue.",
+        ],
+        tip: "Formats JPG, PNG ou WebP, 480 × 480 px et 200 Ko au maximum.",
+      },
+    ],
+  },
+  {
+    id: "video-copier",
+    label: "Coller et répéter",
+    kicker: "Gagner du temps",
+    guides: [
+      {
+        id: "v-coller",
+        title: "Coller un événement",
+        img: "coller",
+        steps: [
+          "Faites un clic droit sur un événement et choisissez « Copier ».",
+          "Faites un clic droit sur la case de destination, puis « Coller ».",
+        ],
+      },
+      {
+        id: "v-repeter",
+        title: "Répéter un événement",
+        img: "repeter",
+        steps: [
+          "Clic droit sur l’événement, puis « Répéter ».",
+          "Indiquez le rythme : tous les X jours, semaines ou mois.",
+          "Choisissez un nombre de répétitions ou une date de fin.",
+          "Cliquez sur « Enregistrer ».",
+        ],
+      },
+    ],
+  },
+  {
+    id: "video-listes",
+    label: "Chantiers et rubriques",
+    kicker: "Les autres espaces",
+    guides: [
+      {
+        id: "v-espaces",
+        title: "Changer d’espace",
+        img: "espaces",
+        steps: [
+          "Cliquez sur l’icône à neuf cases en haut à droite.",
+          "Choisissez Planning, Liste des chantiers, Rubrique Sociale, Événements manuels, Liste du personnel ou Gestion des équipes.",
+        ],
+      },
+      {
+        id: "v-etats-chantier",
+        title: "Personnaliser les états d’un chantier",
+        img: "etats-chantier",
+        steps: [
+          "Dans la liste des chantiers, ouvrez la fiche d’un chantier.",
+          "Dans « Gestion des états », choisissez un état ou cliquez sur « + ».",
+          "Réglez le libellé, les couleurs, l’icône et l’option « Hachurer l’événement ».",
+          "Cliquez sur « Enregistrer ».",
+        ],
+      },
+      {
+        id: "v-vue",
+        title: "Régler une vue de tableau",
+        img: "vue-colonnes",
+        steps: [
+          "Ouvrez la liste des vues en haut à droite, puis le crayon d’une vue.",
+          "Choisissez les colonnes et leur ordre.",
+          "Ajoutez vos filtres (état, chargé d’affaires, chef de chantier).",
+          "Cliquez sur « Enregistrer la vue ».",
+        ],
+      },
+      {
+        id: "v-permissions",
+        title: "Donner des permissions sur une rubrique",
+        img: "permissions",
+        steps: [
+          "Dans Rubrique Paie, ouvrez la rubrique.",
+          "Cochez « Ressource ajoutable au planning » si nécessaire.",
+          "Recherchez un employé, puis cliquez sur « Ajouter ».",
+          "Cochez Consulter, Ajouter, Modifier ou Supprimer.",
+          "Cliquez sur « Enregistrer les permissions ».",
+        ],
+      },
+      {
+        id: "v-creer",
+        title: "Créer un événement manuel",
+        img: "creer-rubrique",
+        steps: [
+          "Dans Événements manuels, cliquez sur « Ajouter une ressource ».",
+          "Renseignez le code et la description, et laissez « Actif » coché.",
+          "Choisissez l’icône et les couleurs.",
+        ],
+      },
+    ],
+  },
+  {
+    id: "video-equipes",
+    label: "Gérer les équipes",
+    kicker: "Administration",
+    guides: [
+      {
+        id: "v-equipes",
+        title: "Composer une équipe",
+        img: "equipes",
+        steps: [
+          "Dans le menu à neuf cases, ouvrez « Gestion des équipes ».",
+          "Cliquez sur « Ajouter une équipe » ou sur « Voir le personnel » d’une équipe existante.",
+          "Cliquez sur « Ajouter un personnel » et recherchez la personne.",
+          "Utilisez « Donner un accès » pour désigner qui a accès à l’équipe.",
+          "L’icône corbeille retire une personne ou un accès.",
+        ],
+      },
+    ],
+  },
+];
+
+const VIDEO_SECTIONS: ManualSectionConfig[] = CHAPTERS.map((chapter) => ({
+  id: chapter.id,
+  label: chapter.label,
+  kicker: chapter.kicker,
+  title: chapter.label,
+  children: chapter.guides.map((g) => ({ id: g.id, label: g.title })),
+  render: () => (
+    <>
+      {chapter.guides.map((g) => (
+        <GuideBlock key={g.id} guide={g} />
+      ))}
+    </>
+  ),
+}));
 
 const RIGHTS_ROWS = [
   ["220", "Vues des chantiers", "Créer, modifier, filtrer et supprimer une vue", "Niv. 3 pour administrer"],
@@ -461,6 +687,7 @@ const SECTIONS: ManualSectionConfig[] = [
       </>
     ),
   },
+  ...VIDEO_SECTIONS,
   {
     id: "recherche",
     label: "Rechercher et filtrer",
