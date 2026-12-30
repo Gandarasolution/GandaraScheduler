@@ -71,7 +71,7 @@ axiosAgent.interceptors.response.use(
 
     try {
       // Appel à votre route Gesdinet (le navigateur envoie automatiquement le cookie HttpOnly)
-      await axiosAgent.post('/demo/token/refresh');
+      await axiosAgent.post('/api/token/refresh');
 
       processQueue(null);
       // On rejoue la requête initiale qui avait échoué

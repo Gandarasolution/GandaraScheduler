@@ -143,12 +143,12 @@ function toApiEventPayload(payload: unknown) {
 
 async function unlockEvenement(id: number | undefined | null) {
     if (id === null || id === undefined) return Promise.resolve();
-    return await postRequest(`/demo/event/${id}/unlock`, {}, 'unlockEvenement');
+    return await postRequest(`/api/event/${id}/unlock`, {}, 'unlockEvenement');
 }
 
 async function lockQuickEvenement(id: number | undefined | null) {
     if (id === null || id === undefined) return Promise.resolve();
-    return await postRequest(`/demo/event/${id}/lock-quick`, {}, 'quickLockEvenement');
+    return await postRequest(`/api/event/${id}/lock-quick`, {}, 'quickLockEvenement');
 }
 
 async function getEvenements(startDate: number, endDate: number, employeeIds?: number[]) {
@@ -160,61 +160,61 @@ async function getEvenements(startDate: number, endDate: number, employeeIds?: n
         ? `?idEmployee=${encodeURIComponent(normalizedEmployeeIds.join(','))}`
         : '';
 
-    const response = await getRequest(`/demo/event/${startStr}/${endStr}${employeeQuery}`, 'getEvenements');
+    const response = await getRequest(`/api/event/${startStr}/${endStr}${employeeQuery}`, 'getEvenements');
     return normalizeEventListResponse(response);
 }
 
 async function getEvenement(id: number) {
-    const response = await getRequest(`/demo/event/${id}`, 'getEvenement');
+    const response = await getRequest(`/api/event/${id}`, 'getEvenement');
     return normalizeSingleEventResponse(response);
 }
 
 async function getEvenementEtats(type: string) {
-    return await getRequest(`/demo/event/etat/${encodeURIComponent(type)}`, 'getEvenementEtats');
+    return await getRequest(`/api/event/etat/${encodeURIComponent(type)}`, 'getEvenementEtats');
 }
 
 async function updateEvenementEtat(id: number, etat: unknown) {
-    return await putRequest(`/demo/event/etat/${id}`, etat, 'updateEvenementEtat');
+    return await putRequest(`/api/event/etat/${id}`, etat, 'updateEvenementEtat');
 }
 
 async function createEvenementEtat(type: string, etat: unknown) {
-    return await postRequest(`/demo/event/etat/${encodeURIComponent(type)}`, etat, 'createEvenementEtat');
+    return await postRequest(`/api/event/etat/${encodeURIComponent(type)}`, etat, 'createEvenementEtat');
 }
 
 async function deleteEvenementEtat(id: number) {
-    return await deleteRequest(`/demo/event/etat/${id}`, {}, 'deleteEvenementEtat');
+    return await deleteRequest(`/api/event/etat/${id}`, {}, 'deleteEvenementEtat');
 }
 
 async function getEvenementEtatDeleteImpact(id: number) {
-    return await getRequest(`/demo/event/etat/${id}/delete-impact`, 'getEvenementEtatDeleteImpact');
+    return await getRequest(`/api/event/etat/${id}/delete-impact`, 'getEvenementEtatDeleteImpact');
 }
 
 async function deactivateEvenementEtat(id: number) {
-    return await postRequest(`/demo/event/etat/${id}/desactivate`, {}, 'deactivateEvenementEtat');
+    return await postRequest(`/api/event/etat/${id}/desactivate`, {}, 'deactivateEvenementEtat');
 }
 
 async function getEvenementByUser(id: string, type: 'SALARIE' | 'INTERIM') {
-    const response = await getRequest(`/demo/event?employee=${id}&type=${type}`, 'getEvenementByUser');
+    const response = await getRequest(`/api/event?employee=${id}&type=${type}`, 'getEvenementByUser');
     return normalizeEventListResponse(response);
 }
 
 
 async function createEvenement(data: unknown) {
-    const response = await postRequest(`/demo/event`, toApiEventPayload(data), 'createEvenement');
+    const response = await postRequest(`/api/event`, toApiEventPayload(data), 'createEvenement');
     return normalizeSingleEventResponse(response);
 }
 
 
 async function updateEvenement(id: string, data: unknown) {
-    return await putRequest(`/demo/event/${id}`, toApiEventPayload(data), 'updateEvenement');
+    return await putRequest(`/api/event/${id}`, toApiEventPayload(data), 'updateEvenement');
 }
 
 async function deleteEvenement(id: string) {
-    return await deleteRequest(`/demo/event/${id}`, {}, 'deleteEvenement');
+    return await deleteRequest(`/api/event/${id}`, {}, 'deleteEvenement');
 }
 
 async function deleteEvenements(ids: string[]) {
-    return await deleteRequest(`/demo/event`, { ids }, 'deleteEvenements' );
+    return await deleteRequest(`/api/event`, { ids }, 'deleteEvenements' );
 }
 
 async function updateEvenementAndRessource(id: string, input: unknown) {
@@ -229,14 +229,14 @@ async function updateEvenementAndRessource(id: string, input: unknown) {
             IdPlanningImage: data.IdPlanningImage ?? resource?.IdPlanningImage ?? null,
         },
     };    
-    return await putRequest(`/demo/event/updateRessourceAndEvent/${id}`, apiPayload, 'updateEvenementAndRessource');
+    return await putRequest(`/api/event/updateRessourceAndEvent/${id}`, apiPayload, 'updateEvenementAndRessource');
 }
 
 async function divideEvenement(id: string, data: unknown) {
     const payload = {
         ...toApiEventPayload(data),
     };
-    return await putRequest(`/demo/event/divide/${id}`, payload, 'divideEvenement');
+    return await putRequest(`/api/event/divide/${id}`, payload, 'divideEvenement');
 }
 
 async function repeatEvenement(input: unknown) {
@@ -248,7 +248,7 @@ async function repeatEvenement(input: unknown) {
     const apiPayload = {
        ...toApiEventPayload(repeatData)
     };    
-    return await postRequest(`/demo/event/repeat/${eventId}`, apiPayload, 'repeatEvenement');
+    return await postRequest(`/api/event/repeat/${eventId}`, apiPayload, 'repeatEvenement');
 }
 
 async function transferPlanning(data: {
@@ -257,7 +257,7 @@ async function transferPlanning(data: {
     startDate: string;
     endDate: string;
 }) {
-    return await postRequest('/demo/event/transfer', data, 'transferPlanning');
+    return await postRequest('/api/event/transfer', data, 'transferPlanning');
 }
 
 
