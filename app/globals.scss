@@ -299,224 +299,224 @@
 // THÈME SOMBRE
 // ============================================================================
 
-// [data-theme="dark"] {
-//   --contraste-max: #ffffff;          // Blanc pur pour contraste maximum
-//   // ══════════════════════════════════════════════════════════════════════════
-//   // COULEURS DE MARQUE (PRIMARY) - Mode Sombre
-//   // ══════════════════════════════════════════════════════════════════════════
-//   --color-primary-50: #d9f7f0;
-//   --color-primary-100: #b6eee2;
-//   --color-primary-200: #82dfcf;
-//   --color-primary-300: #4ccbb7;
-//   --color-primary-400: #22b39d;
-//   --color-primary-500: #00b597;       // Vert plus lumineux pour contraste ⭐ BASE
-//   --color-primary-600: #00a187;
-//   --color-primary-700: #008f79;
-//   --color-primary-800: #007565;
-//   --color-primary-900: #00584e;
+[data-theme="dark"] {
+  --contraste-max: #ffffff;          // Blanc pur pour contraste maximum
+  // ══════════════════════════════════════════════════════════════════════════
+  // COULEURS DE MARQUE (PRIMARY) - Mode Sombre
+  // ══════════════════════════════════════════════════════════════════════════
+  --color-primary-50: #d9f7f0;
+  --color-primary-100: #b6eee2;
+  --color-primary-200: #82dfcf;
+  --color-primary-300: #4ccbb7;
+  --color-primary-400: #22b39d;
+  --color-primary-500: #00b597;       // Vert plus lumineux pour contraste ⭐ BASE
+  --color-primary-600: #00a187;
+  --color-primary-700: #008f79;
+  --color-primary-800: #007565;
+  --color-primary-900: #00584e;
 
-//   // ══════════════════════════════════════════════════════════════════════════
-//   // COULEURS NEUTRES (GRIS) - Mode Sombre (inversées)
-//   // ══════════════════════════════════════════════════════════════════════════
-//   --color-gray-50: #18181b;
-//   --color-gray-100: #27272a;
-//   --color-gray-200: #3f3f46;
-//   --color-gray-300: #52525b;
-//   --color-gray-400: #a1a1aa;
-//   --color-gray-500: #d4d4d8;
-//   --color-gray-600: #e4e4e7;
-//   --color-gray-700: #f4f4f5;
-//   --color-gray-800: #fafafa;
-//   --color-gray-900: #ffffff;
+  // ══════════════════════════════════════════════════════════════════════════
+  // COULEURS NEUTRES (GRIS) - Mode Sombre (inversées)
+  // ══════════════════════════════════════════════════════════════════════════
+  --color-gray-50: #18181b;
+  --color-gray-100: #27272a;
+  --color-gray-200: #3f3f46;
+  --color-gray-300: #52525b;
+  --color-gray-400: #a1a1aa;
+  --color-gray-500: #d4d4d8;
+  --color-gray-600: #e4e4e7;
+  --color-gray-700: #f4f4f5;
+  --color-gray-800: #fafafa;
+  --color-gray-900: #ffffff;
   
-//   // ══════════════════════════════════════════════════════════════════════════
-//   // COULEURS DE STATUT - Mode Sombre
-//   // ══════════════════════════════════════════════════════════════════════════
+  // ══════════════════════════════════════════════════════════════════════════
+  // COULEURS DE STATUT - Mode Sombre
+  // ══════════════════════════════════════════════════════════════════════════
   
-//   // Success (Vert plus lumineux)
-//   --color-success-50: #064e3b;
-//   --color-success-100: #14532d;
-//   --color-success-200: #166534;
-//   --color-success-300: #15803d;
-//   --color-success-400: #16a34a;
-//   --color-success-500: #22c55e;       // ⭐ BASE
-//   --color-success-600: #4ade80;
-//   --color-success-700: #86efac;
-//   --color-success-800: #bbf7d0;
-//   --color-success-900: #dcfce7;
+  // Success (Vert plus lumineux)
+  --color-success-50: #064e3b;
+  --color-success-100: #14532d;
+  --color-success-200: #166534;
+  --color-success-300: #15803d;
+  --color-success-400: #16a34a;
+  --color-success-500: #22c55e;       // ⭐ BASE
+  --color-success-600: #4ade80;
+  --color-success-700: #86efac;
+  --color-success-800: #bbf7d0;
+  --color-success-900: #dcfce7;
   
-//   // Warning (Orange/Jaune plus lumineux)
-//   --color-warning-50: #78350f;
-//   --color-warning-100: #92400e;
-//   --color-warning-200: #b45309;
-//   --color-warning-300: #d97706;
-//   --color-warning-400: #f59e0b;
-//   --color-warning-500: #fbbf24;       // ⭐ BASE
-//   --color-warning-600: #fcd34d;
-//   --color-warning-700: #fde68a;
-//   --color-warning-800: #fef3c7;
-//   --color-warning-900: #fffbeb;
+  // Warning (Orange/Jaune plus lumineux)
+  --color-warning-50: #78350f;
+  --color-warning-100: #92400e;
+  --color-warning-200: #b45309;
+  --color-warning-300: #d97706;
+  --color-warning-400: #f59e0b;
+  --color-warning-500: #fbbf24;       // ⭐ BASE
+  --color-warning-600: #fcd34d;
+  --color-warning-700: #fde68a;
+  --color-warning-800: #fef3c7;
+  --color-warning-900: #fffbeb;
   
-//   // Error (Rouge plus lumineux)
-//   --color-error-50: #7f1d1d;
-//   --color-error-100: #991b1b;
-//   --color-error-200: #b91c1c;
-//   --color-error-300: #dc2626;
-//   --color-error-400: #ef4444;
-//   --color-error-500: #f87171;         // ⭐ BASE
-//   --color-error-600: #fca5a5;
-//   --color-error-700: #fecaca;
-//   --color-error-800: #fee2e2;
-//   --color-error-900: #fef2f2;
+  // Error (Rouge plus lumineux)
+  --color-error-50: #7f1d1d;
+  --color-error-100: #991b1b;
+  --color-error-200: #b91c1c;
+  --color-error-300: #dc2626;
+  --color-error-400: #ef4444;
+  --color-error-500: #f87171;         // ⭐ BASE
+  --color-error-600: #fca5a5;
+  --color-error-700: #fecaca;
+  --color-error-800: #fee2e2;
+  --color-error-900: #fef2f2;
   
-//   // Info (Bleu plus lumineux)
-//   --color-info-50: #1e3a8a;
-//   --color-info-100: #1e40af;
-//   --color-info-200: #1d4ed8;
-//   --color-info-300: #2563eb;
-//   --color-info-400: #3b82f6;
-//   --color-info-500: #60a5fa;          // ⭐ BASE
-//   --color-info-600: #93c5fd;
-//   --color-info-700: #bfdbfe;
-//   --color-info-800: #dbeafe;
-//   --color-info-900: #eff6ff;
+  // Info (Bleu plus lumineux)
+  --color-info-50: #1e3a8a;
+  --color-info-100: #1e40af;
+  --color-info-200: #1d4ed8;
+  --color-info-300: #2563eb;
+  --color-info-400: #3b82f6;
+  --color-info-500: #60a5fa;          // ⭐ BASE
+  --color-info-600: #93c5fd;
+  --color-info-700: #bfdbfe;
+  --color-info-800: #dbeafe;
+  --color-info-900: #eff6ff;
   
-//   // ══════════════════════════════════════════════════════════════════════════
-//   // COULEURS MÉTIER (Types d'Employés) - Mode Sombre
-//   // ══════════════════════════════════════════════════════════════════════════
-//   --color-employee-interim: #fbbf24;           // Jaune plus lumineux
-//   --color-employee-permanent: #5eead4;         // Turquoise plus lumineux
-//   --color-employee-charge-affaire: #60a5fa;    // Bleu plus lumineux
-//   --color-employee-chef-chantier: #fb923c;     // Orange plus lumineux
+  // ══════════════════════════════════════════════════════════════════════════
+  // COULEURS MÉTIER (Types d'Employés) - Mode Sombre
+  // ══════════════════════════════════════════════════════════════════════════
+  --color-employee-interim: #fbbf24;           // Jaune plus lumineux
+  --color-employee-permanent: #5eead4;         // Turquoise plus lumineux
+  --color-employee-charge-affaire: #60a5fa;    // Bleu plus lumineux
+  --color-employee-chef-chantier: #fb923c;     // Orange plus lumineux
   
-//   // ══════════════════════════════════════════════════════════════════════════
-//   // COULEURS DE TEXTE - Mode Sombre
-//   // ══════════════════════════════════════════════════════════════════════════
-//   --text-primary: #f4f4f5;            // Texte principal (très clair)
-//   --text-secondary: #c4c9d4;          // Texte secondaire (clair)
-//   --text-tertiary: #969eae;           // Texte tertiaire
-//   --text-disabled: #687184;           // Texte désactivé
-//   --text-inverse: #18181b;            // Texte sur fond clair
-//   --text-link: #00b597;               // Liens
-//   --text-link-hover: #00d4ad;         // Liens au survol
-//   --text-on-primary: #ffffff;
-//   --text-on-success: #ffffff;
-//   --text-on-warning: #78350f;
-//   --text-on-error: #ffffff;
-//   --text-on-info: #ffffff;
+  // ══════════════════════════════════════════════════════════════════════════
+  // COULEURS DE TEXTE - Mode Sombre
+  // ══════════════════════════════════════════════════════════════════════════
+  --text-primary: #f4f4f5;            // Texte principal (très clair)
+  --text-secondary: #c4c9d4;          // Texte secondaire (clair)
+  --text-tertiary: #969eae;           // Texte tertiaire
+  --text-disabled: #687184;           // Texte désactivé
+  --text-inverse: #18181b;            // Texte sur fond clair
+  --text-link: #00b597;               // Liens
+  --text-link-hover: #00d4ad;         // Liens au survol
+  --text-on-primary: #ffffff;
+  --text-on-success: #ffffff;
+  --text-on-warning: #78350f;
+  --text-on-error: #ffffff;
+  --text-on-info: #ffffff;
   
-//   // ══════════════════════════════════════════════════════════════════════════
-//   // COULEURS DE FOND - Mode Sombre
-//   // ══════════════════════════════════════════════════════════════════════════
-//   --bg-page: #0d1418;                 // Background page principale
-//   --bg-primary: #131d23;              // Background principal
-//   --bg-secondary: #1b2930;            // Background secondaire
-//   --bg-tertiary: #263943;             // Background tertiaire
-//   --bg-quaternary: #344b57;           // Background quaternaire
+  // ══════════════════════════════════════════════════════════════════════════
+  // COULEURS DE FOND - Mode Sombre
+  // ══════════════════════════════════════════════════════════════════════════
+  --bg-page: #0d1418;                 // Background page principale
+  --bg-primary: #131d23;              // Background principal
+  --bg-secondary: #1b2930;            // Background secondaire
+  --bg-tertiary: #263943;             // Background tertiaire
+  --bg-quaternary: #344b57;           // Background quaternaire
   
-//   // États interactifs
-//   --bg-hover: #29404a;                // Background au survol
-//   --bg-active: #164d47;               // Background élément actif
-//   --bg-disabled: #172229;             // Background désactivé
-//   --bg-focus: #164d47;                // Background focus
+  // États interactifs
+  --bg-hover: #29404a;                // Background au survol
+  --bg-active: #164d47;               // Background élément actif
+  --bg-disabled: #172229;             // Background désactivé
+  --bg-focus: #164d47;                // Background focus
   
-//   // Hiérarchie visuelle
-//   --bg-card: #17232a;                 // Background cartes/modales
-//   --bg-elevated: #22333c;             // Background élevé
-//   --bg-overlay: rgba(0, 0, 0, 0.8);   // Overlay plus sombre
-//   --bg-subtle: #111b21;               // Background subtil
+  // Hiérarchie visuelle
+  --bg-card: #17232a;                 // Background cartes/modales
+  --bg-elevated: #22333c;             // Background élevé
+  --bg-overlay: rgba(0, 0, 0, 0.8);   // Overlay plus sombre
+  --bg-subtle: #111b21;               // Background subtil
   
-//   // Backgrounds de notification
-//   --bg-notification: #1a3d38;         // Background notifications
-//   --bg-header-table: #1d2c34;         // Background en-têtes de tableau
+  // Backgrounds de notification
+  --bg-notification: #1a3d38;         // Background notifications
+  --bg-header-table: #1d2c34;         // Background en-têtes de tableau
   
-//   // ══════════════════════════════════════════════════════════════════════════
-//   // COULEURS SPÉCIFIQUES AU CALENDRIER - Mode Sombre
-//   // ══════════════════════════════════════════════════════════════════════════
-//   --calendar-bg-weekend: #182a33;              // Week-end
-//   --calendar-bg-holiday: #44252c;              // Jours fériés
-//   --calendar-bg-non-working: #202d34;          // Jours non travaillés
-//   --calendar-bg-today: #164d47;                // Aujourd'hui
-//   --calendar-bg-today-hover: #1d665d;          // Aujourd'hui au survol
-//   --calendar-bg-cell-hover: #1b343b;           // Cellule au survol, plus sombre
-//   --calendar-bg-cell-active: #155047;          // Cellule active
-//   --calendar-border: #47616d;                  // Bordures du calendrier
-//   --calendar-indicator-filter: invert(0.9) brightness(1.2); // Filtre date picker (clair)
+  // ══════════════════════════════════════════════════════════════════════════
+  // COULEURS SPÉCIFIQUES AU CALENDRIER - Mode Sombre
+  // ══════════════════════════════════════════════════════════════════════════
+  --calendar-bg-weekend: #182a33;              // Week-end
+  --calendar-bg-holiday: #44252c;              // Jours fériés
+  --calendar-bg-non-working: #202d34;          // Jours non travaillés
+  --calendar-bg-today: #164d47;                // Aujourd'hui
+  --calendar-bg-today-hover: #1d665d;          // Aujourd'hui au survol
+  --calendar-bg-cell-hover: #1b343b;           // Cellule au survol, plus sombre
+  --calendar-bg-cell-active: #155047;          // Cellule active
+  --calendar-border: #47616d;                  // Bordures du calendrier
+  --calendar-indicator-filter: invert(0.9) brightness(1.2); // Filtre date picker (clair)
   
-//   // ══════════════════════════════════════════════════════════════════════════
-//   // COULEURS DE BORDURES - Mode Sombre (plus claires pour la visibilité)
-//   // ══════════════════════════════════════════════════════════════════════════
-//   --border-50: #24343d;
-//   --border-100: #344a55;              // Plus clair pour démarcations
-//   --border-200: #47616d;              // Plus clair
-//   --border-300: #5c7782;              // Plus clair
-//   --border-400: #78929d;              // Plus clair
-//   --border-500: #9db2ba;
-//   --border-600: #d5e0e3;
+  // ══════════════════════════════════════════════════════════════════════════
+  // COULEURS DE BORDURES - Mode Sombre (plus claires pour la visibilité)
+  // ══════════════════════════════════════════════════════════════════════════
+  --border-50: #24343d;
+  --border-100: #344a55;              // Plus clair pour démarcations
+  --border-200: #47616d;              // Plus clair
+  --border-300: #5c7782;              // Plus clair
+  --border-400: #78929d;              // Plus clair
+  --border-500: #9db2ba;
+  --border-600: #d5e0e3;
   
-//   // Bordures sémantiques
-//   --border-default: #47616d;          // Plus clair pour démarcations visibles
-//   --border-light: #344a55;            // Plus clair
-//   --border-dark: #78929d;             // Plus clair
-//   --border-focus: #00b597;
-//   --border-error: #f87171;
-//   --border-success: #22c55e;
-//   --border-warning: #fbbf24;
+  // Bordures sémantiques
+  --border-default: #47616d;          // Plus clair pour démarcations visibles
+  --border-light: #344a55;            // Plus clair
+  --border-dark: #78929d;             // Plus clair
+  --border-focus: #00b597;
+  --border-error: #f87171;
+  --border-success: #22c55e;
+  --border-warning: #fbbf24;
   
-//   // ══════════════════════════════════════════════════════════════════════════
-//   // COULEURS D'ICÔNES - Mode Sombre
-//   // ══════════════════════════════════════════════════════════════════════════
-//   --icon-primary: #d4d4d8;            // Icônes par défaut (bien visible)
-//   --icon-secondary: #a1a1aa;          // Icônes secondaires
-//   --icon-tertiary: #71717a;           // Icônes tertiaires
-//   --icon-inverse: #18181b;            // Icônes sur fond clair
-//   --icon-on-primary: #ffffff;
-//   --icon-interactive: #00b597;
-//   --icon-interactive-hover: #00d4ad;
+  // ══════════════════════════════════════════════════════════════════════════
+  // COULEURS D'ICÔNES - Mode Sombre
+  // ══════════════════════════════════════════════════════════════════════════
+  --icon-primary: #d4d4d8;            // Icônes par défaut (bien visible)
+  --icon-secondary: #a1a1aa;          // Icônes secondaires
+  --icon-tertiary: #71717a;           // Icônes tertiaires
+  --icon-inverse: #18181b;            // Icônes sur fond clair
+  --icon-on-primary: #ffffff;
+  --icon-interactive: #00b597;
+  --icon-interactive-hover: #00d4ad;
   
-//   // ══════════════════════════════════════════════════════════════════════════
-//   // OMBRES - Mode Sombre (plus prononcées)
-//   // ══════════════════════════════════════════════════════════════════════════
-//   --shadow-xs: 0 1px 2px 0 rgba(0, 0, 0, 0.2);
-//   --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.3);
-//   --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.4), 0 2px 4px -1px rgba(0, 0, 0, 0.3);
-//   --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.5), 0 4px 6px -2px rgba(0, 0, 0, 0.4);
-//   --shadow-xl: 0 20px 25px -5px rgba(0, 0, 0, 0.6), 0 10px 10px -5px rgba(0, 0, 0, 0.5);
-//   --shadow-2xl: 0 25px 50px -12px rgba(0, 0, 0, 0.7);
-//   --shadow-inner: inset 0 2px 4px 0 rgba(0, 0, 0, 0.3);
+  // ══════════════════════════════════════════════════════════════════════════
+  // OMBRES - Mode Sombre (plus prononcées)
+  // ══════════════════════════════════════════════════════════════════════════
+  --shadow-xs: 0 1px 2px 0 rgba(0, 0, 0, 0.2);
+  --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.4), 0 2px 4px -1px rgba(0, 0, 0, 0.3);
+  --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.5), 0 4px 6px -2px rgba(0, 0, 0, 0.4);
+  --shadow-xl: 0 20px 25px -5px rgba(0, 0, 0, 0.6), 0 10px 10px -5px rgba(0, 0, 0, 0.5);
+  --shadow-2xl: 0 25px 50px -12px rgba(0, 0, 0, 0.7);
+  --shadow-inner: inset 0 2px 4px 0 rgba(0, 0, 0, 0.3);
   
-//   --shadow-card: var(--shadow-md);
-//   --shadow-dropdown: var(--shadow-lg);
-//   --shadow-modal: var(--shadow-2xl);
-//   --shadow-focus: 0 0 0 3px rgba(0, 181, 151, 0.15);
+  --shadow-card: var(--shadow-md);
+  --shadow-dropdown: var(--shadow-lg);
+  --shadow-modal: var(--shadow-2xl);
+  --shadow-focus: 0 0 0 3px rgba(0, 181, 151, 0.15);
 
-//   // ══════════════════════════════════════════════════════════════════════════
-//   // DAYPICKER - Mode Sombre
-//   // ══════════════════════════════════════════════════════════════════════════
-//   --rdp-accent-color: var(--color-primary-500);                    // Couleur accent plus lumineuse
-//   --rdp-accent-background-color: var(--color-primary-900);         // Background accent sombre
-//   --rdp-background-color: var(--bg-card);                          // Background du calendrier
-//   --rdp-accent-color-dark: var(--color-primary-400);               // Couleur accent hover
+  // ══════════════════════════════════════════════════════════════════════════
+  // DAYPICKER - Mode Sombre
+  // ══════════════════════════════════════════════════════════════════════════
+  --rdp-accent-color: var(--color-primary-500);                    // Couleur accent plus lumineuse
+  --rdp-accent-background-color: var(--color-primary-900);         // Background accent sombre
+  --rdp-background-color: var(--bg-card);                          // Background du calendrier
+  --rdp-accent-color-dark: var(--color-primary-400);               // Couleur accent hover
   
-//   // Couleurs de texte
-//   --rdp-color: var(--text-primary);                                // Couleur texte (clair en mode sombre)
-//   --rdp-today-color: var(--color-primary-400);                     // Couleur aujourd'hui plus visible
-//   --rdp-selected-color: var(--text-on-primary);                    // Couleur texte sélectionné
-//   --rdp-selected-border: 2px solid var(--color-primary-500);       // Bordure sélectionné
+  // Couleurs de texte
+  --rdp-color: var(--text-primary);                                // Couleur texte (clair en mode sombre)
+  --rdp-today-color: var(--color-primary-400);                     // Couleur aujourd'hui plus visible
+  --rdp-selected-color: var(--text-on-primary);                    // Couleur texte sélectionné
+  --rdp-selected-border: 2px solid var(--color-primary-500);       // Bordure sélectionné
   
-//   // États
-//   --rdp-disabled-opacity: 0.25;                                    // Opacité réduite en mode sombre
-//   --rdp-outside-opacity: 0.4;                                      // Opacité jours hors mois
+  // États
+  --rdp-disabled-opacity: 0.25;                                    // Opacité réduite en mode sombre
+  --rdp-outside-opacity: 0.4;                                      // Opacité jours hors mois
   
-//   // Range
-//   --rdp-range_middle-background-color: var(--color-primary-900);   // Background milieu de plage sombre
-//   --rdp-range_middle-color: var(--text-secondary);                 // Couleur texte milieu
-//   --rdp-range_start-background: var(--color-primary-500);          // Background début
-//   --rdp-range_end-background: var(--color-primary-500);            // Background fin
+  // Range
+  --rdp-range_middle-background-color: var(--color-primary-900);   // Background milieu de plage sombre
+  --rdp-range_middle-color: var(--text-secondary);                 // Couleur texte milieu
+  --rdp-range_start-background: var(--color-primary-500);          // Background début
+  --rdp-range_end-background: var(--color-primary-500);            // Background fin
   
-//   // Week numbers
-//   --rdp-week_number-border: 1px solid var(--border-default);       // Bordure adaptée au mode sombre
-// }
+  // Week numbers
+  --rdp-week_number-border: 1px solid var(--border-default);       // Bordure adaptée au mode sombre
+}
 
 
 // ============================================================================

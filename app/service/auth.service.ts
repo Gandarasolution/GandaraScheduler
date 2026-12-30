@@ -1,6 +1,9 @@
 import { MERCURE_TOPIC } from "../calendrier";
 import { getRequest, postRequest } from "./axios.service";
 
+
+const isDev = process.env.NODE_ENV === 'development';
+
 type LoginPayload = {
   login: string;
   password: string;
@@ -40,6 +43,7 @@ async function invalidateToken() {
   return await postRequest("/api/token/invalidate", {}, "invalidateToken");
 }
 
+
 async function isApiReachable(url: string | null | undefined, timeoutMs = 10000): Promise<boolean> {
   if (!url) return false;
 
@@ -47,48 +51,61 @@ async function isApiReachable(url: string | null | undefined, timeoutMs = 10000)
   const id = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
-    const cleanUrl = url.trim();
-    const response = await fetch(cleanUrl, {
-      method: 'GET',
-      mode: 'cors',
-      cache: 'no-store',
-      signal: controller.signal,
-    });
+    const cleanUrl = url.trim().replace(/\/$/, '');
 
-    clearTimeout(id);
+    const response = isDev
+      ? await fetch(`${cleanUrl}/`, {
+          method: 'GET',
+          mode: 'cors',
+          cache: 'no-store',
+          signal: controller.signal,
+        })
+      : await fetch('/api/', {
+          method: 'GET',
+          cache: 'no-store',
+          headers: {
+            'x-target-url': cleanUrl,
+          },
+          signal: controller.signal,
+        });
 
-    return response.status < 500
+    return response.status < 500;
   } catch (error) {
     console.warn('URL API non accessible:', url, error);
     return false;
-  }finally {
+  } finally {
     clearTimeout(id);
   }
 }
 
 async function isMercureReachable(url: string, timeoutMs = 3000): Promise<boolean> {
   const controller = new AbortController();
-
   const id = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
-  
-    const response = await fetch(url, {
-      method: 'GET',
-      signal: controller.signal,
-    });
+    const cleanUrl = url.trim().replace(/\/$/, '');
+    const topicParam = `topic=${encodeURIComponent(MERCURE_TOPIC)}`;
+
+    const response = isDev
+      ? await fetch(`${cleanUrl}/.well-known/mercure?${topicParam}`, {
+          method: 'GET',
+          signal: controller.signal,
+        })
+      : await fetch(`/api/mercure?${topicParam}`, {
+          method: 'GET',
+          headers: {
+            'x-target-url': cleanUrl,
+          },
+          signal: controller.signal,
+        });
 
     controller.abort();
-    clearTimeout(id);
-
     return response.status < 500;
   } catch (error: any) {
-    clearTimeout(id);
     console.warn(`Mercure inaccessible : ${url}`, error);
-    if (error.name === 'AbortError' && !controller.signal.aborted) {
-      return false; // Vrai timeout de 3s
-    }
     return false;
+  } finally {
+    clearTimeout(id);
   }
 }
 
@@ -107,36 +124,25 @@ async function resolveApiEnvironment(
     payload.urlMercureInterne,
   ].filter((url): url is string => Boolean(url && url.trim()));
 
-  // 1. Recherche de la première API accessible
   let resolvedApiUrl: string | null = null;
-
   for (const candidate of apiCandidates) {
     const cleanUrl = candidate.trim();
-    
-    // Sécurisation de l'URL pour le test
-    const testUrl = cleanUrl.endsWith('/') ? cleanUrl : `${cleanUrl}/`;
-
-    if (await isApiReachable(testUrl)) {
+    if (await isApiReachable(cleanUrl)) {
       resolvedApiUrl = cleanUrl;
       break;
     }
   }
 
-  // Sans API fonctionnelle, l'environnement n'est pas valide
   if (!resolvedApiUrl) {
     return null;
   }
 
-  // 2. Recherche du premier Mercure accessible
+  // 2. Recherche du premier Mercure accessible via le proxy Next.js
   let resolvedMercureUrl = '';
-
   for (const candidate of mercureCandidates) {
-    const mercureUrl = candidate?.trim();
-
-    if (!mercureUrl) continue;
-
-    if (await isMercureReachable(`${mercureUrl.replace(/\/$/, '')}/.well-known/mercure?topic=${MERCURE_TOPIC}`)) {
-      resolvedMercureUrl = mercureUrl;
+    const cleanUrl = candidate.trim();
+    if (await isMercureReachable(cleanUrl)) {
+      resolvedMercureUrl = cleanUrl;
       break;
     }
   }

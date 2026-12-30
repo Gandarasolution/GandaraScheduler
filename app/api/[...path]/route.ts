@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 
 export const dynamic = 'force-dynamic';
-export const preferredRegion = 'cdg1'
+export const preferredRegion = 'cdg1';
 
 async function handler(
   req: NextRequest,
@@ -10,57 +10,45 @@ async function handler(
   const { path } = await context.params;
   const cookieHeader = req.headers.get('cookie') || '';
 
-  // 1. Extraire l'URL cible depuis le cookie (ou fallback si besoin)
+  const testUrlHeader = req.headers.get('x-target-url');
   const match = cookieHeader.match(/(?:^|;\s*)client_api_url=([^;]+)/);
-  if (!match) {
-    return new Response('Cookie client_api_url manquant', { status: 400 });
+  const rawBaseUrl = testUrlHeader ?? (match ? decodeURIComponent(match[1]) : null);
+  if (!rawBaseUrl) {
+    return new Response('URL cible ou cookie client_api_url manquant', { status: 400 });
   }
 
-  const targetBaseUrl = decodeURIComponent(match[1]).replace(/\/$/, '');
-  const targetUrl = `${targetBaseUrl}/api/${path.join('/')}${req.nextUrl.search}`;
+  const targetBaseUrl = rawBaseUrl.replace(/\/$/, '');
+  const subPath = path.length > 0 ? `/api/${path.join('/')}` : '/';
+  const targetUrl = `${targetBaseUrl}${subPath}${req.nextUrl.search}`;
 
   // 2. Préparer les headers à transférer (en retirant ceux qui posent problème)
   const headers = new Headers(req.headers);
   headers.delete('host');
   headers.delete('content-length');
+  headers.delete('x-target-url');
 
+  
   // 3. Relayer la requête (avec le body uniquement pour les méthodes qui en ont)
   const hasBody = !['GET', 'HEAD'].includes(req.method);
-  try {
-    console.log('[API PROXY] ->', req.method, targetUrl);
+  const upstreamResponse = await fetch(targetUrl, {
+    method: req.method,
+    headers,
+    body: hasBody ? req.body : undefined,
+    // Nécessaire en Node.js quand on forward un ReadableStream en body
+    ...(hasBody ? { duplex: 'half' } : {}),
+    redirect: 'manual',
+  } as RequestInit);
 
-    const upstreamResponse = await fetch(targetUrl, {
-      method: req.method,
-      headers,
-      body: hasBody ? req.body : undefined,
-      ...(hasBody ? { duplex: 'half' } : {}),
-      redirect: 'manual',
-    } as RequestInit);
+  // 4. Renvoyer la réponse telle quelle (status, headers, Set-Cookie, body)
+  const responseHeaders = new Headers(upstreamResponse.headers);
+  responseHeaders.delete('content-encoding');
+  responseHeaders.delete('content-length');
 
-    const responseHeaders = new Headers(upstreamResponse.headers);
-    responseHeaders.delete('content-encoding');
-    responseHeaders.delete('content-length');
-
-    return new Response(upstreamResponse.body, {
-      status: upstreamResponse.status,
-      statusText: upstreamResponse.statusText,
-      headers: responseHeaders,
-    });
-  } catch (err) {
-    console.error('[API PROXY ERROR]', targetUrl, err);
-    return new Response(
-      JSON.stringify({
-        error: 'Proxy fetch failed',
-        targetUrl,
-        message: err instanceof Error ? err.message : String(err),
-        cause: err instanceof Error ? String(err.cause) : undefined,
-      }),
-      {
-        status: 502,
-        headers: { 'Content-Type': 'application/json' },
-      }
-    );
-  }
+  return new Response(upstreamResponse.body, {
+    status: upstreamResponse.status,
+    statusText: upstreamResponse.statusText,
+    headers: responseHeaders,
+  });
 }
 
 export const GET = handler;

@@ -80,7 +80,6 @@ const CustomSelectWithImage: React.FC<CustomSelectWithImageProps> = ({
     }
     
     if (option.image) {
-      console.log('Rendering image for option:', option, 'with size:', size);
       return (
         <img 
           src={option.image} 
