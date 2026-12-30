@@ -3,7 +3,7 @@
   "rewrites": [
     {
       "source": "/demo/:path*",
-      "destination": "https://demo.palissot.fr/demo/:path*"
+      "destination": "https://dev.api.gandarasolution.fr:60443/demo/:path*"
     }
   ]
 }
