@@ -44,6 +44,7 @@ async function invalidateToken() {
 }
 
 
+
 async function isApiReachable(url: string | null | undefined, timeoutMs = 10000): Promise<boolean> {
   if (!url) return false;
 
@@ -53,8 +54,10 @@ async function isApiReachable(url: string | null | undefined, timeoutMs = 10000)
   try {
     const cleanUrl = url.trim().replace(/\/$/, '');
 
+    // En dev : appel direct sur l'URL brute (ex: https://mon-api.com)
+    // En prod : passage par le proxy Next.js avec x-target-url
     const response = isDev
-      ? await fetch(`${cleanUrl}/`, {
+      ? await fetch(cleanUrl, {
           method: 'GET',
           mode: 'cors',
           cache: 'no-store',
@@ -86,12 +89,14 @@ async function isMercureReachable(url: string, timeoutMs = 3000): Promise<boolea
     const cleanUrl = url.trim().replace(/\/$/, '');
     const topicParam = `topic=${encodeURIComponent(MERCURE_TOPIC)}`;
 
+    // En dev : appel direct sur le hub Mercure
+    // En prod : passage par le proxy Next.js /mercure (comme dans useMercureSync)
     const response = isDev
       ? await fetch(`${cleanUrl}/.well-known/mercure?${topicParam}`, {
           method: 'GET',
           signal: controller.signal,
         })
-      : await fetch(`/api/mercure?${topicParam}`, {
+      : await fetch(`/mercure?${topicParam}`, {
           method: 'GET',
           headers: {
             'x-target-url': cleanUrl,

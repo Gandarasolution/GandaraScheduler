@@ -18,7 +18,7 @@ async function handler(
   }
 
   const targetBaseUrl = rawBaseUrl.replace(/\/$/, '');
-  const subPath = path.length > 0 ? `/api/${path.join('/')}` : '/';
+  const subPath = path.length > 0 ? `/api/${path.join('/')}` : '';
   const targetUrl = `${targetBaseUrl}${subPath}${req.nextUrl.search}`;
 
   // 2. Préparer les headers à transférer (en retirant ceux qui posent problème)
