@@ -146,7 +146,7 @@ export const getTableStructure = (viewType: string, deps: TableConfigDeps = {}):
                     { key: 'Pole',   label: 'Pôle', type:'string', /*width:120 */},
                     { key: 'DateOS', label: 'Date OS', type:'date', width:100 },
                     { key: 'DateFin', label: 'Date Fin', type:'date', width:100 },
-                    { key: 'Code',  label: 'Code', type:'string', width:85 },
+                    { key: 'CodePlanningRessource',  label: 'Code', type:'string', width:85 },
                     { key: 'Identifiant',  label: 'Identifiant', type:'string' /*width:125 */, 
                         renderer: (value: unknown) => (
                         <div className="flex items-center justify-start w-full h-full">

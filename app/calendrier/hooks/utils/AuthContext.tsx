@@ -130,8 +130,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const logout = useCallback(async (reason?: 'inactive' | 'expired') => {
-    
-    await authService.invalidateToken();
+    try {
+      await authService.invalidateToken();
+    } catch (error) {
+      console.warn("Erreur lors de l'invalidation du token:", error);
+    }
 
     localStorage.removeItem(AUTH_STATE_KEY);
     if (reason) {
@@ -141,6 +144,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       );
     }
 
+    // Les cookies client_api_url et client_mercure_url sont volontairement conservés
+    // pour permettre une reconnexion immédiate sans re-résoudre l'environnement.
     setIsIdle(false);
     setUser(undefined);
     setDroits([]);
@@ -191,7 +196,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   const resolveCompanyCode = async (codeEntreprise: string): Promise<{ error?: string; success: boolean }> => {
     try {
-      const response = process.env.NODE_ENV === 'development' ? {urlAPI: 'http://localhost:8000', urlMercure: 'http://localhost:8000'} : await authService.SchedulerGetAPI(codeEntreprise);
+      const response = process.env.NODE_ENV === 'development'
+        ? { urlAPI: 'http://localhost:8000', urlMercure: 'http://localhost:8000' }
+        : await authService.SchedulerGetAPI(codeEntreprise);
 
       if (!response) {
         return { error: "Impossible de récupérer les informations de l'entreprise. Veuillez vérifier l'adresse ou contacter le support.", success: false };
