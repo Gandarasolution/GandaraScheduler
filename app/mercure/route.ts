@@ -1,4 +1,5 @@
 export const dynamic = 'force-dynamic';
+export const preferredRegion = 'cdg1'
 
 
 export async function GET(req: Request): Promise<Response> {
