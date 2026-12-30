@@ -63,7 +63,7 @@ async function isApiReachable(url: string | null | undefined, timeoutMs = 10000)
           cache: 'no-store',
           signal: controller.signal,
         })
-      : await fetch('/api/', {
+      : await fetch('/api', {
           method: 'GET',
           cache: 'no-store',
           headers: {
