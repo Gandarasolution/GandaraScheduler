@@ -383,14 +383,15 @@ function HomePageContent({
   }, [appointmentLogic.handleOpenEditModal, dataLayer.itemsRef, viewType, hasPermission]);
 
   const handleSearchOverlayItemAction = useCallback((item: SearchableItem) => {
-    if (item.droits?.canAdd !== true || item.droits?.canView !== true) return;
-
+  
     if (effectiveIsMobile) {
       setSelectedItem(item as unknown as Item);
       setShowSearchModal(false);
       setShowAppointmentForm(true);
       return;
     }
+
+    console.log(appointmentLogic.selectedCell)
     if (!appointmentLogic.selectedCell) {
       return;
     }
@@ -1421,7 +1422,11 @@ function HomePageContent({
             isOpen={isSearchOverlayOpen}
             onClose={() => setIsSearchOverlayOpen(false)}
             onSearch={searchOverlayItems}
-            onItemAction={handleSearchOverlayItemAction}
+            onItemAction={
+              effectiveIsMobile || appointmentLogic.selectedCell
+                ? handleSearchOverlayItemAction
+                : undefined
+            }
             placeholder="Rechercher un événement..."
             emptyStateConfig={{
               noInput: effectiveIsMobile 

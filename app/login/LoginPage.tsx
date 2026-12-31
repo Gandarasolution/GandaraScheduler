@@ -11,9 +11,10 @@ const DEFAULT_LOGO_BASE64 = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAASgAA
 
 type LoginPageProps = {
   login: (login: string, password: string) => Promise<{ success: boolean; message?: string }>;
+  redirectTo?: string;
 };
 
-export default function LoginPage({ login }: LoginPageProps) {
+export default function LoginPage({ login, redirectTo = "/" }: LoginPageProps) {
   const router = useRouter();
   const { resolveCompanyCode } = useAuth();
 
@@ -83,7 +84,7 @@ export default function LoginPage({ login }: LoginPageProps) {
         return;
       }
 
-      router.push('/');
+      router.push(redirectTo);
 
     } catch {
       setError('Une erreur réseau est survenue.');
