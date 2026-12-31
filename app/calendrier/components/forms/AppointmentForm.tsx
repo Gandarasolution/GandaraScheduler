@@ -1347,7 +1347,7 @@ const AppointmentForm: React.FC<AppointmentFormProps> = memo(({
               : isEditingAppointment
                 ? 'lg:flex-row flex-col items-stretch'
                 : 'flex-col items-stretch'
-      } gap-4 rounded-xl poppins transition-all duration-300 h-full`}
+      } gap-4 rounded-xl poppins transition-all duration-300 h-full min-h-0`}
     >
       <form
         onSubmit={handleSubmit}

@@ -780,14 +780,14 @@ const SECTIONS: ManualSectionConfig[] = [
           <div className="grid gap-3.5 md:grid-cols-2">
             <IconCard icon={<Check />} title="Ajouter" text="Ouvre la recherche pour créer un nouvel événement." tone="green" href="#ajouter-evenement" />
             <IconCard icon={<MousePointer2 />} title="Modifier" text="Change les dates, horaires, la personne ou les informations." tone="blue" href="#v-fiche" />
-            <IconCard icon={<Clock3 />} title="Déplacer" text="Fait glisser le bloc vers un autre jour ou un autre employé." tone="green" href="#v-deplacer" />
-            <IconCard icon={<Copy />} title="Copier" text="Mémorise l’événement dans le presse-papier interne." tone="purple" href="#v-coller" />
+            <IconCard icon={<Clock3 />} title="Déplacer" text="Fait glisser l'événement vers un autre jour ou un autre employé." tone="green" href="#v-deplacer" />
+            <IconCard icon={<Copy />} title="Copier" text="Copie l'événement pour le coller autre part dans le planning." tone="purple" href="#v-coller" />
             <IconCard icon={<Copy />} title="Coller" text="Dépose l’événement copié dans la case choisie." tone="purple" href="#v-coller" />
             <IconCard icon={<CalendarDays />} title="Répéter" text="Crée plusieurs occurrences selon un rythme défini." tone="green" href="#v-repeter" />
             <IconCard icon={<Clock3 />} title="Prolonger" text="Ajoute une durée supplémentaire à l’événement." tone="blue" href="#v-prolonger" />
             <IconCard icon={<LayoutGrid />} title="Diviser" text="Coupe un événement en deux blocs distincts." tone="orange" href="#v-diviser" />
             <IconCard icon={<Undo2 />} title="Annuler" text="Revient en arrière sur la dernière action effectuée." tone="green" href="#v-annuler" />
-            <IconCard icon={<Trash2 />} title="Supprimer" text="Retire l’événement du planning après confirmation." tone="orange" href="#v-supprimer" />
+            <IconCard icon={<Trash2 />} title="Supprimer" text="Supprime l’événement du planning après confirmation." tone="orange" href="#v-supprimer" />
           </div>
         </Subsection>
         <Subsection id="hachurage-evenement" title="Comprendre le hachurage des événements">
