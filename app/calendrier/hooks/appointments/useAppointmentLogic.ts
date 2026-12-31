@@ -683,8 +683,6 @@ export const useAppointmentLogic = ({
       const { startDate, endDate, employeeId, ressource, priority } = data;
       const { employeesMap: empMap, api: currentApi, onUpdate: triggerUpdate, onLockedError: handleErr } = latestRef.current;
 
-      if (ressource.droits?.canAdd !== true || ressource.droits?.canView !== true) return null;
-
       const employee = empMap.get(Number(employeeId));
       if (!employee) return null;
 
