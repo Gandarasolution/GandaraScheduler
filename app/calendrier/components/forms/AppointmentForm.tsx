@@ -157,7 +157,7 @@ const normalizeEventStateImage = (
     imageId !== '' &&
     Number.isFinite(Number(imageId))
   ) {
-    return { id: Number(imageId), image: `/demo/images/${imageId}` };
+    return { id: Number(imageId), image: `/api/images/${imageId}` };
   }
   return null;
 };

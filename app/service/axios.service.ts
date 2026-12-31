@@ -1,5 +1,4 @@
 import axios, { type AxiosRequestConfig } from 'axios';
-import Cookies from 'js-cookie';
 
 let isRefreshing = false;
 let failedQueue: Array<{
@@ -42,22 +41,8 @@ axiosAgent.interceptors.request.use((config) => {
 });
 
 axiosAgent.interceptors.response.use(
-  (response) => {
-    const expiresAt =
-      response.data?.token_expires_at ??
-      response.data?.data?.token_expires_at;
-
-    if (expiresAt) {
-      Cookies.set('is_logged_in', 'true', {
-        expires: 7,
-        path: '/',
-        sameSite: 'lax',
-        secure: typeof window !== 'undefined' && window.location.protocol === 'https:',
-      });
-    }
-
-    return response;
-  },
+  (response) => response,
+  
 
   async (error) => {
     const originalRequest = error.config;
@@ -86,7 +71,7 @@ axiosAgent.interceptors.response.use(
 
     try {
       // Appel à votre route Gesdinet (le navigateur envoie automatiquement le cookie HttpOnly)
-      await axiosAgent.post('/demo/token/refresh');
+      await axiosAgent.post('/api/token/refresh');
 
       processQueue(null);
       // On rejoue la requête initiale qui avait échoué

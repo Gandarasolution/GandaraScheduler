@@ -37,7 +37,6 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 const AUTH_STATE_KEY = 'isAuthenticated';
 const SESSION_EXPIRED_KEY = 'session_expired';
 const PAGE_CLOSED_KEY = 'page_closed';
-const LOGIN_COOKIE_NAME = 'is_logged_in';
 
 const SESSION_EXPIRED_MESSAGE = 'Vous avez été déconnecté à cause de votre inactivité.';
 const SESSION_EXPIRED_AUTH_MESSAGE = 'Votre session a expiré, veuillez vous reconnecter.';
@@ -131,8 +130,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const logout = useCallback(async (reason?: 'inactive' | 'expired') => {
-    
-    await authService.invalidateToken();
+    try {
+      await authService.invalidateToken();
+    } catch (error) {
+      console.warn("Erreur lors de l'invalidation du token:", error);
+    }
 
     localStorage.removeItem(AUTH_STATE_KEY);
     if (reason) {
@@ -142,10 +144,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       );
     }
 
-    Cookies.remove(LOGIN_COOKIE_NAME, {
-      path: '/',
-    });
-
+    // Les cookies client_api_url et client_mercure_url sont volontairement conservés
+    // pour permettre une reconnexion immédiate sans re-résoudre l'environnement.
     setIsIdle(false);
     setUser(undefined);
     setDroits([]);
@@ -196,9 +196,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   const resolveCompanyCode = async (codeEntreprise: string): Promise<{ error?: string; success: boolean }> => {
     try {
-      const response = await authService.SchedulerGetAPI(
-        process.env.NODE_ENV === 'development' ? 'gandara-scheduler.vercel.app' : codeEntreprise
-      );
+      const response = process.env.NODE_ENV === 'development'
+        ? { urlAPI: 'http://localhost:8000', urlMercure: 'http://localhost:8000' }
+        : await authService.SchedulerGetAPI(codeEntreprise);
 
       if (!response) {
         return { error: "Impossible de récupérer les informations de l'entreprise. Veuillez vérifier l'adresse ou contacter le support.", success: false };
@@ -251,14 +251,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           setUser(undefined);
           setIsLoading(false);
         }
-        return;
-      }
-
-      if (Cookies.get(LOGIN_COOKIE_NAME) !== 'true') {
-        const pageWasClosed = localStorage.getItem(PAGE_CLOSED_KEY) === 'true';
-        localStorage.removeItem(PAGE_CLOSED_KEY);
-        await logout(pageWasClosed ? undefined : 'inactive');
-        if (isMounted) setIsLoading(false);
         return;
       }
 

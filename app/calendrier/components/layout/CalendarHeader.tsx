@@ -616,6 +616,16 @@ export const CalendarHeader = memo(({
                         </div>
                       ))}
                       <div className="mx-2 my-2 h-px bg-primary-100" />
+                      <a
+                        href="/manuel"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="mb-2 flex w-full items-center justify-between rounded-lg bg-primary-500 px-3 py-2.5 font-semibold text-white transition hover:bg-primary-600"
+                        onClick={() => setIsHelpOpen(false)}
+                      >
+                        <span>Ouvrir le manuel</span>
+                        <span aria-hidden="true">→</span>
+                      </a>
                       <span>Version 25.11.2026</span>
                     </div>
                   </div>

@@ -1,7 +1,7 @@
 "use client";
 import Calendrier from './calendrier/pages/index';
-import LoginPage from './login/page'; 
-import React, { useCallback, useEffect, useState } from 'react';
+import LoginPage from './login/LoginPage'; 
+import { useCallback, useEffect, useState } from 'react';
 
 import { ThemeType, useTheme } from './calendrier/utils/themeManager';
 import { ErrorBoundary } from "./calendrier/components/ui/ErrorBoundary";

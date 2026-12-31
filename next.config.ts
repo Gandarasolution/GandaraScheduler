@@ -9,7 +9,7 @@ const nextConfig: NextConfig = {
     
   },
 
-  allowedDevOrigins: ['172.16.25.133', 'localhost', '*.palissot.fr'],
+  allowedDevOrigins: ['172.16.25.133', 'localhost', '*.palissot.fr', '127.0.0.1'],
   
   // Optimisations d'images
   images: {
@@ -20,7 +20,7 @@ const nextConfig: NextConfig = {
       {
         protocol: 'https',
         hostname: 'ui-avatars.com',
-        pathname: '/demo/**',
+        pathname: '/api/**',
       },
       // Ajoutez ici vos autres domaines d'images
     ],

@@ -1,7 +1,7 @@
 import { getRequest, postRequest, deleteRequest } from "./axios.service";
 
 function getEtiquettes(idRessource: number) {
-    return getRequest(`/demo/etiquettes/${idRessource}`)
+    return getRequest(`/api/etiquettes/${idRessource}`)
 }
 
 interface CreateEtiquettePayload {
@@ -17,11 +17,11 @@ function createEtiquette(data: CreateEtiquettePayload) {
         LibelleCourtPlanningEtiquette: data.LibelleCourtPlanningEtiquette ?? null,
         LibelleLongPlanningEtiquette: data.LibelleLongPlanningEtiquette ?? "BPE"
     }    
-    return postRequest('/demo/etiquettes', payload);
+    return postRequest('/api/etiquettes', payload);
 }
 
 function deleteEtiquette(idEtiquette: number) {
-    return deleteRequest(`/demo/etiquettes/${idEtiquette}`, {});
+    return deleteRequest(`/api/etiquettes/${idEtiquette}`, {});
 }
 
 export default {
