@@ -116,7 +116,9 @@ export const useCalendarDragDrop = (params: UseCalendarDragDropParams) => {
           app.FinPlanningEvenement > targetDate
       );
 
+      console.log("oui")
       if (item.sourceType === 'external') {
+        console.log(item)
         const draggedItem = item.item;
         if (!draggedItem) return;
         onExternalDragDrop(draggedItem, targetDate, targetInterval, targetEmployeeId, overlappingAppointments.length);

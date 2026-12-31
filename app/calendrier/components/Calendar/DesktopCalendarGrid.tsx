@@ -392,16 +392,6 @@ const DesktopCalendarGrid: React.FC<DesktopCalendarGridProps> = ({
 
   useEffect(() => { setTodayTs(Date.now()); }, []);
 
-  useEffect(() => {
-    if (!initialEmployeeId || !flatRows.length || !mainScrollRef.current) return;
-    if (initialEmployeeScrolledRef.current === initialEmployeeId) return;
-
-    const targetIndex = flatRows.findIndex(row => row.type === 'employee' && Number(row.id) === initialEmployeeId);
-    if (targetIndex !== -1) {
-      rowVirtualizer.scrollToIndex(targetIndex, { align: 'start' });
-      initialEmployeeScrolledRef.current = initialEmployeeId;
-    }
-  }, [initialEmployeeId, flatRows, rowVirtualizer, mainScrollRef]);
 
   useEffect(() => { if (initialEmployeeId === null) initialEmployeeScrolledRef.current = null; }, [initialEmployeeId]);
 
