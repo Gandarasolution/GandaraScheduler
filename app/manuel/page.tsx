@@ -4,15 +4,19 @@ import Link from "next/link";
 import { useMemo, useState, type ReactNode } from "react";
 import {
   ArrowLeft,
+  Calendar,
   CalendarDays,
   Check,
   ChevronRight,
   Clock3,
+  Columns2,
   Copy,
   Filter,
+  Layers,
   LayoutGrid,
   Menu,
   MousePointer2,
+  Palette,
   Play,
   Plus,
   Printer,
@@ -98,23 +102,42 @@ function IconCard({
   title,
   text,
   tone = "green",
+  href,
 }: {
   icon: ReactNode;
   title: string;
   text: string;
   tone?: Tone;
+  href?: string;
 }) {
-  return (
-    <div className="flex min-h-[118px] items-start gap-3.5 rounded-2xl border border-[#edf0f0] bg-[#fbfcfc] p-5">
+  const classes = `flex min-h-[118px] items-start gap-3.5 rounded-2xl border border-[#edf0f0] bg-[#fbfcfc] p-5 text-left no-underline transition ${
+    href ? "hover:border-[#009580]/40 hover:bg-[#f4faf8] hover:shadow-sm" : ""
+  }`;
+
+  const content = (
+    <>
       <div className={`grid h-[42px] w-[42px] shrink-0 place-items-center rounded-xl ${TONE_CLASSES[tone]}`}>
         {icon}
       </div>
-      <div>
-        <h3 className="mb-1.5 mt-0.5 text-[15px] font-semibold text-[#2e3a44]">{title}</h3>
+      <div className="flex-1">
+        <div className="mb-1.5 mt-0.5 flex items-center justify-between gap-2">
+          <h3 className="m-0 text-[15px] font-semibold text-[#2e3a44]">{title}</h3>
+          {href && <ChevronRight size={16} className="shrink-0 text-[#009580] opacity-70" />}
+        </div>
         <p className="m-0 text-[13px] leading-snug text-[#74818a]">{text}</p>
       </div>
-    </div>
+    </>
   );
+
+  if (href) {
+    return (
+      <a href={href} className={classes}>
+        {content}
+      </a>
+    );
+  }
+
+  return <div className={classes}>{content}</div>;
 }
 
 function Subsection({
@@ -171,31 +194,7 @@ function WarningBanner({ children }: { children: ReactNode }) {
   return (
     <div className="mb-6 flex items-center gap-3 rounded-xl bg-[#fff4d9] px-4 py-3.5 text-[#805c16]">
       <Settings size={22} className="shrink-0" />
-      <p className="!m-0 flex items-center sm-0 text-[13px]">{children}</p>
-    </div>
-  );
-}
-
-function RightsLevelCard({
-  badge,
-  title,
-  text,
-  badgeClass,
-}: {
-  badge: string;
-  title: string;
-  text: string;
-  badgeClass: string;
-}) {
-  return (
-    <div className="flex min-h-[132px] items-start gap-3.5 rounded-2xl border border-[#e8eded] bg-[#fafcfc] p-4">
-      <span className={`grid h-[42px] w-[42px] shrink-0 place-items-center rounded-xl font-extrabold text-white ${badgeClass}`}>
-        {badge}
-      </span>
-      <div>
-        <h3 className="mb-1.5 mt-0.5 text-[15px] font-semibold text-[#2e3a44]">{title}</h3>
-        <p className="m-0 text-[13px] leading-snug text-[#6c7983]">{text}</p>
-      </div>
+      <p className="!m-0 text-[13px]">{children}</p>
     </div>
   );
 }
@@ -392,15 +391,6 @@ const CHAPTERS: Chapter[] = [
     kicker: "Les autres espaces",
     guides: [
       {
-        id: "v-espaces",
-        title: "Changer d’espace",
-        img: "espaces",
-        steps: [
-          "Cliquez sur l’icône à neuf cases en haut à droite.",
-          "Choisissez Planning, Liste des chantiers, Rubrique Sociale, Événements manuels, Liste du personnel ou Gestion des équipes.",
-        ],
-      },
-      {
         id: "v-etats-ressource",
         title: "Personnaliser les états",
         img: "etats-chantier",
@@ -491,68 +481,35 @@ const CHAPTERS: Chapter[] = [
   },
 ];
 
-const VIDEO_SECTIONS: ManualSectionConfig[] = CHAPTERS.map((chapter) => ({
-  id: chapter.id,
-  label: chapter.label,
-  kicker: chapter.kicker,
-  title: chapter.label,
-  children: chapter.guides.map((g) => ({ id: g.id, label: g.title })),
+const LISTES_SECTION: ManualSectionConfig = {
+  id: CHAPTERS[0].id,
+  label: CHAPTERS[0].label,
+  kicker: CHAPTERS[0].kicker,
+  title: CHAPTERS[0].label,
+  children: CHAPTERS[0].guides.map((g) => ({ id: g.id, label: g.title })),
   render: () => (
     <>
-      {chapter.guides.map((g) => (
-        <div key={g.id}>
-          <GuideBlock guide={g} />
-          {g.id === "v-espaces" && (
-            <div className="mb-10 grid gap-3.5 md:grid-cols-2">
-              <IconCard
-                icon={<LayoutGrid />}
-                title="Liste des chantiers"
-                text="Consultez les chantiers dans un tableau, appliquez des vues personnalisées et ouvrez leur fiche."
-              />
-              <IconCard
-                icon={<Users />}
-                title="Liste du personnel"
-                text="Consultez les employés et les informations disponibles selon vos droits."
-                tone="purple"
-              />
-              <IconCard
-                icon={<Clock3 />}
-                title="Rubrique Sociale"
-                text="Accédez aux rubriques de paie autorisées pour votre profil."
-                tone="orange"
-              />
-              <IconCard
-                icon={<CalendarDays />}
-                title="Événements manuels"
-                text="Ajoutez ou modifiez les ressources personnalisées créées pour votre entreprise."
-                tone="blue"
-              />
-            </div>
-          )}
-        </div>
+      {CHAPTERS[0].guides.map((g) => (
+        <GuideBlock key={g.id} guide={g} />
       ))}
     </>
   ),
-}));
+};
 
-const RIGHTS_ROWS = [
-  ["220", "Vues des chantiers", "Créer, modifier, filtrer et supprimer une vue", "Niv. 3 pour administrer"],
-  ["221", "Gestion des vues du planning", "Créer, dupliquer et modifier les vues du calendrier", "Niv. 3 pour administrer"],
-  ["223", "Jours non travaillés", "Consulter et gérer les périodes non travaillées", "Niv. 3 pour modifier"],
-  ["224", "Types de jours", "Configurer les types de jours du planning", "Niv. 3 pour modifier"],
-  ["227", "États des événements", "Créer, modifier et gérer les états visibles sur les événements", "Niv. 3 pour administrer"],
-  ["229", "Accès bureau sur tablette", "Autorise l’affichage bureau lorsque l’appareil est une tablette", "Niv. 3"],
-  ["230", "Affichage", "Accès aux réglages mobiles et aux options d’affichage", "Niv. 3 pour modifier"],
-  ["231", "Rubriques Sociales", "Consulter ou modifier les rubriques de paie", "Niv. 2 lecture · Niv. 3 gestion"],
-  ["232", "Chantiers", "Voir la liste, créer, modifier ou gérer les chantiers", "Niv. 2 accès · Niv. 3 gestion"],
-  ["233", "Événements manuels", "Créer et gérer les ressources personnalisées", "Niv. 2 accès · Niv. 3 gestion"],
-  ["234", "Personnel", "Accéder à la liste du personnel et utiliser les actions autorisées", "Niv. 2 accès · Niv. 3 gestion"],
-  ["235", "Temps journalier", "Modifier le temps journalier des chantiers autorisés", "Niv. 3 pour modifier"],
-  ["236", "Affichage des événements sur PC", "Configurer les champs visibles sur les événements", "Niv. 3 pour administrer"],
-  ["237", "Droits des rubriques personnalisées", "Gérer les permissions des utilisateurs sur ces rubriques", "Niv. 3 pour administrer"],
-  ["172", "Gestion des équipes", "Créer, modifier, supprimer et attribuer des responsables", "Niv. 3 pour administrer"],
-  ["214", "Planning mobile", "Détermine le périmètre des plannings visibles sur mobile", "Niv. 21 · 22 · 23"],
-] as const;
+const EQUIPES_SECTION: ManualSectionConfig = {
+  id: CHAPTERS[1].id,
+  label: CHAPTERS[1].label,
+  kicker: CHAPTERS[1].kicker,
+  title: CHAPTERS[1].label,
+  children: CHAPTERS[1].guides.map((g) => ({ id: g.id, label: g.title })),
+  render: () => (
+    <>
+      {CHAPTERS[1].guides.map((g) => (
+        <GuideBlock key={g.id} guide={g} />
+      ))}
+    </>
+  ),
+};
 
 const SHORTCUTS = [
   ["+", "Ajouter un événement"],
@@ -579,10 +536,10 @@ const SECTIONS: ManualSectionConfig[] = [
           <Step number={1} title="Ouvrez Gandara Planning">
             <p>Dans votre navigateur, saisissez l’adresse fournie par votre administrateur.</p>
           </Step>
-          <Step id="code-entreprise" number={2} title="Saisissez le code entreprise">
+          <Step id="code-entreprise" number={2} title="Saisissez le code entreprise (si demandé)">
             <p>
-              Au premier accès, indiquez le code entreprise transmis par l’administrateur. Cette
-              étape détermine l’environnement auquel vous vous connectez.
+              Uniquement si l’écran vous le demande, indiquez le code entreprise transmis par votre
+              administrateur. Cette étape détermine l’environnement auquel vous vous connectez.
             </p>
           </Step>
           <Step id="identifiants" number={3} title="Entrez vos identifiants">
@@ -609,6 +566,7 @@ const SECTIONS: ManualSectionConfig[] = [
     children: [
       { id: "espaces", label: "Changer d'espace" },
       { id: "date", label: "Choisir une date" },
+      { id: "affichage-planning", label: "Week-ends et mode d'affichage" },
     ],
     render: () => (
       <>
@@ -617,31 +575,47 @@ const SECTIONS: ManualSectionConfig[] = [
             icon={<LayoutGrid />}
             title="Changer d’espace"
             text="Utilisez le bouton à neuf cases pour passer du planning aux chantiers, employés ou rubriques."
+            href="#espaces"
           />
           <IconCard
             icon={<Settings />}
             title="Ouvrir les paramètres"
             text="L’engrenage donne accès aux fonctions autorisées pour votre profil."
             tone="blue"
+            href="#parametres"
           />
           <IconCard
             icon={<CalendarDays />}
             title="Choisir une date"
             text="Dans le planning, utilisez le sélecteur de date ou les flèches de navigation."
             tone="orange"
+            href="#date"
           />
           <IconCard
             icon={<Users />}
             title="Voir le personnel"
             text="Chaque ligne représente une personne ou un groupe selon votre configuration."
             tone="purple"
+            href="#video-equipes"
           />
         </div>
+
         <Subsection id="espaces" title="Changer d’espace avec la grille">
           <p>
             Le bouton à neuf cases en haut à droite ouvre toutes les vues auxquelles vous avez accès.
             La vue active est cochée.
           </p>
+          <div className="mb-6 mt-4 space-y-4">
+            <Step number={1} title="Ouvrez le menu des espaces">
+              <p>Cliquez sur l’icône à neuf cases en haut à droite.</p>
+            </Step>
+            <Step number={2} title="Choisissez votre destination">
+              <p>
+                Sélectionnez Planning, Liste des chantiers, Rubrique Sociale, Événements manuels,
+                Liste du personnel ou Gestion des équipes.
+              </p>
+            </Step>
+          </div>
           <Screenshot
             src="/manual-assets/frame-188.png"
             alt="Menu réel permettant de changer d'espace"
@@ -649,65 +623,80 @@ const SECTIONS: ManualSectionConfig[] = [
             wide
             framed={false}
           />
+          <div className="mt-6 grid gap-3.5 md:grid-cols-2 lg:grid-cols-3">
+            <IconCard
+              icon={<CalendarDays />}
+              title="Planning"
+              text="Affichez et organisez les événements des équipes et des employés jour par jour."
+              tone="green"
+              href="#evenement"
+            />
+            <IconCard
+              icon={<LayoutGrid />}
+              title="Liste des chantiers"
+              text="Consultez les chantiers dans un tableau, appliquez des vues personnalisées et ouvrez leur fiche."
+              tone="blue"
+              href="#video-listes"
+            />
+            <IconCard
+              icon={<Clock3 />}
+              title="Rubrique Sociale"
+              text="Accédez aux rubriques de paie autorisées pour votre profil."
+              tone="orange"
+              href="#video-listes"
+            />
+            <IconCard
+              icon={<Plus />}
+              title="Événements manuels"
+              text="Ajoutez ou modifiez les ressources personnalisées créées pour votre entreprise."
+              tone="blue"
+              href="#video-listes"
+            />
+            <IconCard
+              icon={<Users />}
+              title="Liste du personnel"
+              text="Consultez les employés et les informations disponibles selon vos droits."
+              tone="purple"
+              href="#v-equipes-membre"
+            />
+            <IconCard
+              icon={<Settings />}
+              title="Gestion des équipes"
+              text="Créez des équipes, ajoutez des membres et nommez les responsables ayant accès au planning."
+              tone="green"
+              href="#video-equipes"
+            />
+          </div>
         </Subsection>
+
         <Subsection id="date" title="Choisir une date dans le planning">
           <p>
-            Le calendrier central affiche une période autour de la date sélectionnée. Le champ de
-            date situé en haut permet d’arriver directement sur un jour précis.
+            Le champ de date situé en haut à droite du planning permet de choisir le jour de départ
+            affiché : la date sélectionnée correspond à la première colonne tout à gauche du
+            calendrier.
           </p>
         </Subsection>
-      </>
-    ),
-  },
-  {
-    id: "planning",
-    label: "Lire le planning",
-    kicker: "Le planning",
-    title: "Lire les informations",
-    children: [
-      { id: "equipes", label: "Comprendre les équipes" },
-      { id: "jours", label: "Lire les jours" },
-      { id: "evenements-planning", label: "Reconnaître les événements" },
-    ],
-    render: () => (
-      <>
-        <Subsection id="equipes" title="Comprendre les équipes">
+
+        <Subsection id="affichage-planning" title="Afficher les week-ends et choisir le mode d’affichage">
           <p>
-            À gauche, chaque ligne correspond à un employé ou à une équipe. Cliquez sur la flèche
-            d’une équipe pour la développer ou la réduire.
+            Juste à droite du sélecteur de date, deux boutons permettent d’adapter rapidement la
+            lecture du planning :
           </p>
-        </Subsection>
-        <Subsection id="jours" title="Lire les jours et les périodes">
-          <p>
-            Les colonnes représentent les jours. Les zones grises indiquent les fins de semaine ou
-            les jours non travaillés selon votre configuration.
-          </p>
-        </Subsection>
-        <Subsection id="evenements-planning" title="Reconnaître les événements">
-          <p>
-            Chaque bloc est un rendez-vous avec sa ressource, son code et ses informations visibles.
-            La couleur aide à distinguer les types d’événements.
-          </p>
-        </Subsection>
-        <div className="grid items-center gap-9 md:grid-cols-2">
-          <Screenshot
-            src="/manual-assets/frame-68.png"
-            alt="Vue réelle du planning avec les équipes et les événements"
-            caption="Vue réelle du planning"
-            framed={false}
-          />
-          <div>
-            <Step number={1} title="Lisez les lignes">
-              <p>Les lignes correspondent aux employés. Les équipes peuvent être réduites ou développées.</p>
-            </Step>
-            <Step number={2} title="Lisez les colonnes">
-              <p>Les colonnes représentent les jours. Le jour de référence est affiché en couleur.</p>
-            </Step>
-            <Step number={3} title="Reconnaissez les événements">
-              <p>Chaque bloc est un événement. Sa couleur indique sa catégorie ou sa ressource.</p>
-            </Step>
+          <div className="mt-4 grid gap-3.5 md:grid-cols-2">
+            <IconCard
+              icon={<Calendar />}
+              title="Afficher / masquer les week-ends"
+              text="Le bouton calendrier permet d’afficher ou de masquer les samedis et dimanches dans la grille."
+              tone="green"
+            />
+            <IconCard
+              icon={<Columns2 />}
+              title="Journée complète / demi-journée"
+              text="Le bouton à côté de « + Ajouter un évènement » bascule entre le mode journée complète et le découpage en demi-journées (matin / après-midi)."
+              tone="blue"
+            />
           </div>
-        </div>
+        </Subsection>
       </>
     ),
   },
@@ -719,13 +708,14 @@ const SECTIONS: ManualSectionConfig[] = [
     children: [
       { id: "ajouter-evenement", label: "Ajouter un événement" },
       { id: "actions-evenement", label: "Toutes les actions possibles" },
+      { id: "hachurage-evenement", label: "Comprendre le hachurage" },
       ...EVENT_GUIDES.map((g) => ({ id: g.id, label: g.title })),
     ],
     render: () => (
       <>
         {/* Sous-section 1 : Ajouter un événement */}
         <Subsection id="ajouter-evenement" title="Ajouter un événement au planning">
-          <div className="mt-4 grid items-start  gap-9 md:grid-cols-2">
+          <div className="mt-4 grid items-start gap-9 md:grid-cols-2">
             <Screenshot
               src="/manual-assets/planning-add-evenement.png"
               alt="Planning réel utilisé pour ajouter ou gérer un événement"
@@ -768,24 +758,51 @@ const SECTIONS: ManualSectionConfig[] = [
           </div>
         </Subsection>
 
-        {/* Sous-section 2 : Toutes les actions détaillées */}
+        {/* Sous-section 2 : Toutes les actions en bref */}
         <Subsection id="actions-evenement" title="Toutes les actions possibles sur un événement">
           <WarningBanner>
             <strong>Selon vos droits</strong>, certaines actions peuvent être grisées, masquées ou
             désactivées sur la ressource concernée.
           </WarningBanner>
           <div className="grid gap-3.5 md:grid-cols-2">
-            <IconCard icon={<Check />} title="Ajouter" text="Ouvre la recherche pour créer un nouvel événement." tone="green" />
-            <IconCard icon={<MousePointer2 />} title="Modifier" text="Change les dates, horaires, la personne ou les informations." tone="blue" />
-            <IconCard icon={<Clock3 />} title="Déplacer" text="Fait glisser le bloc vers un autre jour ou un autre employé." tone="green" />
-            <IconCard icon={<Copy />} title="Copier" text="Mémorise l’événement dans le presse-papier interne." tone="purple" />
-            <IconCard icon={<Copy />} title="Coller" text="Dépose l’événement copié dans la case choisie." tone="purple" />
-            <IconCard icon={<CalendarDays />} title="Répéter" text="Crée plusieurs occurrences selon un rythme défini." tone="green" />
-            <IconCard icon={<Clock3 />} title="Prolonger" text="Ajoute une durée supplémentaire à l’événement." tone="blue" />
-            <IconCard icon={<LayoutGrid />} title="Diviser" text="Coupe un événement en deux blocs distincts." tone="orange" />
-            <IconCard icon={<Undo2 />} title="Annuler" text="Revient en arrière sur la dernière action effectuée." tone="green" />
-            <IconCard icon={<Trash2 />} title="Supprimer" text="Retire l’événement du planning après confirmation." tone="orange" />
+            <IconCard icon={<Check />} title="Ajouter" text="Ouvre la recherche pour créer un nouvel événement." tone="green" href="#ajouter-evenement" />
+            <IconCard icon={<MousePointer2 />} title="Modifier" text="Change les dates, horaires, la personne ou les informations." tone="blue" href="#v-fiche" />
+            <IconCard icon={<Clock3 />} title="Déplacer" text="Fait glisser le bloc vers un autre jour ou un autre employé." tone="green" href="#v-deplacer" />
+            <IconCard icon={<Copy />} title="Copier" text="Mémorise l’événement dans le presse-papier interne." tone="purple" href="#v-coller" />
+            <IconCard icon={<Copy />} title="Coller" text="Dépose l’événement copié dans la case choisie." tone="purple" href="#v-coller" />
+            <IconCard icon={<CalendarDays />} title="Répéter" text="Crée plusieurs occurrences selon un rythme défini." tone="green" href="#v-repeter" />
+            <IconCard icon={<Clock3 />} title="Prolonger" text="Ajoute une durée supplémentaire à l’événement." tone="blue" href="#v-prolonger" />
+            <IconCard icon={<LayoutGrid />} title="Diviser" text="Coupe un événement en deux blocs distincts." tone="orange" href="#v-diviser" />
+            <IconCard icon={<Undo2 />} title="Annuler" text="Revient en arrière sur la dernière action effectuée." tone="green" href="#v-annuler" />
+            <IconCard icon={<Trash2 />} title="Supprimer" text="Retire l’événement du planning après confirmation." tone="orange" href="#v-supprimer" />
           </div>
+        </Subsection>
+        <Subsection id="hachurage-evenement" title="Comprendre le hachurage des événements">
+          <p>
+            Des hachures peuvent apparaître sur un bloc du planning pour vous alerter ou indiquer
+            une information particulière. Leur <strong>sens d’inclinaison</strong> permet de les
+            distinguer immédiatement :
+          </p>
+          <div className="mb-5 mt-4 grid gap-3.5 md:grid-cols-2">
+            <IconCard
+              icon={<Layers />}
+              title="Hachurage de droite à gauche (chevauchement)"
+              text="Indique que plusieurs événements se chevauchent sur la même période pour un même employé (souvent accompagné d’un indicateur comme « +1 »)."
+              tone="orange"
+            />
+            <IconCard
+              icon={<Palette />}
+              title="Hachurage de gauche à droite (état)"
+              text="Indique un état particulier appliqué à l’événement (lorsque l’option « Hachurer l’événement » est activée sur cet état)."
+              tone="blue"
+            />
+          </div>
+          <Screenshot
+            src="/manual-assets/hachurage-evenements.png" // Pensez à vérifier le nom du fichier dans /manual-assets/
+            alt="Exemple de hachurage pour un chevauchement et pour un état sur le planning"
+            caption="Droite à gauche : chevauchement · Gauche à droite : hachurage lié à un état (les deux se croisent si les deux cas sont présents)"
+            wide
+          />
         </Subsection>
 
         {/* Sous-section 3 : Guides visuels pas à pas */}
@@ -797,7 +814,7 @@ const SECTIONS: ManualSectionConfig[] = [
       </>
     ),
   },
-  ...VIDEO_SECTIONS,
+  LISTES_SECTION,
   {
     id: "parametres",
     label: "Paramètres et équipes",
@@ -809,14 +826,39 @@ const SECTIONS: ManualSectionConfig[] = [
           <strong>Selon vos permissions</strong>, les paramètres peuvent être lus mais pas modifiés.
         </WarningBanner>
         <div className="grid gap-3.5 md:grid-cols-2">
-          <IconCard icon={<Settings />} title="Gestion des vues" text="Choisissez les vues disponibles et personnalisez leur organisation." />
-          <IconCard icon={<CalendarDays />} title="Gestion des jours" text="Définissez les jours travaillés, fériés ou non travaillés." tone="orange" />
-          <IconCard icon={<Users />} title="Gestion des équipes" text="Organisez les personnes dans les équipes accessibles." tone="purple" />
-          <IconCard icon={<Menu />} title="Options d’affichage" text="Adaptez certains affichages selon votre appareil et vos préférences." tone="blue" />
+          <IconCard
+            icon={<Users />}
+            title="Gestion des équipes"
+            text="Organisez les personnes dans les équipes accessibles."
+            tone="purple"
+            href="#video-equipes"
+          />
+          <IconCard
+            icon={<Menu />}
+            title="Options d’affichage"
+            text="Adaptez certains affichages selon votre appareil et vos préférences."
+            tone="blue"
+            href="#affichage"
+          />
+          <IconCard
+            icon={<Settings />}
+            title="Gestion des vues"
+            text="Choisissez les vues disponibles et personnalisez leur organisation."
+            href="#vues-planning"
+          />
+          
+          <IconCard
+            icon={<CalendarDays />}
+            title="Gestion des jours"
+            text="Définissez les jours travaillés, fériés ou non travaillés."
+            tone="orange"
+            href="#gestion-jours"
+          />
         </div>
       </>
     ),
   },
+  EQUIPES_SECTION,
   {
     id: "affichage",
     label: "Gestion d'affichage",
@@ -1065,75 +1107,142 @@ const SECTIONS: ManualSectionConfig[] = [
       </>
     ),
   },
-  // {
-  //   id: "droits",
-  //   label: "Droits et niveaux",
-  //   kicker: "Administration",
-  //   title: "Droits et niveaux d’accès",
-  //   children: [
-  //     { id: "niveaux-droits", label: "Comprendre les niveaux" },
-  //     { id: "droits-modules", label: "Droits par module" },
-  //   ],
-  //   render: () => (
-  //     <>
-  //       <Subsection id="niveaux-droits" title="Comprendre les niveaux">
-  //         <p>
-  //           Chaque droit possède un niveau minimum. L’application affiche ou autorise une action
-  //           lorsqu’un utilisateur possède au moins le niveau demandé. Le niveau fonctionne comme une
-  //           échelle croissante : un niveau supérieur inclut les capacités des niveaux inférieurs.
-  //         </p>
-  //       </Subsection>
-  //       <div className="grid gap-3 md:grid-cols-2">
-  //         <RightsLevelCard badge="1" badgeClass="bg-[#6b7280]" title="Sans niveau / limité" text="Le droit n’est pas disponible ou l’utilisateur ne peut effectuer aucune action sur cette fonctionnalité." />
-  //         <RightsLevelCard badge="2" badgeClass="bg-[#2968aa]" title="Accès / consultation" text="Permet d’accéder à une vue ou de consulter les données autorisées. Pour les ressources, il correspond aux droits canView et canAdd associés à l’utilisateur." />
-  //         <RightsLevelCard badge="3" badgeClass="bg-[#009580]" title="Modification / administration" text="Permet de créer, modifier, supprimer ou administrer selon la fonction concernée. Ce niveau est celui utilisé pour les boutons d’ajout et de gestion." />
-  //         <RightsLevelCard badge="SA" badgeClass="bg-[#422a66]" title="Super administrateur" text="L’identifiant interne -1 obtient automatiquement tous les droits, sans vérification de niveau." />
-  //       </div>
+  {
+    id: "gestion-jours",
+    label: "Gestion des jours",
+    kicker: "Administration",
+    title: "Gestion des jours",
+    children: [
+      { id: "jours-ajouter-type", label: "Ajouter un type de jour" },
+      { id: "jours-priorite", label: "Gérer la priorité d’affichage" },
+      { id: "jours-enregistres", label: "Consulter et ajouter des dates" },
+      { id: "jours-suppression", label: "Supprimer un jour ou un type de jour" },
+    ],
+    render: () => (
+      <>
+        <WarningBanner>
+          Certains types de jours sont des <strong>types système</strong> (comme <em>Jour Férié</em> ou <em>Week-end</em>) : leur nom est verrouillé et ne peut pas être modifié, mais vous pouvez personnaliser leurs couleurs et leur style (gras / italique).
+        </WarningBanner>
 
-  //       <Subsection id="planning-mobile" title="Périmètre du droit 214">
-  //         <div className="grid gap-3 md:grid-cols-3">
-  //           <RightsLevelCard badge="21" badgeClass="bg-[#2968aa]" title="Son planning uniquement" text="L’utilisateur consulte uniquement les informations de son propre planning." />
-  //           <RightsLevelCard badge="22" badgeClass="bg-[#2968aa]" title="Son planning et ses équipes" text="L’utilisateur consulte son planning ainsi que ceux des employés appartenant aux équipes qu’il gère." />
-  //           <RightsLevelCard badge="23" badgeClass="bg-[#009580]" title="Tous les plannings" text="L’utilisateur consulte les plannings de toutes les personnes disponibles dans l’application." />
-  //         </div>
-  //       </Subsection>
+        <Screenshot
+          src="/manual-assets/gestion-jours.png" // Pensez à vérifier le nom du fichier dans /manual-assets/
+          alt="Fenêtre réelle de gestion des jours"
+          caption="Gestion des jours : types de jours (gauche) et dates enregistrées (droite)"
+          wide
+        />
 
-  //       <Subsection id="droits-modules" title="Droits par module">
-  //         <div className="mb-5 overflow-x-auto rounded-2xl border border-[#e1e7e7]">
-  //           <div role="table" aria-label="Liste des droits principaux" className="min-w-[680px]">
-  //             <div
-  //               role="row"
-  //               className="grid min-h-[48px] grid-cols-[70px_190px_1fr_220px] items-center border-b border-[#edf1f1] bg-[#edf7f5] text-[11px] uppercase tracking-wide text-[#36554f]"
-  //             >
-  //               <b className="px-3 py-2.5">Identifiant</b>
-  //               <b className="px-3 py-2.5">Module</b>
-  //               <b className="px-3 py-2.5">Accès</b>
-  //               <b className="px-3 py-2.5">Niveau typique</b>
-  //             </div>
-  //             {RIGHTS_ROWS.map(([id, module, access, level]) => (
-  //               <div
-  //                 key={id}
-  //                 role="row"
-  //                 className="grid min-h-[48px] grid-cols-[70px_190px_1fr_220px] items-center border-b border-[#edf1f1] text-xs last:border-b-0"
-  //               >
-  //                 <span className="px-3 py-2.5 font-extrabold text-[#009580]">{id}</span>
-  //                 <b className="px-3 py-2.5 text-[#364153]">{module}</b>
-  //                 <span className="px-3 py-2.5 text-[#6c7983]">{access}</span>
-  //                 <span className="px-3 py-2.5 text-[#6c7983]">{level}</span>
-  //               </div>
-  //             ))}
-  //           </div>
-  //         </div>
-  //         <WarningBanner>
-  //           <strong>Droits propres aux ressources :</strong> chaque chantier, rubrique de paie ou
-  //           rubrique personnalisée peut également limiter <strong>la consultation</strong>,{" "}
-  //           <strong>l’ajout</strong>, <strong>la modification</strong> et{" "}
-  //           <strong>la suppression</strong> utilisateur par utilisateur.
-  //         </WarningBanner>
-  //       </Subsection>
-  //     </>
-  //   ),
-  // },
+        <Subsection id="jours-ajouter-type" title="Ajouter un type de jour sur une vue">
+          <p>
+            Dans la colonne de gauche <strong>Types de jours</strong>, vous pouvez créer des types personnalisés (ex. : <em>Astreinte</em>, <em>Congé</em>, <em>Non travaillé</em>) et les associer à une vue en particulier :
+          </p>
+          <div className="mt-4 space-y-4">
+            <Step number={1} title="Affichez les types d’une vue (facultatif)">
+              <p>
+                La liste déroulante <strong>Vue chargée</strong> en haut de la colonne permet de sélectionner la vue dont vous souhaitez afficher les types de jours. Ce choix met également à jour par défaut la vue dans le bloc d’ajout.
+              </p>
+            </Step>
+            <Step number={2} title="Créez le nouveau type">
+              <p>
+                Dans le bloc <strong>+ Nouveau type de jour</strong>, renseignez le <strong>Libellé</strong>, puis utilisez la liste <strong>Vue associée</strong> si vous souhaitez rattacher ce nouveau type à une autre vue. Choisissez ensuite les couleurs de <strong>Fond</strong> et de <strong>Texte</strong> ainsi que le <strong>Style</strong> (gras <strong>B</strong> ou italique <em>I</em>).
+              </p>
+            </Step>
+            <Step number={3} title="Vérifiez l’aperçu et validez">
+              <p>Contrôlez le rendu en direct dans l’<strong>Aperçu</strong>, puis cliquez sur le bouton vert avec la coche (✓) pour enregistrer.</p>
+            </Step>
+          </div>
+        </Subsection>
+
+        <Subsection id="jours-priorite" title="Gérer la priorité d’affichage (glisser-déposer)">
+          <p>
+            Lorsque plusieurs types de jours s’appliquent à une même date, l’ordre des cartes (<strong>#1</strong>, <strong>#2</strong>, etc.) détermine quel style est prioritaire sur le planning.
+          </p>
+          <p>
+            Utilisez la poignée à points située à gauche d’une carte pour la <strong>glisser-déposer</strong> vers le haut ou vers le bas et réorganiser l’ordre de priorité.
+          </p>
+        </Subsection>
+
+        <Subsection id="jours-enregistres" title="Voir les jours définis et ajouter des dates">
+          <div className="mt-4 grid items-start gap-9 md:grid-cols-2">
+            <Screenshot
+              src="/manual-assets/jours-ajouter-date.png" // Pensez à vérifier le nom du fichier dans /manual-assets/
+              alt="Ajout d'une nouvelle date dans Jours enregistrés"
+              caption="Bloc « Nouveau jour » : date, type de jour présélectionné et bouton Valider"
+              wide
+            />
+            <div>
+              <Step number={1} title="Affichez les jours d’un type">
+                <p>
+                  Cliquez sur <strong>Voir les jours &gt;</strong> sur la carte d’un type (ou sur{" "}
+                  <strong>Tous les types</strong>) pour afficher ses dates dans la colonne{" "}
+                  <strong>Jours enregistrés</strong>. Vous pouvez changer d’année avec le sélecteur
+                  en haut à droite.
+                </p>
+              </Step>
+              <Step number={2} title="Ajoutez une nouvelle date">
+                <p>
+                  Dans le bloc <strong>Nouveau jour</strong>, choisissez la <strong>date</strong>{" "}
+                  (format <em>jj/mm/aaaa</em>) et le <strong>type de jour</strong> auquel la
+                  rattacher. Par défaut, le type présélectionné est celui que vous êtes en train de
+                  consulter.
+                </p>
+                <p className="mt-2">
+                  <em>
+                    Note : l’ajout manuel n’est pas disponible pour les jours fériés et les
+                    week-ends.
+                  </em>
+                </p>
+              </Step>
+              <Step number={3} title="Validez la saisie">
+                <p>
+                  Cliquez sur <strong>Valider</strong>. Si la date choisie est{" "}
+                  <strong>antérieure à la date du jour</strong>, une fenêtre de confirmation vous
+                  demande de valider avec <strong>Non</strong> ou <strong>Oui, confirmer</strong>.
+                </p>
+              </Step>
+            </div>
+          </div>
+        </Subsection>
+
+        <Subsection id="jours-suppression" title="Supprimer un jour ou un type de jour">
+          <div className="mt-4 grid items-start gap-9 md:grid-cols-2">
+            <div>
+              <IconCard
+                icon={<Trash2 />}
+                title="Supprimer un jour enregistré"
+                text="Cliquez sur la corbeille à droite de la date. Une fenêtre de confirmation s’ouvre avec les boutons « Annuler » et « Confirmer »."
+                tone="orange"
+              />
+              <div className="mt-4 space-y-3 text-sm leading-relaxed text-[#6c7983]">
+                <p>
+                  <strong>Supprimer un type de jour :</strong> deux cas peuvent se présenter selon
+                  que des dates lui sont rattachées ou non :
+                </p>
+                <ul className="list-disc space-y-1 pl-5">
+                  <li>
+                    <strong>Aucun jour affecté :</strong> une simple fenêtre de confirmation
+                    s’affiche avec les boutons <strong>Annuler</strong> et{" "}
+                    <strong>Confirmer la suppression</strong>.
+                  </li>
+                  <li>
+                    <strong>Des jours sont encore affectés :</strong> une fenêtre de sécurité{" "}
+                    <strong>« Supprimer le type de jour ? »</strong> vous indique le nombre de jours
+                    concernés. Saisissez ce nombre exact dans le champ prévu, puis cliquez sur{" "}
+                    <strong>Confirmer la suppression</strong>.
+                  </li>
+                </ul>
+              </div>
+            </div>
+            <Screenshot
+              src="/manual-assets/supprimer-type-jour.png" // Pensez à vérifier le nom du fichier dans /manual-assets/
+              alt="Fenêtre de confirmation de suppression d'un type de jour contenant des dates"
+              caption="Fenêtre de sécurité lorsqu’un type de jour contient encore des dates"
+              wide
+            />
+          </div>
+        </Subsection>
+      </>
+    ),
+  },
   {
     id: "mobile",
     label: "Utiliser sur mobile",
